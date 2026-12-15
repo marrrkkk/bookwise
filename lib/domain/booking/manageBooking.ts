@@ -378,7 +378,7 @@ export async function previewCancellation(
 ): Promise<CancellationPreview> {
   const rows = (await ctx.db.execute(sql`
     select ${iso(
-      "a.start_at - (p.free_cancellation_hours * interval '1 hour')",
+      "(a.start_at - (p.free_cancellation_hours * interval '1 hour'))",
       'free_until',
     )}
       from public.appointments a
