@@ -19,7 +19,7 @@ test.setTimeout(90_000);
 
 interface AxeViolationSummary {
   id: string;
-  impact: string | null;
+  impact?: string | null;
   help: string;
   nodes: unknown[];
 }
