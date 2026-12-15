@@ -91,7 +91,10 @@ function blocksText(blocks: unknown): string {
     .map((block) => {
       if (block && typeof block === 'object') {
         const record = block as Record<string, unknown>;
-        if (typeof record.start === 'string' && typeof record.end === 'string') {
+        if (
+          typeof record.start === 'string' &&
+          typeof record.end === 'string'
+        ) {
           return `${record.start}–${record.end}`;
         }
       }
@@ -198,8 +201,7 @@ export function AvailabilityEditor({
   for (let weekday = 0; weekday < 7; weekday += 1) {
     sortedWeek[weekday] = sortedRanges(week[weekday] ?? []);
   }
-  const dirty =
-    JSON.stringify(sortedWeek) !== JSON.stringify(initialWeek);
+  const dirty = JSON.stringify(sortedWeek) !== JSON.stringify(initialWeek);
   const totalMinutes = Object.values(sortedWeek)
     .flat()
     .reduce(
@@ -452,17 +454,19 @@ export function AvailabilityEditor({
                   <span className="text-sm text-text-secondary">Closed</span>
                 ) : canEdit ? (
                   ranges.map((range, index) => (
-                    <span
-                      key={index}
-                      className="flex items-center gap-1"
-                    >
+                    <span key={index} className="flex items-center gap-1">
                       <span className="w-28">
                         <Input
                           type="time"
                           aria-label={`${row.label} block ${index + 1} start`}
                           value={range.start}
                           onChange={(event) =>
-                            updateRange(row.weekday, index, 'start', event.target.value)
+                            updateRange(
+                              row.weekday,
+                              index,
+                              'start',
+                              event.target.value,
+                            )
                           }
                         />
                       </span>
@@ -475,7 +479,12 @@ export function AvailabilityEditor({
                           aria-label={`${row.label} block ${index + 1} end`}
                           value={range.end}
                           onChange={(event) =>
-                            updateRange(row.weekday, index, 'end', event.target.value)
+                            updateRange(
+                              row.weekday,
+                              index,
+                              'end',
+                              event.target.value,
+                            )
                           }
                         />
                       </span>
@@ -492,10 +501,7 @@ export function AvailabilityEditor({
                   ))
                 ) : (
                   ranges.map((range, index) => (
-                    <span
-                      key={index}
-                      className="text-sm text-text-primary"
-                    >
+                    <span key={index} className="text-sm text-text-primary">
                       {range.start}–{range.end}
                     </span>
                   ))

@@ -34,17 +34,14 @@ export default async function AvailabilityPage({
 
   const query = await searchParams;
   const staffParam =
-    typeof query.staff === 'string' && query.staff !== ''
-      ? query.staff
-      : null;
+    typeof query.staff === 'string' && query.staff !== '' ? query.staff : null;
 
   const [base, locationsData] = await Promise.all([
     loadAvailabilityEditorData({}),
     loadLocationsPageData(),
   ]);
   const ownStaffProfileId =
-    base.staff.find((member) => member.memberId === ctx.memberId)?.id ??
-    null;
+    base.staff.find((member) => member.memberId === ctx.memberId)?.id ?? null;
   const selectedStaffProfileId =
     (staffParam &&
       base.staff.some((member) => member.id === staffParam) &&
@@ -57,8 +54,7 @@ export default async function AvailabilityPage({
     : base;
 
   const canEdit =
-    can(role, 'availability:write:own') ||
-    can(role, 'availability:write:all');
+    can(role, 'availability:write:own') || can(role, 'availability:write:all');
   const canApprove = can(role, 'availability:write:all');
 
   return (

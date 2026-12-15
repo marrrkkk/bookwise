@@ -250,7 +250,9 @@ test.describe('public booking flow', () => {
     await page.goto(`/b/${worldOne.slug}`);
     await page.getByTestId('service-option').first().click();
     await expect(page.getByText('Step 3 of 4 · Choose a time')).toBeVisible();
-    await expect(page.locator('[aria-label="Step 2 of 4 · Choose who"]')).toBeHidden();
+    await expect(
+      page.locator('[aria-label="Step 2 of 4 · Choose who"]'),
+    ).toBeHidden();
     await expect.poll(() => page.url()).toContain('staff=');
   });
 
@@ -300,8 +302,8 @@ test.describe('public booking flow', () => {
     async function tabToTestId(testId: string): Promise<void> {
       for (let attempt = 0; attempt < 400; attempt += 1) {
         await page.keyboard.press('Tab');
-        const focused = await page.evaluate(
-          () => document.activeElement?.getAttribute('data-testid'),
+        const focused = await page.evaluate(() =>
+          document.activeElement?.getAttribute('data-testid'),
         );
         if (focused === testId) {
           return;
@@ -318,9 +320,7 @@ test.describe('public booking flow', () => {
     await page.keyboard.press('Space');
     await tabToTestId('continue-booking');
     await page.keyboard.press('Enter');
-    await expect(
-      page.getByText('Step 4 of 4 · Your details'),
-    ).toBeVisible();
+    await expect(page.getByText('Step 4 of 4 · Your details')).toBeVisible();
     await fillDetails(page, uniqueEmail('b15'));
     await tabToTestId('submit-booking');
     await page.keyboard.press('Enter');
@@ -353,10 +353,7 @@ test.describe('B17 320px', () => {
     await page.goto(`/b/${worldOne.slug}`);
     await expect(page.getByTestId('service-option').first()).toBeVisible();
     const scrollWidth = await page.evaluate(() =>
-      Math.max(
-        document.documentElement.scrollWidth,
-        document.body.scrollWidth,
-      ),
+      Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
     );
     expect(scrollWidth).toBeLessThanOrEqual(320);
   });
