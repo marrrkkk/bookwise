@@ -112,7 +112,7 @@ describe('nav §3.1 matrix', () => {
     expect(isReadonly('owner', 'team')).toBe(false);
   });
 
-  it('Phase 4 available set adds services (no dead links)', () => {
+  it('Phase 6 available set adds calendar (no dead links)', () => {
     for (const role of [
       'owner',
       'manager',
@@ -121,7 +121,7 @@ describe('nav §3.1 matrix', () => {
       'readonly',
     ] as Role[]) {
       const ids = availableDestinations(role).map((d) => d.id);
-      expect(ids).not.toContain('calendar');
+      expect(ids).toContain('calendar');
       expect(ids).not.toContain('clients');
       expect(ids).not.toContain('sales');
       expect(ids).not.toContain('insights');
@@ -130,28 +130,33 @@ describe('nav §3.1 matrix', () => {
       expect(ids).toContain('settings');
     }
     expect(availableDestinations('owner').map((d) => d.id)).toEqual([
+      'calendar',
       'services',
       'availability',
       'team',
       'settings',
     ]);
     expect(availableDestinations('manager').map((d) => d.id)).toEqual([
+      'calendar',
       'services',
       'availability',
       'team',
       'settings',
     ]);
     expect(availableDestinations('staff').map((d) => d.id)).toEqual([
+      'calendar',
       'services',
       'availability',
       'settings',
     ]);
     expect(availableDestinations('front_desk').map((d) => d.id)).toEqual([
+      'calendar',
       'services',
       'availability',
       'settings',
     ]);
     expect(availableDestinations('readonly').map((d) => d.id)).toEqual([
+      'calendar',
       'services',
       'availability',
       'team',

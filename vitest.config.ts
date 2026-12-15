@@ -13,5 +13,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Suites share one database; cleanups disable the ensure-owner
+    // trigger globally (ALTER TABLE … DISABLE TRIGGER), which races
+    // parallel suites (observed CI flake, Dec 2026). Sequential files.
+    fileParallelism: false,
   },
 });
