@@ -5,7 +5,7 @@ export PATH="/usr/lib/postgresql/19/bin:$PATH"
 export PGDATA=/workspaces/.pgdata
 
 [ -f "$PGDATA/PG_VERSION" ] || initdb --auth=trust --username=postgres -D "$PGDATA"
-pg_ctl status >/dev/null 2>&1 || pg_ctl start -l /tmp/pg.log -w
+pg_ctl status >/dev/null 2>&1 || pg_ctl start -o "-k $PGDATA" -l /tmp/pg.log -w
 
 # dblink is required by the create-database call below (postgresql-contrib-19).
 # The Supabase-compatible roles are bootstrapped here because vanilla PG19 has
