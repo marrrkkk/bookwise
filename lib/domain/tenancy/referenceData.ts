@@ -26,9 +26,7 @@ export async function listTimeZones(executor: Tx): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
-export async function listCurrencies(
-  executor: Tx,
-): Promise<CurrencyOption[]> {
+export async function listCurrencies(executor: Tx): Promise<CurrencyOption[]> {
   const rows = (await executor.execute(sql`
     select code::text as code, name, symbol
       from public.currencies
@@ -42,9 +40,7 @@ export async function listCurrencies(
   }));
 }
 
-export async function listReferenceData(
-  executor: Tx,
-): Promise<ReferenceData> {
+export async function listReferenceData(executor: Tx): Promise<ReferenceData> {
   return {
     timeZones: await listTimeZones(executor),
     currencies: await listCurrencies(executor),

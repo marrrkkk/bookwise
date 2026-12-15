@@ -51,9 +51,7 @@ export async function signOutAction(): Promise<ActionResult<null>> {
   return signOutHandler({ port: port() });
 }
 
-export async function signOutOtherDevicesAction(): Promise<
-  ActionResult<null>
-> {
+export async function signOutOtherDevicesAction(): Promise<ActionResult<null>> {
   return signOutOtherDevicesHandler({ port: port() });
 }
 

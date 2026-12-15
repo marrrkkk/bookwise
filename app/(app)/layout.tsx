@@ -6,11 +6,7 @@ import { UnauthenticatedError } from '@/lib/domain/tenancy/errors';
 // Workspace layout guard (defence in depth — the proxy already
 // redirects unauthenticated /app/* requests to /login?next=…).
 // Phase 3 replaces this minimal shell.
-export default async function AppLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export default async function AppLayout({ children }: { children: ReactNode }) {
   try {
     await resolveContext();
   } catch (error) {

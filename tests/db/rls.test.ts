@@ -47,8 +47,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const tenantIds: string[] = [];
-const seeded: Partial<Record<TenantTableName, { a: string; b: string }>> =
-  {};
+const seeded: Partial<Record<TenantTableName, { a: string; b: string }>> = {};
 let userAId = '';
 let userBId = '';
 let tenantAId = '';
@@ -87,10 +86,7 @@ async function insertMember(
   return row.id;
 }
 
-async function insertLocation(
-  tenantId: string,
-  name: string,
-): Promise<string> {
+async function insertLocation(tenantId: string, name: string): Promise<string> {
   const [row] = await sqlDirect<{ id: string }[]>`
     insert into public.locations (tenant_id, name, timezone)
     values (${tenantId}, ${name}, 'UTC')
@@ -286,7 +282,12 @@ describe('rls generated suite (Phase 1 tenant tables)', () => {
 
   it('rls-03: no policy qual/with_check contains auth.uid() is null', async () => {
     const rows = await sqlDirect<
-      { tablename: string; policyname: string; qual: string; with_check: string }[]
+      {
+        tablename: string;
+        policyname: string;
+        qual: string;
+        with_check: string;
+      }[]
     >`
       select tablename, policyname,
              coalesce(qual, '') as qual,
@@ -311,7 +312,10 @@ describe('rls generated suite (Phase 1 tenant tables)', () => {
           from public.${sql.raw(table.name)}
         `)) as unknown as Array<{ id: string; tenant_key: string }>;
       });
-      expect(rows.length, `${table.name}: expected rows for tenant A`).toBeGreaterThan(0);
+      expect(
+        rows.length,
+        `${table.name}: expected rows for tenant A`,
+      ).toBeGreaterThan(0);
       const rowIds = rows.map((row) => row.id);
       expect(rowIds, `${table.name}: missing own seeded row`).toContain(ids.a);
       expect(rowIds, `${table.name}: leaked tenant B row`).not.toContain(ids.b);
@@ -360,7 +364,10 @@ describe('rls generated suite (Phase 1 tenant tables)', () => {
           where id = ${ids.b}
         `)) as unknown as Array<{ id: string }>;
       });
-      expect(rows.length, `${table.name}: foreign row visible to tenant A`).toBe(0);
+      expect(
+        rows.length,
+        `${table.name}: foreign row visible to tenant A`,
+      ).toBe(0);
     }
   });
 
@@ -387,23 +394,43 @@ describe('rls generated suite (Phase 1 tenant tables)', () => {
 // Deferred legs (plan Ruling 5): bound to tables that do not exist in
 // Phase 1. Naming the activating phase keeps them visible, not silent;
 // each phase replaces its todo with generated legs over its tables.
-describe.todo('rls-07: anon reads public views and published reviews only (Phase 11)', () => {
-  it.todo('rls-07: public-view legs activate with the public views (Phase 11)');
-});
+describe.todo(
+  'rls-07: anon reads public views and published reviews only (Phase 11)',
+  () => {
+    it.todo(
+      'rls-07: public-view legs activate with the public views (Phase 11)',
+    );
+  },
+);
 
-describe.todo('rls-08: staff member reads only their own appointments (Phase 5)', () => {
-  it.todo('rls-08: staff-own appointment legs activate with appointments (Phase 5)');
-});
+describe.todo(
+  'rls-08: staff member reads only their own appointments (Phase 5)',
+  () => {
+    it.todo(
+      'rls-08: staff-own appointment legs activate with appointments (Phase 5)',
+    );
+  },
+);
 
-describe.todo('rls-09: staff member reads only clients they have served (Phase 7)', () => {
-  it.todo('rls-09: served-client legs activate with clients (Phase 7)');
-});
+describe.todo(
+  'rls-09: staff member reads only clients they have served (Phase 7)',
+  () => {
+    it.todo('rls-09: served-client legs activate with clients (Phase 7)');
+  },
+);
 
-describe.todo('rls-10: client account reads only its own appointments (Phase 7)', () => {
-  it.todo('rls-10: client-account legs activate with client accounts (Phase 7)');
-});
+describe.todo(
+  'rls-10: client account reads only its own appointments (Phase 7)',
+  () => {
+    it.todo(
+      'rls-10: client-account legs activate with client accounts (Phase 7)',
+    );
+  },
+);
 
 describe.todo('rls-13/rls-14: impersonation sessions (Phase 12)', () => {
-  it.todo('rls-13: live impersonation reads only its tenant, writes only with a reason (Phase 12)');
+  it.todo(
+    'rls-13: live impersonation reads only its tenant, writes only with a reason (Phase 12)',
+  );
   it.todo('rls-14: expired impersonation reads nothing (Phase 12)');
 });

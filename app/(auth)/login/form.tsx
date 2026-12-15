@@ -26,9 +26,7 @@ import { applyActionError } from '@/app/form-utils';
 // public/touch surface and iOS zooms below 16px (typography §2).
 export interface LoginFormProps {
   signInAction: (raw: unknown) => Promise<ActionResult<{ userId: string }>>;
-  requestMagicLinkAction: (
-    raw: unknown,
-  ) => Promise<ActionResult<null>>;
+  requestMagicLinkAction: (raw: unknown) => Promise<ActionResult<null>>;
   next: string;
   authError?: boolean;
   resetDone?: boolean;
@@ -78,10 +76,7 @@ export function LoginForm({
     setFormError(null);
     startTransition(async () => {
       const result = await signInAction(values);
-      const message = applyActionError(result, mapError, [
-        'email',
-        'password',
-      ]);
+      const message = applyActionError(result, mapError, ['email', 'password']);
       if (message) {
         setFormError(message);
         return;
@@ -169,14 +164,14 @@ export function LoginForm({
       ) : null}
       {authError ? (
         <Alert variant="danger" className="mt-4">
-          That sign-in link did not work. Sign in again, or request a new
-          link below.
+          That sign-in link did not work. Sign in again, or request a new link
+          below.
         </Alert>
       ) : null}
       {magicSent ? (
         <Alert variant="success" className="mt-4">
-          If an account exists for that email, a sign-in link is on its
-          way. It expires soon, so open it on this device if you can.
+          If an account exists for that email, a sign-in link is on its way. It
+          expires soon, so open it on this device if you can.
         </Alert>
       ) : null}
       {formError ? (
@@ -199,12 +194,7 @@ export function LoginForm({
           void handleSubmit(onPasswordSubmit)(event);
         }}
       >
-        <Field
-          id="email"
-          label="Email"
-          required
-          error={errors.email?.message}
-        >
+        <Field id="email" label="Email" required error={errors.email?.message}>
           <Input
             id="email"
             type="email"

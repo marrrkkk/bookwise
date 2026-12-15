@@ -33,9 +33,7 @@ export function SignOutButton({ signOutAction }: SignOutButtonProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      {formError ? (
-        <Alert variant="danger">{formError}</Alert>
-      ) : null}
+      {formError ? <Alert variant="danger">{formError}</Alert> : null}
       <Button
         type="button"
         variant="outline"

@@ -27,7 +27,9 @@ export interface InviteAcceptFormProps {
   tenantName: string | null;
   acceptInvitationAction: (
     raw: unknown,
-  ) => Promise<ActionResult<{ tenantId: string; memberId: string; role: string }>>;
+  ) => Promise<
+    ActionResult<{ tenantId: string; memberId: string; role: string }>
+  >;
 }
 
 export function InviteAcceptForm({
@@ -105,7 +107,12 @@ export function InviteAcceptForm({
         noValidate
         onSubmit={handleSubmit(onSubmit)}
       >
-        <Field id="displayName" label="Your name" required error={errors.displayName?.message}>
+        <Field
+          id="displayName"
+          label="Your name"
+          required
+          error={errors.displayName?.message}
+        >
           <Input
             id="displayName"
             type="text"
@@ -121,9 +128,9 @@ export function InviteAcceptForm({
           error={
             // Server fieldErrors may name `email` (already-registered
             // conflict) though it is not in the client schema.
-            (
-              errors as Record<string, { message?: string } | undefined>
-            )['email']?.message
+            (errors as Record<string, { message?: string } | undefined>)[
+              'email'
+            ]?.message
           }
         >
           <Input

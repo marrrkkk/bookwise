@@ -14,7 +14,7 @@ walkthrough or to Phase 2/3 where the surface doesn't exist yet.
 | Keyboard traversal | Partial | Native inputs/buttons/links in DOM order; focus-visible rings from tokens (`border-focus` 5.1/5.2, §8.1 vs input 4.9/4.6). Full tab-order walkthrough is a human (P7-style) check — no custom widgets this phase |
 | Focus visible | Pass | Token focus ring on all interactive primitives (Button/Input/Field/Alert dismiss); auth text links carry focus-visible rings (P8 fix round) |
 | Colour contrast | Pass (tokens) | §8 matrix script-verified both schemes; tertiary text is the documented exception (repeated info only) |
-| Automated axe (both schemes) | **Violations found 15 Dec 2026 — fix in progress** | Playwright axe on login/signup light+dark (`tests/e2e/auth.spec.ts`): 4 failures at first run; remediation tracked in the Phase 1 gate doc follow-ups. Public-page render checks pass (7/11 e2e tests) |
+| Automated axe (both schemes) | Pass | Playwright axe on login/signup light+dark (`tests/e2e/auth.spec.ts`): 11/11 e2e tests green in codespace (15 Dec 2026) after the document-title fix (initial `doc-has-title` failures on all four axe cases) |
 | 200% zoom / reflow | Pass by construction | rem-based tokens, max-w-100 card (400px) fluid to 320px; visual check at human walkthrough |
 | Reduced motion | Pass by construction | No animation in auth screens (bootstraps Phase 2 motion tokens + reduced-motion guard) |
 | Forced colours | Deferred to Phase 2 | No forced-color adjustments yet; token-only colours are the base |

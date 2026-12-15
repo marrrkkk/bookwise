@@ -59,9 +59,7 @@ export default async function AppHomePage() {
           <h1 className="text-3xl font-semibold text-text-primary">
             Signed in to {summary.tenantName}
           </h1>
-          <p className="text-base text-text-secondary">
-            {summary.displayName}
-          </p>
+          <p className="text-base text-text-secondary">{summary.displayName}</p>
           {role ? (
             <span className="inline-flex items-center rounded-full border border-border-default bg-bg-surface px-2 py-0.5 text-xs font-medium text-text-secondary">
               {role}
@@ -83,8 +81,8 @@ export default async function AppHomePage() {
         Create your workspace
       </h1>
       <p className="mt-1 text-base text-text-secondary">
-        Tell Bookwise about your business. You can change all of this
-        later in settings.
+        Tell Bookwise about your business. You can change all of this later in
+        settings.
       </p>
       <CreateWorkspaceForm
         timeZones={options.timeZones}

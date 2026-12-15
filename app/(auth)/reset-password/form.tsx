@@ -88,9 +88,7 @@ export function ResetPasswordForm({
       <h1 className="text-2xl font-semibold text-text-primary">
         Choose a new password
       </h1>
-      <p className="mt-1 text-sm text-text-secondary">
-        At least 8 characters.
-      </p>
+      <p className="mt-1 text-sm text-text-secondary">At least 8 characters.</p>
 
       {formError ? (
         <Alert variant="danger" className="mt-4">

@@ -47,13 +47,11 @@ export default async function InvitePage({
               Invitation unavailable
             </h1>
             <Alert variant="danger" className="mt-4">
-              This invitation link is invalid or has expired, or it has
-              already been accepted.
+              This invitation link is invalid or has expired, or it has already
+              been accepted.
             </Alert>
             <div className="mt-6 flex flex-col gap-2 text-sm text-text-secondary">
-              <p>
-                Ask the person who invited you to send a new invitation.
-              </p>
+              <p>Ask the person who invited you to send a new invitation.</p>
               <p>
                 Already joined this workspace?{' '}
                 <Link

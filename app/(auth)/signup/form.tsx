@@ -10,10 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { ActionResult } from '@/lib/actions/result';
-import {
-  signUpInput,
-  type SignUpInput,
-} from '@/lib/domain/tenancy/schema';
+import { signUpInput, type SignUpInput } from '@/lib/domain/tenancy/schema';
 import { applyActionError } from '@/app/form-utils';
 
 // Signup form: display name + email + password -> signUpAction.
@@ -111,12 +108,7 @@ export function SignupForm({ signUpAction }: SignupFormProps) {
             {...register('displayName')}
           />
         </Field>
-        <Field
-          id="email"
-          label="Email"
-          required
-          error={errors.email?.message}
-        >
+        <Field id="email" label="Email" required error={errors.email?.message}>
           <Input
             id="email"
             type="email"

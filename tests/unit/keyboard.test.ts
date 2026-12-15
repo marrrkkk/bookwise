@@ -30,30 +30,31 @@ describe('shouldHandleKeyEvent: plain single-key bindings', () => {
     expect(shouldHandleKeyEvent(event({ key: 'n' }), CTX)).toBe(true);
     expect(shouldHandleKeyEvent(event({ key: '/' }), CTX)).toBe(true);
     // `?` arrives with Shift on most layouts; shift must not block it.
-    expect(
-      shouldHandleKeyEvent(event({ key: '?', shiftKey: true }), CTX),
-    ).toBe(true);
+    expect(shouldHandleKeyEvent(event({ key: '?', shiftKey: true }), CTX)).toBe(
+      true,
+    );
     expect(shouldHandleKeyEvent(event({ key: 'g' }), CTX)).toBe(true);
   });
 
   it('ignores non-character keys', () => {
-    expect(shouldHandleKeyEvent(event({ key: 'ArrowLeft' }), CTX)).toBe(
-      false,
-    );
+    expect(shouldHandleKeyEvent(event({ key: 'ArrowLeft' }), CTX)).toBe(false);
     expect(shouldHandleKeyEvent(event({ key: 'Tab' }), CTX)).toBe(false);
     expect(shouldHandleKeyEvent(event({ key: 'Enter' }), CTX)).toBe(false);
   });
 
   it('treats a focused button as a non-typing target', () => {
     expect(
-      shouldHandleKeyEvent(event({ key: 'n', target: { tagName: 'BUTTON' } }), CTX),
+      shouldHandleKeyEvent(
+        event({ key: 'n', target: { tagName: 'BUTTON' } }),
+        CTX,
+      ),
     ).toBe(true);
   });
 
   it('treats a null target as non-typing', () => {
-    expect(
-      shouldHandleKeyEvent(event({ key: 'n', target: null }), CTX),
-    ).toBe(true);
+    expect(shouldHandleKeyEvent(event({ key: 'n', target: null }), CTX)).toBe(
+      true,
+    );
   });
 });
 
@@ -63,19 +64,19 @@ describe('shouldHandleKeyEvent: singleKeyEnabled off (SC 2.1.4)', () => {
   it('blocks every plain single-key binding', () => {
     expect(shouldHandleKeyEvent(event({ key: 'n' }), off)).toBe(false);
     expect(shouldHandleKeyEvent(event({ key: '/' }), off)).toBe(false);
-    expect(
-      shouldHandleKeyEvent(event({ key: '?', shiftKey: true }), off),
-    ).toBe(false);
+    expect(shouldHandleKeyEvent(event({ key: '?', shiftKey: true }), off)).toBe(
+      false,
+    );
     expect(shouldHandleKeyEvent(event({ key: 'g' }), off)).toBe(false);
   });
 
   it('still allows modified bindings and Escape', () => {
-    expect(
-      shouldHandleKeyEvent(event({ key: 'k', metaKey: true }), off),
-    ).toBe(true);
-    expect(
-      shouldHandleKeyEvent(event({ key: 'k', ctrlKey: true }), off),
-    ).toBe(true);
+    expect(shouldHandleKeyEvent(event({ key: 'k', metaKey: true }), off)).toBe(
+      true,
+    );
+    expect(shouldHandleKeyEvent(event({ key: 'k', ctrlKey: true }), off)).toBe(
+      true,
+    );
     expect(shouldHandleKeyEvent(event({ key: 'Escape' }), off)).toBe(true);
   });
 });
@@ -107,10 +108,16 @@ describe('shouldHandleKeyEvent: typing targets (§6.4 rule 5)', () => {
   it('allows ⌘K/Ctrl+K in typing targets (documented decision)', () => {
     const input = { tagName: 'INPUT' };
     expect(
-      shouldHandleKeyEvent(event({ key: 'k', metaKey: true, target: input }), CTX),
+      shouldHandleKeyEvent(
+        event({ key: 'k', metaKey: true, target: input }),
+        CTX,
+      ),
     ).toBe(true);
     expect(
-      shouldHandleKeyEvent(event({ key: 'k', ctrlKey: true, target: input }), CTX),
+      shouldHandleKeyEvent(
+        event({ key: 'k', ctrlKey: true, target: input }),
+        CTX,
+      ),
     ).toBe(true);
     // Alt combos never pass, even modified.
     expect(
@@ -137,9 +144,9 @@ describe('shouldHandleKeyEvent: modalOpen', () => {
   it('blocks plain, single-key and modified bindings; Escape passes', () => {
     expect(shouldHandleKeyEvent(event({ key: 'n' }), modal)).toBe(false);
     expect(shouldHandleKeyEvent(event({ key: '?' }), modal)).toBe(false);
-    expect(shouldHandleKeyEvent(event({ key: 'k', metaKey: true }), modal)).toBe(
-      false,
-    );
+    expect(
+      shouldHandleKeyEvent(event({ key: 'k', metaKey: true }), modal),
+    ).toBe(false);
     expect(shouldHandleKeyEvent(event({ key: 'Escape' }), modal)).toBe(true);
   });
 
@@ -218,9 +225,7 @@ describe('g-sequence reducer (06 §6.1)', () => {
 
   it('matches at exactly the timeout boundary, resets after it', () => {
     const started = nextSequenceState(createSequenceTracker(), 'g', 0);
-    expect(nextSequenceState(started.state, 'c', 500).matched).toBe(
-      'calendar',
-    );
+    expect(nextSequenceState(started.state, 'c', 500).matched).toBe('calendar');
     const expired = nextSequenceState(started.state, 'c', 501);
     expect(expired.matched).toBeUndefined();
     expect(expired.state.pendingSince).toBeNull();
@@ -264,9 +269,7 @@ describe('g-sequence reducer (06 §6.1)', () => {
 
   it('matches case-insensitively (Shift+g, Shift+c)', () => {
     const started = nextSequenceState(createSequenceTracker(), 'G', 0);
-    expect(nextSequenceState(started.state, 'C', 100).matched).toBe(
-      'calendar',
-    );
+    expect(nextSequenceState(started.state, 'C', 100).matched).toBe('calendar');
   });
 
   it('does not mutate the previous state', () => {

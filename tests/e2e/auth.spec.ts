@@ -30,9 +30,7 @@ test.describe('public auth pages', () => {
     test(`${path} renders its heading (200)`, async ({ page }) => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);
-      await expect(
-        page.getByRole('heading', { name: heading }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     });
   }
 
@@ -41,9 +39,7 @@ test.describe('public auth pages', () => {
   }) => {
     await page.goto('/app');
     await expect(page).toHaveURL(/\/login\?next=%2Fapp$/);
-    await expect(
-      page.getByRole('heading', { name: 'Sign in' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   });
 
   test('invalid invitation token renders "Invitation unavailable"', async ({
@@ -62,9 +58,7 @@ test.describe('login + signup axe (light)', () => {
 
   test('login is axe-clean (light)', async ({ page }) => {
     await page.goto('/login');
-    await expect(
-      page.getByRole('heading', { name: 'Sign in' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     await expectAxeClean(page);
   });
 
@@ -92,9 +86,7 @@ test.describe('login + signup axe (dark)', () => {
       await page.evaluate(() => {
         document.documentElement.dataset.theme = 'dark';
       });
-      await expect(
-        page.getByRole('heading', { name: heading }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
       await expectAxeClean(page);
     });
   }

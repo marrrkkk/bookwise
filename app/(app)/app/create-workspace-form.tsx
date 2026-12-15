@@ -45,9 +45,7 @@ const createWorkspaceFormSchema = createTenantInput.extend({
     .optional(),
 });
 
-type CreateWorkspaceFormValues = z.infer<
-  typeof createWorkspaceFormSchema
->;
+type CreateWorkspaceFormValues = z.infer<typeof createWorkspaceFormSchema>;
 
 const selectClassName =
   'h-11 w-full rounded-sm border border-border-default bg-bg-input px-3 text-lg text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
@@ -82,7 +80,9 @@ export function CreateWorkspaceForm({
 
   const nameValue = watch('name');
   const slugValue = watch('slug');
-  const previewSlug = slugValue?.trim() ? slugValue.trim() : slugify(nameValue ?? '');
+  const previewSlug = slugValue?.trim()
+    ? slugValue.trim()
+    : slugify(nameValue ?? '');
 
   function onSubmit(values: CreateWorkspaceFormValues) {
     setFormError(null);
@@ -162,7 +162,11 @@ export function CreateWorkspaceForm({
           required
           error={errors.timezone?.message}
         >
-          <select id="timezone" className={selectClassName} {...register('timezone')}>
+          <select
+            id="timezone"
+            className={selectClassName}
+            {...register('timezone')}
+          >
             {timeZones.map((zone) => (
               <option key={zone} value={zone}>
                 {zone}
@@ -176,7 +180,11 @@ export function CreateWorkspaceForm({
           required
           error={errors.currency?.message}
         >
-          <select id="currency" className={selectClassName} {...register('currency')}>
+          <select
+            id="currency"
+            className={selectClassName}
+            {...register('currency')}
+          >
             {currencies.map((currency) => (
               <option key={currency.code} value={currency.code}>
                 {currency.code} — {currency.name}

@@ -54,9 +54,7 @@ describe('requestMagicLink next preservation', () => {
       0,
       'http://localhost:3000/auth/callback',
     );
-    expect(captured.redirectTo).toBe(
-      'http://localhost:3000/auth/callback',
-    );
+    expect(captured.redirectTo).toBe('http://localhost:3000/auth/callback');
   });
 
   it('rate-limited callers never reach the port', async () => {

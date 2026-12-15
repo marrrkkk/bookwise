@@ -74,15 +74,15 @@ export function VerifyEmailForm({
         Check your email
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
-        We sent a verification link to finish setting up your account.
-        Open it to continue — if it does not arrive within a few
-        minutes, check spam, or resend it below.
+        We sent a verification link to finish setting up your account. Open it
+        to continue — if it does not arrive within a few minutes, check spam, or
+        resend it below.
       </p>
 
       {sent ? (
         <Alert variant="success" className="mt-4">
-          If an account exists for {getValues('email')}, a new
-          verification link is on its way.
+          If an account exists for {getValues('email')}, a new verification link
+          is on its way.
         </Alert>
       ) : null}
       {formError ? (
@@ -96,12 +96,7 @@ export function VerifyEmailForm({
         noValidate
         onSubmit={handleSubmit(onSubmit)}
       >
-        <Field
-          id="email"
-          label="Email"
-          required
-          error={errors.email?.message}
-        >
+        <Field id="email" label="Email" required error={errors.email?.message}>
           <Input
             id="email"
             type="email"

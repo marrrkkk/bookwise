@@ -18,9 +18,7 @@ import { applyActionError } from '@/app/form-utils';
 // Forgot-password form: the action always resolves ok, so the
 // success copy never reveals whether the email has an account.
 export interface ForgotPasswordFormProps {
-  requestPasswordResetAction: (
-    raw: unknown,
-  ) => Promise<ActionResult<null>>;
+  requestPasswordResetAction: (raw: unknown) => Promise<ActionResult<null>>;
 }
 
 export function ForgotPasswordForm({
@@ -72,14 +70,13 @@ export function ForgotPasswordForm({
         Reset your password
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
-        Enter your email and we will send you a link to choose a new
-        password.
+        Enter your email and we will send you a link to choose a new password.
       </p>
 
       {sent ? (
         <Alert variant="success" className="mt-4">
-          Check your email. If an account exists for {getValues('email')},
-          a password reset link is on its way.
+          Check your email. If an account exists for {getValues('email')}, a
+          password reset link is on its way.
         </Alert>
       ) : null}
       {formError ? (
@@ -93,12 +90,7 @@ export function ForgotPasswordForm({
         noValidate
         onSubmit={handleSubmit(onSubmit)}
       >
-        <Field
-          id="email"
-          label="Email"
-          required
-          error={errors.email?.message}
-        >
+        <Field id="email" label="Email" required error={errors.email?.message}>
           <Input
             id="email"
             type="email"

@@ -1,4 +1,7 @@
-import { requireCapability, resolveContext as resolveContextFromGuards } from '@/lib/auth/guards';
+import {
+  requireCapability,
+  resolveContext as resolveContextFromGuards,
+} from '@/lib/auth/guards';
 import { safeNextPath } from '@/lib/auth/redirect';
 import { getServerEnv } from '@/lib/config/env';
 import { listMembershipsForUser } from '@/lib/auth/memberships';
@@ -189,8 +192,7 @@ export async function requestMagicLinkHandler(
       return validationFailure(parsed.error);
     }
     const rawNext = (raw as { next?: unknown } | null)?.next;
-    const next =
-      typeof rawNext === 'string' ? safeNextPath(rawNext) : null;
+    const next = typeof rawNext === 'string' ? safeNextPath(rawNext) : null;
     const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/auth/callback`;
     await requestMagicLinkFlow(
       deps.port,
