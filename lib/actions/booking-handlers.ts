@@ -22,6 +22,10 @@ import {
 } from '@/lib/domain/booking/manageBooking';
 import { submitBooking } from '@/lib/domain/booking/submitBooking';
 import {
+  EMPTY_WEEK_HOURS,
+  type WeekHours,
+} from '@/lib/domain/tenancy/schema';
+import {
   getAvailability,
   SlotUnavailableError,
   type AvailableDay,
@@ -708,4 +712,322 @@ export async function rescheduleByTokenHandler(
       throw error;
     }
   });
+}
+
+// ---------------------------------------------------------------------
+// Public booking page loader (Phase 5 M6, plain read, not an action):
+// one privileged transaction after slug resolution returns everything
+// steps 1-2 (and the layout header) need to server-render. Shape:
+//   { slug, tenant {id,name,brandColor,currency,timezone,phone,
+//     allowAnyStaff,showUnavailableSlots,slotGranularityMinutes,
+//     policyFreeCancelHours,marketingEnabled:false},
+//     locations [{id,name,timezone,countryCode,phone,address,hours}],
+//     services [{id,name,slug,durationMinutes,priceMinor,kind,capacity,
+//       visibility,depositMode,bufferBeforeMinutes,bufferAfterMinutes,
+//       photoUrl}],
+//     staffByService {serviceId: [{staffProfileId,displayName,title,
+//       position,color}]} }
+// marketingEnabled is false: tenants has no marketing-enabled column
+// this phase, so step 4 renders no marketing checkbox (recorded in
+// the M6 report). policyFreeCancelHours is the latest effective
+// cancellation-policy version's free window (step-4 policy copy), or
+// null when no version exists yet.
+export interface PublicBookingData {
+  slug: string;
+  tenant: {
+    id: string;
+    name: string;
+    brandColor: string | null;
+    currency: string;
+    timezone: string;
+    phone: string | null;
+    allowAnyStaff: boolean;
+    showUnavailableSlots: boolean;
+    slotGranularityMinutes: number;
+    policyFreeCancelHours: number | null;
+    marketingEnabled: boolean;
+  };
+  locations: Array<{
+    id: string;
+    name: string;
+    timezone: string;
+    countryCode: string | null;
+    phone: string | null;
+    address: string | null;
+    hours: WeekHours;
+  }>;
+  services: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    durationMinutes: number;
+    priceMinor: number;
+    kind: string;
+    capacity: number;
+    visibility: string;
+    depositMode: string;
+    bufferBeforeMinutes: number;
+    bufferAfterMinutes: number;
+    photoUrl: string | null;
+  }>;
+  staffByService: Record<
+    string,
+    Array<{
+      staffProfileId: string;
+      displayName: string;
+      title: string | null;
+      position: number;
+      color: string | null;
+    }>
+  >;
+}
+
+// Legacy location rows stored hours as a double-encoded JSON string
+// scalar; parse until an object (same defence as tenancy/locations).
+function parseWeekHours(hoursText: string): WeekHours {
+  try {
+    let parsed: unknown = JSON.parse(hoursText);
+    for (let round = 0; round < 2 && typeof parsed === 'string'; round += 1) {
+      parsed = JSON.parse(parsed);
+    }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { ...EMPTY_WEEK_HOURS, ...(parsed as Partial<WeekHours>) };
+    }
+  } catch {
+    // Fall through to the empty week: a location with unparseable
+    // hours renders no open-now chip rather than failing the page.
+  }
+  return { ...EMPTY_WEEK_HOURS };
+}
+
+export async function loadPublicBookingData(
+  deps: PublicBookingDeps,
+  slug: string,
+): Promise<PublicBookingData | null> {
+  const resolved = resolveDeps(deps);
+  const tenantRef = await resolved.resolveSlug(slug);
+  if (!tenantRef) {
+    return null;
+  }
+  const { tenantId } = tenantRef;
+  return resolved.runPublic(tenantId, async (ctx) => {
+    const tenantRows = (await ctx.db.execute(sql`
+      select id::text as id, name, brand_color, currency::text as currency,
+             timezone, phone, allow_any_staff, show_unavailable_slots,
+             slot_granularity_minutes
+        from public.tenants
+       where id = ${tenantId} and deleted_at is null
+       limit 1
+    `)) as unknown as Array<{
+      id: string;
+      name: string;
+      brand_color: string | null;
+      currency: string;
+      timezone: string;
+      phone: string | null;
+      allow_any_staff: boolean;
+      show_unavailable_slots: boolean;
+      slot_granularity_minutes: number;
+    }>;
+    const tenantRow = tenantRows[0];
+    if (!tenantRow) {
+      return null;
+    }
+
+    const policyRows = (await ctx.db.execute(sql`
+      select free_cancellation_hours
+        from public.cancellation_policies
+       where tenant_id = ${tenantId} and effective_from <= now()
+       order by version desc
+       limit 1
+    `)) as unknown as Array<{ free_cancellation_hours: number | null }>;
+
+    const locationRows = (await ctx.db.execute(sql`
+      select id::text as id, name, timezone,
+             country_code::text as country_code,
+             phone, address_line1, address_line2, city, region, postal_code,
+             hours::text as hours_text
+        from public.locations
+       where tenant_id = ${tenantId} and is_active
+       order by position asc, created_at asc
+    `)) as unknown as Array<{
+      id: string;
+      name: string;
+      timezone: string;
+      country_code: string | null;
+      phone: string | null;
+      address_line1: string | null;
+      address_line2: string | null;
+      city: string | null;
+      region: string | null;
+      postal_code: string | null;
+      hours_text: string;
+    }>;
+    const locations = locationRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      timezone: row.timezone,
+      countryCode: row.country_code?.trim() ?? null,
+      phone: row.phone,
+      address:
+        [
+          row.address_line1,
+          row.address_line2,
+          row.city,
+          row.region,
+          row.postal_code,
+        ]
+          .filter((part) => part && part.trim() !== '')
+          .join(', ') || null,
+      hours: parseWeekHours(row.hours_text),
+    }));
+
+    const serviceRows = (await ctx.db.execute(sql`
+      select id::text as id, name, slug::text as slug, duration_minutes,
+             price_minor::text as price_minor_text, kind::text as kind,
+             capacity, visibility::text as visibility,
+             deposit_mode::text as deposit_mode, buffer_before_minutes,
+             buffer_after_minutes, image_url
+        from public.services
+       where tenant_id = ${tenantId}
+         and visibility = 'public' and archived_at is null
+       order by position asc, created_at asc
+    `)) as unknown as Array<{
+      id: string;
+      name: string;
+      slug: string;
+      duration_minutes: number;
+      price_minor_text: string;
+      kind: string;
+      capacity: number;
+      visibility: string;
+      deposit_mode: string;
+      buffer_before_minutes: number;
+      buffer_after_minutes: number;
+      image_url: string | null;
+    }>;
+    const services = serviceRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      durationMinutes: row.duration_minutes,
+      priceMinor: Number(row.price_minor_text),
+      kind: row.kind,
+      capacity: row.capacity,
+      visibility: row.visibility,
+      depositMode: row.deposit_mode,
+      bufferBeforeMinutes: row.buffer_before_minutes,
+      bufferAfterMinutes: row.buffer_after_minutes,
+      photoUrl: row.image_url,
+    }));
+
+    const staffRows = (await ctx.db.execute(sql`
+      select ss.service_id::text as service_id,
+             sp.id::text as staff_profile_id, m.display_name,
+             sp.title, sp.position, sp.color
+        from public.staff_services ss
+        join public.staff_profiles sp
+          on sp.id = ss.staff_profile_id and sp.tenant_id = ss.tenant_id
+        join public.members m
+          on m.id = sp.member_id and m.tenant_id = ss.tenant_id
+        join public.services s
+          on s.id = ss.service_id and s.tenant_id = ss.tenant_id
+       where ss.tenant_id = ${tenantId} and ss.is_available
+         and sp.is_bookable and m.deactivated_at is null
+         and s.visibility = 'public' and s.archived_at is null
+       order by sp.position asc, m.display_name asc
+    `)) as unknown as Array<{
+      service_id: string;
+      staff_profile_id: string;
+      display_name: string;
+      title: string | null;
+      position: number;
+      color: string | null;
+    }>;
+    const staffByService: PublicBookingData['staffByService'] = {};
+    for (const row of staffRows) {
+      const list = staffByService[row.service_id] ?? [];
+      list.push({
+        staffProfileId: row.staff_profile_id,
+        displayName: row.display_name,
+        title: row.title,
+        position: row.position,
+        color: row.color,
+      });
+      staffByService[row.service_id] = list;
+    }
+
+    return {
+      slug,
+      tenant: {
+        id: tenantRow.id,
+        name: tenantRow.name,
+        brandColor: tenantRow.brand_color,
+        currency: tenantRow.currency,
+        timezone: tenantRow.timezone,
+        phone: tenantRow.phone,
+        allowAnyStaff: tenantRow.allow_any_staff,
+        showUnavailableSlots: tenantRow.show_unavailable_slots,
+        slotGranularityMinutes: tenantRow.slot_granularity_minutes,
+        policyFreeCancelHours: policyRows[0]?.free_cancellation_hours ?? null,
+        marketingEnabled: false,
+      },
+      locations,
+      services,
+      staffByService,
+    };
+  });
+}
+
+// Staff calendar feed read for app/api/calendar/[staffId] (Ruling 14):
+// the route handler owns HMAC/expiry; this privileged read returns
+// the next 90 days of confirmed appointments for one staff profile.
+export interface StaffCalendarEvent {
+  appointmentId: string;
+  serviceName: string;
+  startAt: string;
+  endAt: string;
+  locationName: string | null;
+  locationAddress: string | null;
+}
+
+export async function loadStaffCalendarEvents(
+  deps: PublicBookingDeps,
+  staffProfileId: string,
+): Promise<StaffCalendarEvent[]> {
+  const resolved = resolveDeps(deps);
+  const rows = (await resolved.runPrivileged(async ({ db }) =>
+    db.execute(sql`
+      select a.id::text as appointment_id, a.service_name,
+             to_char(a.start_at at time zone 'UTC',
+                     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as start_at,
+             to_char(a.end_at at time zone 'UTC',
+                     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as end_at,
+             l.name as location_name,
+             trim(concat_ws(', ', l.address_line1, l.city))
+               as location_address
+        from public.appointments a
+        left join public.locations l on l.id = a.location_id
+       where a.staff_profile_id = ${staffProfileId}
+         and a.status = 'confirmed'
+         and a.start_at >= now()
+         and a.start_at < now() + interval '90 days'
+       order by a.start_at asc
+    `),
+  )) as unknown as Array<{
+    appointment_id: string;
+    service_name: string;
+    start_at: string;
+    end_at: string;
+    location_name: string | null;
+    location_address: string | null;
+  }>;
+  return rows.map((row) => ({
+    appointmentId: row.appointment_id,
+    serviceName: row.service_name,
+    startAt: row.start_at,
+    endAt: row.end_at,
+    locationName: row.location_name,
+    locationAddress: row.location_address,
+  }));
 }

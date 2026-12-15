@@ -113,6 +113,22 @@ export const DESTINATIONS: readonly Destination[] = [
     available: true,
   },
   {
+    id: 'availability',
+    label: 'Availability',
+    href: '/app/availability',
+    // 'clock' has no shell icon mapping yet (falls back in the shell);
+    // keyed honestly for when it lands.
+    icon: 'clock',
+    visible: {
+      owner: 'full',
+      manager: 'full',
+      staff: 'full',
+      front_desk: 'readonly',
+      readonly: 'readonly',
+    },
+    available: true,
+  },
+  {
     id: 'team',
     label: 'Team',
     href: '/app/team',

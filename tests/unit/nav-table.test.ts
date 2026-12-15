@@ -41,6 +41,13 @@ const EXPECTED: Record<string, Record<Role, DestinationVisibility>> = {
     front_desk: 'readonly',
     readonly: 'readonly',
   },
+  availability: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'full',
+    front_desk: 'readonly',
+    readonly: 'readonly',
+  },
   team: {
     owner: 'full',
     manager: 'full',
@@ -78,7 +85,7 @@ describe('nav §3.1 matrix', () => {
       'insights',
     );
     expect(visibleDestinations('readonly').map((d) => d.id)).toContain('team');
-    expect(visibleDestinations('owner')).toHaveLength(7);
+    expect(visibleDestinations('owner')).toHaveLength(8);
   });
 
   it('canAccess agrees with visibility (guard single source)', () => {
@@ -119,28 +126,34 @@ describe('nav §3.1 matrix', () => {
       expect(ids).not.toContain('sales');
       expect(ids).not.toContain('insights');
       expect(ids).toContain('services');
+      expect(ids).toContain('availability');
       expect(ids).toContain('settings');
     }
     expect(availableDestinations('owner').map((d) => d.id)).toEqual([
       'services',
+      'availability',
       'team',
       'settings',
     ]);
     expect(availableDestinations('manager').map((d) => d.id)).toEqual([
       'services',
+      'availability',
       'team',
       'settings',
     ]);
     expect(availableDestinations('staff').map((d) => d.id)).toEqual([
       'services',
+      'availability',
       'settings',
     ]);
     expect(availableDestinations('front_desk').map((d) => d.id)).toEqual([
       'services',
+      'availability',
       'settings',
     ]);
     expect(availableDestinations('readonly').map((d) => d.id)).toEqual([
       'services',
+      'availability',
       'team',
       'settings',
     ]);
