@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL 19
+        run: |
+          sudo install -d -o "$USER" /usr/share/postgresql-common
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-19 postgresql-contrib-19
+
+      - name: Prepare the local cluster directory
+        run: |
+          sudo mkdir -p /workspaces
+          sudo chown "$USER" /workspaces
+
+      - name: Initialise PostgreSQL cluster
+        run: bash scripts/db-init.sh
+
+      - name: Reset database and apply migrations from zero
+        run: npm run db:reset
+
+      - name: Seed database
+        run: npm run db:seed
+
+      - name: Lint
+        run: |
+          npm run lint
+          npm run lint:fixtures
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Contrast matrix matches the committed file
+        run: |
+          npm run contrast
+          git diff --exit-code docs/contrast-matrix.md
+
+      - name: Run unit and database tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Bundle guard (found-07)
+        run: |
+          if grep -rq 'SUPABASE_SERVICE_ROLE_KEY' .next/static || grep -rq 'service_role' .next/static; then
+            echo "::error::found-07: service-role marker found in the client bundle (.next/static)"
+            exit 1
+          fi
+          echo "found-07: no service-role markers in the client bundle"
+
+      - name: Build Storybook
+        run: npx storybook build
