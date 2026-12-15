@@ -1,0 +1,345 @@
+# Architecture Decision Log
+
+**Status:** Normative · **Owner:** `10-decisions`
+
+An ADR is written when a decision is made, not afterwards. Each has context, decision, consequences, and the
+alternatives that were rejected **with the reason**. An ADR is superseded, never edited.
+
+---
+
+## ADR-0001 · One deployable, not microservices
+
+**Status:** Accepted · **Date:** Phase 0
+
+**Context.** A booking commit touches six tables in one transaction: the appointment, its resources, the hold's
+removal, the policy agreement, the outbox, and the client. The team is small.
+
+**Decision.** One Next.js application, one Postgres, one job runner process from the same image.
+
+**Consequences.** One transaction boundary, one schema, one deploy. The job runner scales independently by
+instance count. A future split would be per *domain* (reporting, sync) and only for measurable needs.
+
+**Rejected.** Microservices: a distributed transaction across a booking is harder than the problem it solves.
+Serverless per endpoint: a booking's six statements would be six cold starts.
+
+---
+
+## ADR-0002 · PostgreSQL, not a managed booking backend
+
+**Status:** Accepted · **Date:** Phase 0
+
+**Context.** The domain needs a non-overlap guarantee, a transactional multi-table write, and per-tenant row
+isolation.
+
+**Decision.** Postgres 17+, with `btree_gist`, range types, exclusion constraints, and RLS.
+
+**Consequences.** The double-booking guarantee is a database constraint (`[S-2]`, `[S-3]`), not application
+code. Tenant isolation is RLS, not a query builder convention. The team must know SQL, which is a cost worth
+paying.
+
+**Rejected.** An application-level check: it races. A document store: it cannot express a non-overlap
+constraint. A scheduling SaaS as the backend: it owns the data and the pricing.
+
+---
+
+## ADR-0003 · `Temporal`, not `Date`
+
+**Status:** Accepted · **Date:** Phase 0
+
+**Context.** Availability rules are wall-clock; appointments are instants; DST transitions exist.
+
+**Decision.** `Temporal` (native where available, polyfilled otherwise). `Date` is banned in `lib/domain`.
+
+**Consequences.** A lint rule; a polyfill of ~30 KB on the booking page; correct DST behaviour.
+
+**Rejected.** `date-fns-tz` and `luxon` (both are good, both are `Date`-based, both are a second way to do
+the same arithmetic and therefore a source of disagreement); `Date` arithmetic (the bug this decision exists to
+prevent).
+
+---
+
+## ADR-0004 · RLS, not application-level tenancy
+
+**Status:** Accepted · **Date:** Phase 1
+
+**Context.** A booking product holds a business's client list, revenue, and health-adjacent form answers.
+
+**Decision.** RLS on every tenant table with `tenant_id`, a `private.authz_*` helper set, and one policy per
+operation. `withTenant()` is the only connection path.
+
+**Consequences.** Every query is scoped by the database. A missing `WHERE` cannot leak. The cost is that
+every table needs a policy and an index on the filtered column, and the team must test deny paths.
+
+**Rejected.** Application-level filtering: one missed `WHERE` in a report, a webhook or an ops script leaks a
+business's client list, and the leak is silent.
+
+---
+
+## ADR-0005 · A database exclusion constraint, not an application check
+
+**Status:** Accepted · **Date:** Phase 5
+
+**Context.** Two customers can pick one slot in the same second. A `SELECT` then `INSERT` races.
+
+**Decision.** `EXCLUDE USING GIST (staff_profile_id WITH =, tstzrange(occupied_start_at, occupied_end_at,
+'[)') WITH &&)` on `appointments`, plus the same on `appointment_resources` and `class_sessions`.
+
+**Consequences.** The database guarantees non-overlap; the application check becomes a message, not a guarantee.
+`23P01` must be mapped to a friendly `slot_taken` with alternatives. Buffers must be inside the constrained
+range, which is why they are generated columns.
+
+**Rejected.** A unique index on `start_at` (it misses overlaps that share no start); a Redis lock (it is not
+transactional with the write); a serialisable isolation level (it is correct and unnecessarily expensive, and
+it needs a retry loop).
+
+---
+
+## ADR-0006 · Wall-clock rules materialised per date; elapsed durations
+
+**Status:** Accepted · **Date:** Phase 5
+
+**Context.** A rule "Tuesday 09:00–17:00" is a statement about the shop's clock. A 60-minute service is 60
+elapsed minutes.
+
+**Decision.** Store rules as `(weekday, time, time)`; materialise to instants per date in the **location's**
+zone at query time. Spring-forward times that do not exist are not offered. Fall-back times use the earlier
+occurrence and are flagged `dst_ambiguous`. A rule's span is wall-clock; an appointment's duration is elapsed.
+
+**Consequences.** The conflict is explicit and resolved in favour of the customer's expectation (they see
+09:00 to 17:00; they experience 8 or 10 elapsed hours). A zone is required on tenant, location, member, and
+appointment.
+
+**Rejected.** Storing UTC (every DST change silently shifts every business's hours); storing offsets
+(they change).
+
+---
+
+## ADR-0007 · The Postgres outbox and job table, not a message broker
+
+**Status:** Accepted · **Date:** Phase 5
+
+**Context.** A booking must enqueue a confirmation email, a calendar push, and a webhook atomically with the
+write.
+
+**Decision.** `outbox_events` and `jobs` tables, written in the transaction, dispatched by a separate process
+with `SKIP LOCKED` and `dedupe_key`.
+
+**Consequences.** At-least-once delivery with ordering per aggregate; no new infrastructure; the queue is
+queryable by SQL (which is what makes `/ops` possible). The cost is polling latency (mitigated by
+`LISTEN/NOTIFY`) and table growth (mitigated by archival).
+
+**Rejected.** Redis/BullMQ (an external enqueue is not transactional with the write, so a booking can exist
+with no email or the reverse); SQS (same, plus a cloud dependency); direct sends inside the request (a slow
+provider makes the booking slow, and a failure loses the message).
+
+---
+
+## ADR-0008 · Server Actions for our UI, REST for partners
+
+**Status:** Accepted · **Date:** Phase 3
+
+**Context.** The workspace UI needs mutations. Partners need an API.
+
+**Decision.** Server Actions for our own UI, `/api/v1` for partners, both calling the same domain functions.
+Duplication of a handler and an action is forbidden.
+
+**Consequences.** One validation schema, no auth token in the browser, one round trip. The API exists anyway
+because it is a product surface (`CAP-PLT-03`), and the domain functions are the single source of behaviour.
+
+**Rejected.** REST for everything (a client-side auth token, a duplicate validation layer, a second round trip
+for every mutation); tRPC (a good fit, but it would be a fourth surface and a public contract nobody asked for).
+
+---
+
+## ADR-0009 · Stripe Connect direct charges; save-then-charge or charge-now
+
+**Status:** Accepted · **Date:** Phase 9 · **Evidence:** `[S-13]`, `[S-18]`
+
+**Context.** A card authorization for an online customer-initiated payment is valid for about 7 days (Visa
+4 days 18 hours); only some methods support separate capture; only one capture is possible on most authorized
+payments.
+
+**Decision.** Each tenant is a Stripe Express connected account and the merchant of record for a **direct
+charge**. Bookwise never holds funds. At booking, exactly two modes exist: `save_card` (a SetupIntent, no
+charge) or `charge_now` (a deposit or a prepay). A third mode — "hold the authorization until the visit" — is
+impossible and is not offered or implied.
+
+**Consequences.** The policy can only be enforced when a card is saved or a deposit is taken; when neither
+exists, the outcome is `manual` and the copy must not claim enforcement. Off-session charges can fail, which is a
+normal outcome, not an exception. A fee needs a per-attempt cap (a repeated charge attempt is never automatic
+beyond one retry).
+
+**Rejected.** A single "we'll charge your card at the appointment" model: it is impossible with card networks
+and would be a promise the product breaks. A platform-held balance: it makes Bookwise a money transmitter.
+
+---
+
+## ADR-0010 · One design system, shadcn/ui + Radix + Tailwind `@theme`
+
+**Status:** Accepted · **Date:** Phase 0 · **Evidence:** `[S-6]`, `[S-15]`, `[S-20]`
+
+**Context.** Two surfaces (booking and workspace) with opposite density needs and one vocabulary.
+
+**Decision.** shadcn/ui's open-code model over Radix primitives, Tailwind v4 with a reset palette and semantic
+`@theme` tokens, one token file as the single source, and Radix Colors' 12-step semantics as the colour model.
+
+**Consequences.** Tokens are enforced by lint (no arbitrary values, no literal colours). Dark mode is a
+re-mapping, not a re-design. Contrast is a property of the token set, verified by a script. The team owns the
+component source, which is the cost.
+
+**Rejected.** A component library (a version upgrade would break every screen and the design would be the
+library's); MUI/Ant (a different aesthetic and a heavier runtime); two design systems for the two surfaces (two
+consistencies to maintain, and the vocabulary would drift).
+
+---
+
+## ADR-0011 · Keyset pagination over lists
+
+**Status:** Accepted · **Date:** Phase 3
+
+**Context.** Client lists, appointment lists, and audit logs grow to thousands of rows for a busy tenant.
+
+**Decision.** Cursor-based pagination with an opaque base64 cursor; a `total_estimated` only where it is cheap.
+
+**Consequences.** Stable pages under concurrent writes; index-friendly queries. The cost is that "page 4" is not
+addressable, which no user has ever needed.
+
+**Rejected.** Offset: it skips and duplicates rows under concurrent writes, and it degrades linearly.
+
+---
+
+## ADR-0012 · Field-level encryption for sensitive form answers
+
+**Status:** Accepted · **Date:** Phase 7
+
+**Context.** Clinical and wellness tenants ask health-adjacent questions in intake forms; storing them in plain
+text is a liability disproportionate to the value.
+
+**Decision.** A `form_fields.is_sensitive` flag; answers encrypted with `ENCRYPTION_KEY` using AES-256-GCM at
+rest, encrypted in the application before the insert; decrypted only inside a request for that tenant, only
+for a permitted role, and every reveal writes an audit row.
+
+**Consequences.** Sensitive answers cannot be queried or searched (a deliberate cost: they are not reportable
+anyway). Key rotation is a documented procedure. The `answers` jsonb holds ciphertext for those fields, with
+`form_submissions.encrypted = true`.
+
+**Rejected.** Storing in plain text (a breach becomes a health data breach); not asking the questions (the
+business would ask them on paper, which is worse for the client).
+
+---
+
+## ADR-0013 · 60-day cap on availability ranges; no unbounded queries
+
+**Status:** Accepted · **Date:** Phase 5
+
+**Context.** The availability query is the most expensive in the product, and a public endpoint must not be
+abused.
+
+**Decision.** Every availability query is capped at 60 days, validated at the route and in the domain. A wider
+range is `400 invalid_request`. The booking page's 14-day strip is well inside the cap.
+
+**Consequences.** A predictable cost bound; a trivial rate-limit story; the "next available" search uses an
+early exit rather than a wide range.
+
+**Rejected.** Unbounded: one request could scan a year of intervals across all staff.
+
+---
+
+## ADR-0014 · Calendar sync imports busy blocks only, never free time
+
+**Status:** Accepted · **Date:** Phase 8 · **Evidence:** `[S-21]`
+
+**Context.** A staff member's personal calendar has both busy and free events. A free event does not mean the
+shop is open.
+
+**Decision.** Only busy (non-`transparent`) external events subtract from availability. A synced block can never
+add one. External content is visible to the staff member only; a manager sees "Busy".
+
+**Consequences.** Under-offering (safe) rather than over-offering (a double booking). The tenant's own working
+hours remain the only source of availability.
+
+**Rejected.** Two-way availability merge: it would need the external calendar to be a truthful representation of
+capacity, which it is not.
+
+---
+
+## ADR-0015 · The embed is an iframe of the same booking flow
+
+**Status:** Accepted · **Date:** Phase 8
+
+**Context.** Tenants want the booking flow on their own sites, inside pages we do not control.
+
+**Decision.** A ~6 KB loader script that mounts an iframe of the same components, with height negotiation over
+`postMessage` and no data crossing the boundary.
+
+**Consequences.** One flow to maintain; the embed cannot break the host page; the host page cannot influence the
+flow. The cost is a second document, a height contract, and a CSP exception on `/embed/*`.
+
+**Rejected.** A JS SDK rendering into the host's DOM (its CSS breaks ours, our tokens break their page); a
+separate widget implementation (it would drift from the flow within a month).
+
+---
+
+## ADR-0016 · No AI scheduling agent in v1
+
+**Status:** Accepted · **Date:** Phase 13 review point
+
+**Context.** Cal.com's agentic booking and Cal.ai are a real feature with real value; the domain has the right
+primitives (structured availability, typed services, a policy model).
+
+**Decision.** Not in v1.
+
+**Consequences.** The API is documented and the domain is typed, so an agent could be built on `/api/v1`
+without changing the core. The risk of an agent booking the wrong thing for a customer is not worth the
+unfinished correctness of v1.
+
+**Rejected for now, not forever.** Revisit after Phase 13 with a plan that keeps a human in the confirmation loop
+for the first agentic bookings.
+
+---
+
+## ADR-0017 · pgTAP for RLS, generated isolation tests
+
+**Status:** Accepted · **Date:** Phase 1 · **Evidence:** `[S-4]`
+
+**Context.** RLS is the tenant isolation guarantee, and a policy that is never tested for a deny case is a policy
+that might not deny.
+
+**Decision.** One pgTAP file per table, generated for the boilerplate, asserting allow **and** deny per role, with
+`returning` for allowed writes (because `lives_ok` passes on zero rows).
+
+**Consequences.** A table without a test file fails the phase gate. The generated role×capability tests catch a
+matrix drift. The cost is that every table needs a fixture.
+
+**Rejected.** Testing RLS through the API (slow, and it does not prove the policy, only the endpoint).
+
+---
+
+## ADR-0018 · Expand / migrate / contract; no down migrations
+
+**Status:** Accepted · **Date:** Phase 0
+
+**Context.** Two instances run during a rollout; a migration that is not backward-compatible is an outage.
+
+**Decision.** Forward-only migrations, applied as a separate step before the new image serves traffic, with the
+expand/migrate/contract sequence for any destructive change. A rollback is an image rollback, and a forward fix
+for data.
+
+**Consequences.** Every migration must work with the previous image. A dropped column is a separate, later
+release. A mistake is fixed forward with a scripted, audited correction.
+
+**Rejected.** Down migrations: they are untested, they lose data, and they encourage a rollback that does not
+actually restore the state.
+
+---
+
+## The log's rules
+
+| Rule | Detail |
+|---|---|
+| Written at decision time | Not retrospectively |
+| An edit to a decision is a new ADR | The old one is marked `Superseded by ADR-n` |
+| The rejected alternatives are required | An ADR with no alternatives records a preference, not a decision |
+| The consequences are required | Including the costs |
+| A change to `02-tech-stack.md` needs an ADR | The stack is locked |
+| An ADR that contradicts a normative document names it | And the document is updated in the same PR |
