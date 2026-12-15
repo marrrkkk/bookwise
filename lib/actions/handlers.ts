@@ -19,7 +19,9 @@ import {
   signOut as signOutFlow,
   signOutOtherDevices as signOutOtherDevicesFlow,
   signUp as signUpFlow,
+  requestMagicLink as requestMagicLinkFlow,
   requestPasswordReset as requestPasswordResetFlow,
+  resendConfirmation as resendConfirmationFlow,
   updatePassword as updatePasswordFlow,
 } from '@/lib/domain/tenancy/auth';
 import { createTenant } from '@/lib/domain/tenancy/createTenant';
@@ -153,6 +155,54 @@ export async function requestPasswordResetHandler(
     // past the ActionResult contract.
     const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/reset-password`;
     await requestPasswordResetFlow(
+      deps.port,
+      deps.limiter,
+      parsed.data.email,
+      deps.nowMs ?? Date.now(),
+      redirectTo,
+    );
+    return { ok: true, data: null };
+  });
+}
+
+// Magic-link request (P8 login screen): email-only input reuses the
+// requestResetInput schema (same email rule). The domain flow always
+// resolves ok (rate-limit and provider outcomes are indistinguishable
+// — no enumeration), so the handler always returns ok like reset.
+export async function requestMagicLinkHandler(
+  deps: RequestPasswordResetDeps,
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    const parsed = requestResetInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/auth/callback`;
+    await requestMagicLinkFlow(
+      deps.port,
+      deps.limiter,
+      parsed.data.email,
+      deps.nowMs ?? Date.now(),
+      redirectTo,
+    );
+    return { ok: true, data: null };
+  });
+}
+
+// Resend signup confirmation (P8 verify-email screen): same always-ok
+// contract; the confirmation link lands on /auth/callback, then /app.
+export async function resendConfirmationHandler(
+  deps: RequestPasswordResetDeps,
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    const parsed = requestResetInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/auth/callback`;
+    await resendConfirmationFlow(
       deps.port,
       deps.limiter,
       parsed.data.email,

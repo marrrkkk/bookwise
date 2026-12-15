@@ -6,7 +6,9 @@ import { createSupabaseAuthPort } from '@/lib/auth/supabase/auth-port';
 import {
   acceptInvitationHandler,
   changePasswordHandler,
+  requestMagicLinkHandler,
   requestPasswordResetHandler,
+  resendConfirmationHandler,
   resetPasswordHandler,
   signInHandler,
   signOutHandler,
@@ -24,6 +26,10 @@ import type { ActionResult } from './result';
 // context by definition: parse-then-port, no withTenant (plan Global
 // Constraints deviation, documented in handlers.ts).
 const passwordResetLimiter = createRateLimiter();
+// Magic links get their own limiter instance (Ruling 10 budget is
+// per-flow); resend shares passwordResetLimiter keyed `resend:<email>`
+// so its budget stays independent via the key.
+const magicLinkLimiter = createRateLimiter();
 
 function port() {
   return createSupabaseAuthPort();
@@ -55,6 +61,24 @@ export async function requestPasswordResetAction(
   raw: unknown,
 ): Promise<ActionResult<null>> {
   return requestPasswordResetHandler(
+    { port: port(), limiter: passwordResetLimiter },
+    raw,
+  );
+}
+
+export async function requestMagicLinkAction(
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return requestMagicLinkHandler(
+    { port: port(), limiter: magicLinkLimiter },
+    raw,
+  );
+}
+
+export async function resendConfirmationAction(
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return resendConfirmationHandler(
     { port: port(), limiter: passwordResetLimiter },
     raw,
   );

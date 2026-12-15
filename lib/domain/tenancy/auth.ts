@@ -75,6 +75,50 @@ export async function signUp(
   };
 }
 
+// Magic-link sign-in (P8 login screen): same contract as password
+// reset — rate-limited before any port call, always the same ok shape
+// so responses cannot enumerate accounts (Ruling 10: 3/15min).
+export async function requestMagicLink(
+  port: SupabaseAuthPort,
+  limiter: PasswordResetLimiter,
+  email: string,
+  nowMs: number,
+  redirectTo: string,
+): Promise<AuthFlowResult<null>> {
+  const key = `magic:${email.trim().toLowerCase()}`;
+  const allowed = limiter.allow(
+    key,
+    { limit: PASSWORD_RESET_LIMIT, windowMs: PASSWORD_RESET_WINDOW_MS },
+    nowMs,
+  );
+  if (allowed) {
+    await port.signInWithOtpMagicLink(email, redirectTo);
+  }
+  return { ok: true, data: null };
+}
+
+// Resend signup confirmation (P8 verify-email screen): same contract,
+// keyed `resend:` so its budget is independent of reset/magic keys
+// sharing the same limiter instance.
+export async function resendConfirmation(
+  port: SupabaseAuthPort,
+  limiter: PasswordResetLimiter,
+  email: string,
+  nowMs: number,
+  redirectTo: string,
+): Promise<AuthFlowResult<null>> {
+  const key = `resend:${email.trim().toLowerCase()}`;
+  const allowed = limiter.allow(
+    key,
+    { limit: PASSWORD_RESET_LIMIT, windowMs: PASSWORD_RESET_WINDOW_MS },
+    nowMs,
+  );
+  if (allowed) {
+    await port.resendConfirmation(email, redirectTo);
+  }
+  return { ok: true, data: null };
+}
+
 // Rate-limited BEFORE any port call, and always the same ok shape —
 // neither a limited caller nor an unknown email can be told apart.
 export async function requestPasswordReset(

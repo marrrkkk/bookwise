@@ -18,6 +18,13 @@ import { getDirectDb } from './client';
 //      requires team:write, so staff self-service has no withTenant
 //      path (handler core behind lib/actions/auth.ts; Phase 3
 //      policy revisit).
+//   5. Reference-data reads for the create-workspace form
+//      (time_zones/currencies lists): a signed-in user with no
+//      tenant yet has no withTenant context — app/(app)/app/page.tsx
+//      only, via lib/domain/tenancy/referenceData.ts (P8).
+//   6. Invitation pre-check read on the accept page (same token
+//      lookup as use 2, before any account exists):
+//      app/invite/[token]/page.tsx only (P8).
 // Never for tenant-scoped reads/writes — those go through withTenant.
 // Keep call sites greppable: `grep -r withPrivileged lib`.
 export interface PrivilegedContext {

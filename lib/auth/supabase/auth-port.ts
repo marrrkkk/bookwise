@@ -59,6 +59,12 @@ export interface SupabaseAuthPort {
     redirectTo: string,
   ): Promise<{ url: string | null; error: string | null }>;
   exchangeCodeForSession(code: string): Promise<{ error: string | null }>;
+  // P8: resend the signup confirmation email (verify-email screen).
+  // Same discriminated shape as the other email flows.
+  resendConfirmation(
+    email: string,
+    redirectTo: string,
+  ): Promise<AuthOutcome<null>>;
 }
 
 export type SupabaseServerClient = Awaited<
@@ -168,6 +174,16 @@ export function createSupabaseAuthPort(
       const supabase = await getClient();
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       return { error: error?.message ?? null };
+    },
+
+    async resendConfirmation(email, redirectTo) {
+      const supabase = await getClient();
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: redirectTo },
+      });
+      return { data: null, error: error?.message ?? null };
     },
   };
 }

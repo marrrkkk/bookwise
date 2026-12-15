@@ -40,6 +40,7 @@ populated) — a screen without its non-populated states is not done.
 | `/forgot-password`, `/reset-password` | Recovery | Auth shell | 2.1 | 1 |
 | `/verify-email` | Verification landing | Auth shell | 4.10 | 1 |
 | `/auth/callback` | OAuth / magic-link handler (no UI) | — | — | 1 |
+| `/invite/[token]` | Invitation acceptance (sign-up → member) | Auth shell (centred card, 400 px) | 2.1, 1.1, 4.10 | 1 |
 
 ### 1.2 Workspace — core
 
@@ -287,7 +288,7 @@ subtraction.
 
 | Phase | New routes | Notes |
 |---|---|---|
-| 1 | 5 | Auth |
+| 1 | 6 | Auth (incl. `/invite/[token]`) |
 | 2 | 0 | Design system in Storybook only |
 | 3 | 12 | Shell, onboarding, team, business settings |
 | 4 | 5 | Services, categories, add-ons, booking settings |

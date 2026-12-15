@@ -225,6 +225,21 @@ export default [
     },
   },
   {
+    // P8 server pages with sanctioned privileged reads ONLY (see
+    // lib/db/privileged.ts uses 5+6): reference-data lists for the
+    // create-workspace form (no tenant context exists yet) and the
+    // invitation pre-check lookup (no session exists yet). Globs use
+    // * for the route-group / [token] segments (parens/brackets are
+    // glob syntax). Every other app/** file stays on the db ban.
+    files: ['app/*/app/page.tsx', 'app/invite/*/page.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
     // Domain + format: framework-free (10-frontend-architecture §1) + lib/db allow-list.
     files: ['lib/domain/**/*.{ts,tsx}', 'lib/format/**/*.{ts,tsx}'],
     rules: {

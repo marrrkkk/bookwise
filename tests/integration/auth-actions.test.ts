@@ -234,6 +234,9 @@ function makeFakePort(opts: { hostedObfuscation?: boolean } = {}) {
     async exchangeCodeForSession() {
       return { error: null };
     },
+    async resendConfirmation() {
+      return { data: null, error: null };
+    },
   };
   return { port, calls, users };
 }
