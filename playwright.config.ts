@@ -13,11 +13,15 @@ const cliArgs = process.argv.slice(2).join(' ').replaceAll('\\', '/');
 const storybookOnly =
   cliArgs.includes('tests/storybook') && !cliArgs.includes('tests/e2e');
 
+// Production server, not `next dev`: dev-mode Turbopack/HMR never
+// hydrated in e2e (clicks inert, no console errors — root-caused to
+// the dev runtime, Dec 2026); prod is also what users run. CI's Build
+// step leaves .next in place; locally first run builds.
 const appServer = {
-  command: 'npm run dev',
+  command: 'test -d .next || npm run build; npx next start -p 3000',
   url: 'http://127.0.0.1:3000',
   reuseExistingServer: !process.env.CI,
-  timeout: 180_000,
+  timeout: 300_000,
 };
 
 const storybookServer = {
