@@ -146,6 +146,13 @@ export async function proxy(request: NextRequest) {
 
 export default proxy;
 
+// config.matcher must be a string LITERAL array: Next statically analyses
+// this export at build time and cannot resolve a reference to
+// PROXY_MATCHER (build fails codespace-proven). Keep the literal below
+// identical to PROXY_MATCHER_SOURCE above — proxy-matcher.test.ts pins
+// the two together against drift.
 export const config = {
-  matcher: PROXY_MATCHER,
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|(?!\\.well-known/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|txt|xml|json|map)$).*)',
+  ],
 };

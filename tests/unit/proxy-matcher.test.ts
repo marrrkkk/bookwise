@@ -3,7 +3,7 @@
 // dotted slugs still match the proxy. The regex is compiled the way
 // Next applies it: against the pathname without its leading slash.
 import { describe, expect, it } from 'vitest';
-import { PROXY_MATCHER, PROXY_MATCHER_SOURCE } from '../../proxy';
+import { config, PROXY_MATCHER, PROXY_MATCHER_SOURCE } from '../../proxy';
 
 const MATCHER = new RegExp(`^(?:${PROXY_MATCHER_SOURCE.slice(1)})$`);
 
@@ -14,6 +14,14 @@ function matches(pathname: string): boolean {
 describe('proxy matcher (G1)', () => {
   it('is exported both as source and via the Next config array', () => {
     expect(PROXY_MATCHER).toEqual([PROXY_MATCHER_SOURCE]);
+  });
+
+  it('pins config.matcher literal to PROXY_MATCHER_SOURCE (drift pin)', () => {
+    // config.matcher is inlined as a literal because Next's build-time
+    // static analysis cannot resolve the exported const (fix round 1);
+    // this assertion fails if the two ever drift apart.
+    expect(config.matcher[0]).toBe(PROXY_MATCHER_SOURCE);
+    expect(config.matcher).toEqual(PROXY_MATCHER);
   });
 
   it('matches app, auth, api and well-known routes', () => {
