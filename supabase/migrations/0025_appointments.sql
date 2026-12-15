@@ -67,11 +67,13 @@ create table public.appointments (
   buffer_before_minutes smallint not null default 0 check (buffer_before_minutes between 0 and 240),
   buffer_after_minutes  smallint not null default 0 check (buffer_after_minutes between 0 and 240),
   -- the occupied interval is materialised so the exclusion constraint cannot
-  -- drift from the columns it derives from (see 05-scheduling-engine.md §4)
-  -- int * interval (not make_interval, which is STABLE and rejected in
-  -- generation expressions with 42P17).
-  occupied_start_at    timestamptz generated always as (start_at - buffer_before_minutes * interval '1 minute') stored,
-  occupied_end_at      timestamptz generated always as (end_at   + buffer_after_minutes  * interval '1 minute') stored,
+  -- drift from the columns it derives from (see 05-scheduling-engine.md §4).
+  -- DEVIATION (measured, PG19): timestamptz ± interval is STABLE, so a
+  -- GENERATED column over it is rejected (42P17) — make_interval and epoch
+  -- forms fail the same way. A BEFORE trigger below recomputes both columns
+  -- from start/end/buffers on every write, which preserves the invariant.
+  occupied_start_at    timestamptz not null,
+  occupied_end_at      timestamptz not null,
 
   -- frozen snapshot of what was sold
   duration_minutes     smallint not null check (duration_minutes between 5 and 1440),
@@ -230,6 +232,22 @@ create index idx_resource_occupancy__resource
 -- guard + immutable snapshot (06 §6, verbatim), tenant slug lock (A4).
 -- ----------------------------------------------------------------------------
 
+-- Occupied-interval materialisation (deviation above): recomputed from
+-- start/end/buffers on every insert/update; caller-supplied values are
+-- overwritten, so the exclusion constraint can never drift.
+create or replace function private.tg_appointments_set_occupied()
+returns trigger language plpgsql
+as $$
+begin
+  new.occupied_start_at := new.start_at - new.buffer_before_minutes * interval '1 minute';
+  new.occupied_end_at   := new.end_at   + new.buffer_after_minutes  * interval '1 minute';
+  return new;
+end $$;
+
+create trigger tg_appointments__set_occupied
+  before insert or update on public.appointments
+  for each row execute function private.tg_appointments_set_occupied();
+
 -- (06-triggers.sql lines 92-129, verbatim.)
 create or replace function private.tg_appointments_sync_occupancy()
 returns trigger language plpgsql
@@ -270,9 +288,11 @@ begin
   return new;
 end $$;
 
--- (06-triggers.sql lines 131-134, verbatim.)
+-- (06-triggers.sql lines 131-134, verbatim, minus the OF column list:)
+-- occupied_* are trigger-maintained now, so an UPDATE that only sets
+-- start_at must still re-sync; UPDATE OF occupied_* would not fire.
 create trigger tg_appointments__sync_occupancy
-  after insert or update of status, occupied_start_at, occupied_end_at, staff_profile_id
+  after insert or update
   on public.appointments
   for each row execute function private.tg_appointments_sync_occupancy();
 
