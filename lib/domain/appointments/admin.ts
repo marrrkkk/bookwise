@@ -1779,8 +1779,8 @@ export async function cancelSeriesFuture(
       to: 'cancelled',
       actor: {
         kind: 'member',
-        memberId: ctx.memberId,
-        role: ctx.role,
+        memberId: ctx.memberId ?? null,
+        role: ctx.role ?? null,
       },
       reason: 'Series cancelled',
     });
@@ -1896,8 +1896,8 @@ export async function cancelClassSession(
       to: 'cancelled',
       actor: {
         kind: 'member',
-        memberId: ctx.memberId,
-        role: ctx.role,
+        memberId: ctx.memberId ?? null,
+        role: ctx.role ?? null,
       },
       reason,
     });

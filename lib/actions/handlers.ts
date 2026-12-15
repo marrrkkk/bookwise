@@ -171,9 +171,9 @@ import {
   getAvailableTransitions,
   transitionAppointment,
   TransitionRefusedError,
-  type AppointmentStatus,
   type TransitionActor,
 } from '@/lib/domain/appointments/transitions';
+import type { AppointmentStatus } from '@/lib/domain/appointments/state';
 import {
   getAvailability,
   SlotUnavailableError,
@@ -2243,8 +2243,8 @@ function hasPhase6Cap(ctx: SessionContext, capability: string): boolean {
 function memberActor(tenantCtx: TenantContext): TransitionActor {
   return {
     kind: 'member',
-    memberId: tenantCtx.memberId,
-    role: tenantCtx.role,
+    memberId: tenantCtx.memberId ?? null,
+    role: tenantCtx.role ?? null,
   };
 }
 
