@@ -1,9 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import type { ReactNode } from 'react';
-import {
-  availableDestinations,
-  visibleDestinations,
-} from '../../lib/ui/nav';
+import { availableDestinations, visibleDestinations } from '../../lib/ui/nav';
 import { AccountMenu } from './account-menu';
 import { DropdownMenuItem, DropdownMenuSeparator } from './dropdown-menu';
 import { Sidebar } from './sidebar';
@@ -20,13 +17,7 @@ export default meta;
 
 type Story = StoryObj<typeof Sidebar>;
 
-function Frame({
-  children,
-  label,
-}: {
-  children: ReactNode;
-  label: string;
-}) {
+function Frame({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div className="bg-bg-canvas">
       <p className="border-b border-border-subtle px-4 py-2 text-xs text-text-secondary">
@@ -38,11 +29,7 @@ function Frame({
 }
 
 const accountMenu = (variant: 'expanded' | 'rail') => (
-  <AccountMenu
-    name="Marco Rossi"
-    email="marco@example.com"
-    variant={variant}
-  >
+  <AccountMenu name="Marco Rossi" email="marco@example.com" variant={variant}>
     <DropdownMenuItem>Account settings</DropdownMenuItem>
     <DropdownMenuSeparator />
     <DropdownMenuItem danger>Sign out</DropdownMenuItem>
@@ -57,7 +44,11 @@ export const Expanded1280: Story = {
         role="owner"
         destinations={availableDestinations('owner')}
         activeHref="/app/team"
-        brand={<span className="text-sm font-semibold text-text-primary">Bookwise</span>}
+        brand={
+          <span className="text-sm font-semibold text-text-primary">
+            Bookwise
+          </span>
+        }
         accountMenu={accountMenu('expanded')}
       />
       <div className="flex-1 p-4 text-sm text-text-secondary">
@@ -117,7 +108,10 @@ export const RoleFiltered: Story = {
       </div>
       <p className="p-4 text-xs text-text-secondary">
         Full-spec visible set for owner:{' '}
-        {visibleDestinations('owner').map((d) => d.label).join(', ')}.
+        {visibleDestinations('owner')
+          .map((d) => d.label)
+          .join(', ')}
+        .
       </p>
     </Frame>
   ),

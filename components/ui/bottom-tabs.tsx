@@ -11,11 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, type ReactNode } from 'react';
-import {
-  hrefForRole,
-  type Destination,
-  type Role,
-} from '../../lib/ui/nav';
+import { hrefForRole, type Destination, type Role } from '../../lib/ui/nav';
 import { cn } from './cn';
 import { focusRing } from './focus';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
@@ -65,7 +61,12 @@ function TabLink({
         active ? 'font-medium text-text-primary' : 'text-text-secondary',
       )}
     >
-      <Icon aria-hidden="true" size={20} strokeWidth={1.75} className="h-5 w-5 shrink-0" />
+      <Icon
+        aria-hidden="true"
+        size={20}
+        strokeWidth={1.75}
+        className="h-5 w-5 shrink-0"
+      />
       <span className="max-w-full truncate">{destination.label}</span>
     </a>
   );

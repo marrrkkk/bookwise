@@ -15,7 +15,12 @@ export const Matrix: Story = {
     <div className="flex w-96 max-w-full flex-col gap-4 bg-bg-canvas p-4">
       <UsageMeter label="Team members" used={3} limit={10} />
       <UsageMeter label="Team members" used={10} limit={10} />
-      <UsageMeter label="Storage" used={120} limit={100} formatValue={(n) => `${n} GB`} />
+      <UsageMeter
+        label="Storage"
+        used={120}
+        limit={100}
+        formatValue={(n) => `${n} GB`}
+      />
     </div>
   ),
 };

@@ -24,7 +24,9 @@ export function UsageMeter({
   className,
 }: UsageMeterProps) {
   const percent =
-    limit > 0 ? Math.min(100, Math.max(0, Math.round((used / limit) * 100))) : 0;
+    limit > 0
+      ? Math.min(100, Math.max(0, Math.round((used / limit) * 100)))
+      : 0;
   const over = used > limit;
   const atLimit = used >= limit;
 

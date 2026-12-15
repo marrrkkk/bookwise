@@ -133,11 +133,17 @@ export interface DialogHeaderProps {
   className?: string;
 }
 
-export function DialogHeader({ title, description, className }: DialogHeaderProps) {
+export function DialogHeader({
+  title,
+  description,
+  className,
+}: DialogHeaderProps) {
   return (
     <div className={cn('flex flex-col gap-1', className)}>
       <DialogTitle>{title}</DialogTitle>
-      {description ? <DialogDescription>{description}</DialogDescription> : null}
+      {description ? (
+        <DialogDescription>{description}</DialogDescription>
+      ) : null}
     </div>
   );
 }

@@ -89,9 +89,19 @@ export function CopyField({
                   className="flex h-6 w-6 items-center justify-center rounded-sm text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   {revealed ? (
-                    <EyeOff aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+                    <EyeOff
+                      aria-hidden="true"
+                      size={16}
+                      strokeWidth={1.75}
+                      className="h-4 w-4"
+                    />
                   ) : (
-                    <Eye aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+                    <Eye
+                      aria-hidden="true"
+                      size={16}
+                      strokeWidth={1.75}
+                      className="h-4 w-4"
+                    />
                   )}
                 </button>
               ) : undefined
@@ -104,9 +114,19 @@ export function CopyField({
           onClick={() => void handleCopy()}
           icon={
             copied ? (
-              <Check aria-hidden="true" size={20} strokeWidth={1.75} className="h-5 w-5" />
+              <Check
+                aria-hidden="true"
+                size={20}
+                strokeWidth={1.75}
+                className="h-5 w-5"
+              />
             ) : (
-              <Copy aria-hidden="true" size={20} strokeWidth={1.75} className="h-5 w-5" />
+              <Copy
+                aria-hidden="true"
+                size={20}
+                strokeWidth={1.75}
+                className="h-5 w-5"
+              />
             )
           }
         >

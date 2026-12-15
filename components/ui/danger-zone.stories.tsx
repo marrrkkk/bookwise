@@ -24,7 +24,8 @@ export const Basic: Story = {
           {
             id: 'delete-tenant',
             label: 'Delete workspace',
-            description: 'Deletes the business, its team, clients and bookings.',
+            description:
+              'Deletes the business, its team, clients and bookings.',
             confirmationText: 'DELETE',
             confirmLabel: 'Delete workspace',
           },

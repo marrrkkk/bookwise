@@ -29,7 +29,9 @@ export const SingleSelect: Story = {
           value={value}
           onChange={setValue}
         />
-        <p className="text-sm text-text-secondary">Selected: {value ?? 'none'}</p>
+        <p className="text-sm text-text-secondary">
+          Selected: {value ?? 'none'}
+        </p>
       </div>
     );
   },

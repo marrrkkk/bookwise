@@ -108,7 +108,12 @@ export function OnboardingChecklist({
               focusRing,
             )}
           >
-            <X aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+            <X
+              aria-hidden="true"
+              size={16}
+              strokeWidth={1.75}
+              className="h-4 w-4"
+            />
           </button>
         ) : null}
       </div>
@@ -144,8 +149,7 @@ export function OnboardingChecklist({
           );
           const classes = cn(
             'flex items-start gap-3 rounded-md px-2 py-2',
-            step.href &&
-              `hover:bg-bg-hover ${focusRing}`,
+            step.href && `hover:bg-bg-hover ${focusRing}`,
             step.state === 'current' && 'bg-accent-subtle',
           );
           return (

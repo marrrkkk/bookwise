@@ -19,7 +19,9 @@ export const Basic: Story = {
           <Button variant="secondary">Open popover</Button>
         </PopoverTrigger>
         <PopoverContent>
-          <p className="text-sm font-medium text-text-primary">Anchored content</p>
+          <p className="text-sm font-medium text-text-primary">
+            Anchored content
+          </p>
           <p className="text-sm text-text-secondary">
             Collision-aware placement; Esc dismisses.
           </p>

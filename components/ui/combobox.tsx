@@ -100,7 +100,9 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(-1);
-    const [asyncOptions, setAsyncOptions] = useState<readonly ComboboxOption[]>([]);
+    const [asyncOptions, setAsyncOptions] = useState<readonly ComboboxOption[]>(
+      [],
+    );
     const [loading, setLoading] = useState(false);
     // value -> label cache so selected labels survive reloads.
     const labelCache = useRef(new Map<string, string>());
@@ -122,11 +124,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
         return '';
       }
       const fromOptions = options?.find((o) => o.value === singleValue);
-      return (
-        fromOptions?.label ??
-        labelCache.current.get(singleValue) ??
-        ''
-      );
+      return fromOptions?.label ?? labelCache.current.get(singleValue) ?? '';
       // labelCache is a ref read; re-run when value/options change.
     }, [multiple, singleValue, options]);
 
@@ -136,9 +134,10 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
       const q = query.trim().toLowerCase();
       // Async results are trusted as-is (the loader owns matching);
       // sync options are substring-filtered here.
-      const matched = loadOptions || !q
-        ? [...source]
-        : source.filter((o) => o.label.toLowerCase().includes(q));
+      const matched =
+        loadOptions || !q
+          ? [...source]
+          : source.filter((o) => o.label.toLowerCase().includes(q));
       // Cache every label we have ever seen for this value.
       for (const o of source) {
         labelCache.current.set(o.value, o.label);
@@ -180,13 +179,13 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
           return;
         }
         loadOptions(query).then(
-        (loaded) => {
-          if (cancelled || seq !== loadSeq.current) {
-            return;
-          }
-          setAsyncOptions(loaded);
-          setLoading(false);
-        },
+          (loaded) => {
+            if (cancelled || seq !== loadSeq.current) {
+              return;
+            }
+            setAsyncOptions(loaded);
+            setLoading(false);
+          },
           () => {
             if (!cancelled && seq === loadSeq.current) {
               setLoading(false);
@@ -236,7 +235,9 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
         created = await onCreate(label);
       }
       const option: ComboboxOption =
-        typeof created === 'string' ? { value: created, label: created } : created;
+        typeof created === 'string'
+          ? { value: created, label: created }
+          : created;
       labelCache.current.set(option.value, option.label);
       if (multiple) {
         if (!selectedValues.includes(option.value)) {
@@ -393,11 +394,17 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
             className={cn(
               'flex w-full items-center rounded-sm border bg-bg-input text-text-primary transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-border-focus',
               isInvalid ? 'border-border-danger' : 'border-border-default',
-              disabled && 'cursor-not-allowed bg-bg-disabled text-text-disabled',
+              disabled &&
+                'cursor-not-allowed bg-bg-disabled text-text-disabled',
             )}
           >
             <span className="flex items-center pl-3 text-text-secondary">
-              <Search aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+              <Search
+                aria-hidden="true"
+                size={16}
+                strokeWidth={1.75}
+                className="h-4 w-4"
+              />
             </span>
             <input
               ref={ref}
@@ -446,14 +453,24 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
                 }}
                 className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
-                <X aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+                <X
+                  aria-hidden="true"
+                  size={16}
+                  strokeWidth={1.75}
+                  className="h-4 w-4"
+                />
               </button>
             ) : null}
             <span
               aria-hidden="true"
               className="pointer-events-none flex items-center pr-3 text-text-tertiary"
             >
-              <ChevronDown aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+              <ChevronDown
+                aria-hidden="true"
+                size={16}
+                strokeWidth={1.75}
+                className="h-4 w-4"
+              />
             </span>
           </span>
 
@@ -512,7 +529,9 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(
                         active && !option.disabled && 'bg-bg-hover',
                       )}
                     >
-                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {option.label}
+                      </span>
                       {selected ? (
                         <span className="text-xs font-medium text-text-brand">
                           Selected

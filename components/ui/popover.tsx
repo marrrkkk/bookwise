@@ -22,7 +22,14 @@ export const PopoverContent = forwardRef<
   React.ComponentRef<typeof PopoverPrimitive.Content>,
   PopoverContentProps
 >(function PopoverContent(
-  { className, style, align = 'center', sideOffset = 4, collisionPadding = 8, ...props },
+  {
+    className,
+    style,
+    align = 'center',
+    sideOffset = 4,
+    collisionPadding = 8,
+    ...props
+  },
   ref,
 ) {
   return (

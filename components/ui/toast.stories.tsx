@@ -23,19 +23,32 @@ function ToastTriggers() {
       </Button>
       <Button
         variant="secondary"
-        onClick={() => toast({ variant: 'info', title: 'Heads up', message: 'A second toast replaces the first.' })}
+        onClick={() =>
+          toast({
+            variant: 'info',
+            title: 'Heads up',
+            message: 'A second toast replaces the first.',
+          })
+        }
       >
         Info
       </Button>
       <Button
         variant="secondary"
-        onClick={() => toast({ variant: 'warning', message: 'Check the hours before saving.' })}
+        onClick={() =>
+          toast({
+            variant: 'warning',
+            message: 'Check the hours before saving.',
+          })
+        }
       >
         Warning
       </Button>
       <Button
         variant="secondary"
-        onClick={() => toast({ variant: 'danger', message: 'Could not save. Try again.' })}
+        onClick={() =>
+          toast({ variant: 'danger', message: 'Could not save. Try again.' })
+        }
       >
         Danger (persists)
       </Button>

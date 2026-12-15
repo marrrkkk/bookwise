@@ -30,7 +30,9 @@ export function TopBar({ title, filters, actions, className }: TopBarProps) {
       {filters ? (
         <div className="hidden items-center gap-2 sm:flex">{filters}</div>
       ) : null}
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      ) : null}
     </header>
   );
 }

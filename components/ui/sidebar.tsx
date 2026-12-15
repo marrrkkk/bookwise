@@ -8,11 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import {
-  hrefForRole,
-  type Destination,
-  type Role,
-} from '../../lib/ui/nav';
+import { hrefForRole, type Destination, type Role } from '../../lib/ui/nav';
 import { cn } from './cn';
 import { focusRing } from './focus';
 

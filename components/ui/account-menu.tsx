@@ -72,8 +72,12 @@ export function AccountMenu({
       <DropdownMenuContent side="top" align="start" className="w-64">
         <DropdownMenuLabel>
           <span className="flex flex-col">
-            <span className="text-sm font-medium text-text-primary">{name}</span>
-            <span className="text-xs font-normal text-text-secondary">{email}</span>
+            <span className="text-sm font-medium text-text-primary">
+              {name}
+            </span>
+            <span className="text-xs font-normal text-text-secondary">
+              {email}
+            </span>
           </span>
         </DropdownMenuLabel>
         {children}

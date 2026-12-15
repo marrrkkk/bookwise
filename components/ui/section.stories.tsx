@@ -17,9 +17,15 @@ export const Basic: Story = {
       <Section
         heading="Opening hours"
         description="Applied to every week unless a date override replaces them."
-        actions={<Button variant="secondary" size="sm">Add override</Button>}
+        actions={
+          <Button variant="secondary" size="sm">
+            Add override
+          </Button>
+        }
       >
-        <p className="text-sm text-text-secondary">Monday to Friday, 9:00–17:00.</p>
+        <p className="text-sm text-text-secondary">
+          Monday to Friday, 9:00–17:00.
+        </p>
       </Section>
     </div>
   ),

@@ -1,9 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { AccountMenu } from './account-menu';
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from './dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from './dropdown-menu';
 
 const meta = {
   title: 'UI/AccountMenu',

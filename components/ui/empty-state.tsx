@@ -39,7 +39,9 @@ export function EmptyState({
       ) : null}
       <p className="text-base font-medium text-text-primary">{title}</p>
       <p className="max-w-md text-sm text-text-secondary">{message}</p>
-      {action ? <div className="mt-2 flex items-center gap-2">{action}</div> : null}
+      {action ? (
+        <div className="mt-2 flex items-center gap-2">{action}</div>
+      ) : null}
     </div>
   );
 }

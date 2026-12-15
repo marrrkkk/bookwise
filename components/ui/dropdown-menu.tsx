@@ -2,7 +2,11 @@
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Check } from 'lucide-react';
-import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import {
+  forwardRef,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from 'react';
 import { cn } from './cn';
 import { focusRing } from './focus';
 
@@ -27,7 +31,13 @@ export const DropdownMenuContent = forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
   DropdownMenuContentProps
 >(function DropdownMenuContent(
-  { className, align = 'start', sideOffset = 4, collisionPadding = 8, ...props },
+  {
+    className,
+    align = 'start',
+    sideOffset = 4,
+    collisionPadding = 8,
+    ...props
+  },
   ref,
 ) {
   return (
@@ -74,7 +84,10 @@ export const DropdownMenuItem = forwardRef<
       {...props}
     >
       {icon ? (
-        <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="flex h-4 w-4 shrink-0 items-center justify-center"
+        >
           {icon}
         </span>
       ) : null}
@@ -94,7 +107,10 @@ export const DropdownMenuLabel = forwardRef<
   return (
     <DropdownMenuPrimitive.Label
       ref={ref}
-      className={cn('px-2 py-1.5 text-xs font-medium text-text-secondary', className)}
+      className={cn(
+        'px-2 py-1.5 text-xs font-medium text-text-secondary',
+        className,
+      )}
       {...props}
     />
   );
@@ -136,7 +152,12 @@ export const DropdownMenuCheckboxItem = forwardRef<
     >
       <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <Check aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+          <Check
+            aria-hidden="true"
+            size={16}
+            strokeWidth={1.75}
+            className="h-4 w-4"
+          />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -165,7 +186,10 @@ export const DropdownMenuRadioItem = forwardRef<
     >
       <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent-solid" />
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 rounded-full bg-accent-solid"
+          />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}

@@ -42,15 +42,32 @@ const ToastContext = createContext<ShowToast | null>(null);
 const AUTO_DISMISS_MS = 5000;
 
 const variantIcons: Record<ToastVariant, ReactNode> = {
-  info: <Info aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />,
+  info: (
+    <Info aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+  ),
   success: (
-    <CircleCheck aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+    <CircleCheck
+      aria-hidden="true"
+      size={16}
+      strokeWidth={1.75}
+      className="h-4 w-4"
+    />
   ),
   warning: (
-    <TriangleAlert aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+    <TriangleAlert
+      aria-hidden="true"
+      size={16}
+      strokeWidth={1.75}
+      className="h-4 w-4"
+    />
   ),
   danger: (
-    <CircleAlert aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+    <CircleAlert
+      aria-hidden="true"
+      size={16}
+      strokeWidth={1.75}
+      className="h-4 w-4"
+    />
   ),
 };
 
@@ -67,7 +84,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback<ShowToast>((options) => {
     counter.current += 1;
-    setToast({ ...options, variant: options.variant ?? 'info', id: counter.current });
+    setToast({
+      ...options,
+      variant: options.variant ?? 'info',
+      id: counter.current,
+    });
   }, []);
 
   const dismiss = useCallback(() => setToast(null), []);
@@ -112,7 +133,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               focusRing,
             )}
           >
-            <X aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+            <X
+              aria-hidden="true"
+              size={16}
+              strokeWidth={1.75}
+              className="h-4 w-4"
+            />
           </button>
         </div>
       ) : null}

@@ -36,8 +36,8 @@ export const Sticky: Story = {
           This bar stays pinned while the page scrolls.
         </Alert>
         <p className="text-sm text-text-secondary">
-          Scroll the panel — the sticky alert pins 16px below the top
-          of this scroll container.
+          Scroll the panel — the sticky alert pins 16px below the top of this
+          scroll container.
         </p>
         <p className="text-sm text-text-secondary">More content…</p>
         <p className="text-sm text-text-secondary">More content…</p>

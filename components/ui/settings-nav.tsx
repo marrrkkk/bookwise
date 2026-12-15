@@ -19,7 +19,11 @@ export interface SettingsNavProps {
   className?: string;
 }
 
-export function SettingsNav({ items, activeHref, className }: SettingsNavProps) {
+export function SettingsNav({
+  items,
+  activeHref,
+  className,
+}: SettingsNavProps) {
   return (
     <nav
       aria-label="Settings"
@@ -57,14 +61,13 @@ export interface SettingsLayoutProps {
 }
 
 /** Nested nav (220px) + form column (720px) at lg+, stacked below. */
-export function SettingsLayout({ nav, children, className }: SettingsLayoutProps) {
+export function SettingsLayout({
+  nav,
+  children,
+  className,
+}: SettingsLayoutProps) {
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-6 lg:flex-row lg:gap-8',
-        className,
-      )}
-    >
+    <div className={cn('flex flex-col gap-6 lg:flex-row lg:gap-8', className)}>
       {nav}
       <div className="w-full min-w-0 max-w-180 flex-1">{children}</div>
     </div>

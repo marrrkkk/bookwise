@@ -38,7 +38,14 @@ export const Basic: Story = {
             <DropdownMenuLabel>Marco Rossi</DropdownMenuLabel>
             <DropdownMenuGroup>
               <DropdownMenuItem
-                icon={<Pencil aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />}
+                icon={
+                  <Pencil
+                    aria-hidden="true"
+                    size={16}
+                    strokeWidth={1.75}
+                    className="h-4 w-4"
+                  />
+                }
               >
                 Edit member
               </DropdownMenuItem>
@@ -51,13 +58,24 @@ export const Basic: Story = {
               Show email
             </DropdownMenuCheckboxItem>
             <DropdownMenuRadioGroup value={density} onValueChange={setDensity}>
-              <DropdownMenuRadioItem value="compact">Compact</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="default">Default</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="compact">
+                Compact
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="default">
+                Default
+              </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               danger
-              icon={<Trash2 aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />}
+              icon={
+                <Trash2
+                  aria-hidden="true"
+                  size={16}
+                  strokeWidth={1.75}
+                  className="h-4 w-4"
+                />
+              }
             >
               Deactivate
             </DropdownMenuItem>

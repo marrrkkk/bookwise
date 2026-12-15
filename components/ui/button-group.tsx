@@ -63,7 +63,10 @@ export function ButtonGroup(props: ButtonGroupProps) {
     }
   }
 
-  function handleSingleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+  function handleSingleKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
     // Radio-group arrows: move focus and selection together,
     // skipping disabled segments; Home/End jump to the ends.
     const enabled = options
@@ -112,7 +115,9 @@ export function ButtonGroup(props: ButtonGroupProps) {
         );
         const firstEnabledIndex = options.findIndex((o) => !o.disabled);
         const rovingIndex =
-          selectedEnabledIndex === -1 ? firstEnabledIndex : selectedEnabledIndex;
+          selectedEnabledIndex === -1
+            ? firstEnabledIndex
+            : selectedEnabledIndex;
         const tabIndex = multiple ? 0 : index === rovingIndex ? 0 : -1;
         return (
           <button

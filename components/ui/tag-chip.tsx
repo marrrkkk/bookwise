@@ -70,8 +70,7 @@ export function TagChip({
           onClick={onSelect}
           className={cn(
             'inline-flex min-w-0 items-center rounded-xs disabled:cursor-not-allowed',
-            !disabled &&
-              `cursor-pointer hover:text-text-primary ${focusRing}`,
+            !disabled && `cursor-pointer hover:text-text-primary ${focusRing}`,
           )}
         >
           <span className="min-w-0">{children}</span>

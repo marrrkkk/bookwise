@@ -25,7 +25,8 @@ import { can, type Role } from '../domain/tenancy/permissions';
 
 export type { Role };
 
-export type DestinationVisibility = 'full' | 'readonly' | 'own-account' | 'hidden';
+export type DestinationVisibility =
+  'full' | 'readonly' | 'own-account' | 'hidden';
 
 export interface DestinationPrimaryAction {
   label: string;
@@ -208,7 +209,11 @@ export function primaryActionFor(
     return undefined;
   }
   const visibility = destination.visible[role];
-  if (visibility === 'readonly' || visibility === 'own-account' || visibility === 'hidden') {
+  if (
+    visibility === 'readonly' ||
+    visibility === 'own-account' ||
+    visibility === 'hidden'
+  ) {
     return undefined;
   }
   return action.capabilities.some((capability) => can(role, capability))

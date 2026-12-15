@@ -19,7 +19,11 @@ export const Matrix: Story = {
         leading={<Avatar name="Marco Rossi" size={32} />}
         primary="Marco Rossi"
         secondary="Owner · Full access"
-        trailing={<Badge tone="brand" variant="dot">Owner</Badge>}
+        trailing={
+          <Badge tone="brand" variant="dot">
+            Owner
+          </Badge>
+        }
         href="#team"
       />
       <ListRow
@@ -27,7 +31,11 @@ export const Matrix: Story = {
         secondary="Mon–Fri 9:00–17:00"
         onClick={() => undefined}
       />
-      <ListRow primary="Plain row" secondary="Not interactive" chevron={false} />
+      <ListRow
+        primary="Plain row"
+        secondary="Not interactive"
+        chevron={false}
+      />
     </div>
   ),
 };

@@ -20,7 +20,11 @@ const staff: ComboboxOption[] = [
 ];
 
 function Panel({ children }: { children: ReactNode }) {
-  return <div className="flex w-80 max-w-full flex-col gap-4 bg-bg-canvas p-4">{children}</div>;
+  return (
+    <div className="flex w-80 max-w-full flex-col gap-4 bg-bg-canvas p-4">
+      {children}
+    </div>
+  );
 }
 
 export const Single: Story = {
@@ -56,7 +60,9 @@ export const Multi: Story = {
           onChange={setValue}
           placeholder="Add staff (multi)"
         />
-        <p className="text-sm text-text-secondary">Values: {value.join(', ') || 'none'}</p>
+        <p className="text-sm text-text-secondary">
+          Values: {value.join(', ') || 'none'}
+        </p>
       </Panel>
     );
   },
@@ -99,7 +105,10 @@ export const Creatable: Story = {
           onChange={setValue}
           placeholder="Type a new category"
           onCreate={(label) => {
-            const created = { value: label.toLowerCase().replace(/\s+/g, '-'), label };
+            const created = {
+              value: label.toLowerCase().replace(/\s+/g, '-'),
+              label,
+            };
             setOptions((current) => [...current, created]);
             return created;
           }}

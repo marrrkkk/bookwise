@@ -25,7 +25,9 @@ export const Matrix: Story = {
           <TagChip
             key={tag}
             removeLabel={tag}
-            onRemove={() => setTags((current) => current.filter((t) => t !== tag))}
+            onRemove={() =>
+              setTags((current) => current.filter((t) => t !== tag))
+            }
           >
             {tag}
           </TagChip>

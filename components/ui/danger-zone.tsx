@@ -138,7 +138,11 @@ export function DangerZone({
       </div>
       <div className="mt-2 flex flex-col divide-y divide-danger-border">
         {actions.map((action) => (
-          <DangerActionRow key={action.id} action={action} onConfirm={onConfirm} />
+          <DangerActionRow
+            key={action.id}
+            action={action}
+            onConfirm={onConfirm}
+          />
         ))}
       </div>
     </section>

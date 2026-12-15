@@ -15,9 +15,15 @@ export const Underline: Story = {
     <div className="w-full max-w-xl bg-bg-canvas p-4">
       <Tabs defaultValue="overview">
         <TabsList variant="underline">
-          <TabsTrigger value="overview" variant="underline">Overview</TabsTrigger>
-          <TabsTrigger value="history" variant="underline">History</TabsTrigger>
-          <TabsTrigger value="notes" variant="underline">Notes</TabsTrigger>
+          <TabsTrigger value="overview" variant="underline">
+            Overview
+          </TabsTrigger>
+          <TabsTrigger value="history" variant="underline">
+            History
+          </TabsTrigger>
+          <TabsTrigger value="notes" variant="underline">
+            Notes
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="overview">Overview panel.</TabsContent>
         <TabsContent value="history">History panel.</TabsContent>
@@ -32,8 +38,12 @@ export const Segmented: Story = {
     <div className="w-full max-w-xl bg-bg-canvas p-4">
       <Tabs defaultValue="business">
         <TabsList variant="segmented">
-          <TabsTrigger value="business" variant="segmented">Business</TabsTrigger>
-          <TabsTrigger value="account" variant="segmented">Account</TabsTrigger>
+          <TabsTrigger value="business" variant="segmented">
+            Business
+          </TabsTrigger>
+          <TabsTrigger value="account" variant="segmented">
+            Account
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="business">Business panel.</TabsContent>
         <TabsContent value="account">Account panel.</TabsContent>

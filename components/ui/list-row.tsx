@@ -1,11 +1,7 @@
 'use client';
 
 import { ChevronRight } from 'lucide-react';
-import {
-  forwardRef,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { forwardRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from './cn';
 import { focusRing } from './focus';
 
@@ -38,84 +34,89 @@ const rowStyle = {
   paddingBottom: 'var(--row-py, var(--space-2))',
 } as const;
 
-export const ListRow = forwardRef<HTMLElement, ListRowProps>(
-  function ListRow(
-    { leading, primary, secondary, trailing, chevron, href, onClick, className },
-    ref,
-  ) {
-    const interactive = Boolean(href || onClick);
-    const showChevron = chevron ?? interactive;
+export const ListRow = forwardRef<HTMLElement, ListRowProps>(function ListRow(
+  { leading, primary, secondary, trailing, chevron, href, onClick, className },
+  ref,
+) {
+  const interactive = Boolean(href || onClick);
+  const showChevron = chevron ?? interactive;
 
-    const classes = cn(
-      'flex items-center gap-3 border-b border-border-subtle px-4 text-left',
-      interactive &&
-        `cursor-pointer hover:bg-bg-hover ${focusRing}`,
-      className,
-    );
+  const classes = cn(
+    'flex items-center gap-3 border-b border-border-subtle px-4 text-left',
+    interactive && `cursor-pointer hover:bg-bg-hover ${focusRing}`,
+    className,
+  );
 
-    const content = (
-      <>
-        {leading ? <span className="flex shrink-0 items-center">{leading}</span> : null}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base text-text-primary">{primary}</span>
-          {secondary ? (
-            <span className="truncate text-xs text-text-secondary">{secondary}</span>
-          ) : null}
-        </span>
-        {trailing ? (
-          <span className="flex shrink-0 items-center gap-2">{trailing}</span>
+  const content = (
+    <>
+      {leading ? (
+        <span className="flex shrink-0 items-center">{leading}</span>
+      ) : null}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-base text-text-primary">{primary}</span>
+        {secondary ? (
+          <span className="truncate text-xs text-text-secondary">
+            {secondary}
+          </span>
         ) : null}
-        {showChevron ? (
-          <ChevronRight
-            aria-hidden="true"
-            size={16}
-            strokeWidth={1.75}
-            className="h-4 w-4 shrink-0 text-text-tertiary"
-          />
-        ) : null}
-      </>
-    );
+      </span>
+      {trailing ? (
+        <span className="flex shrink-0 items-center gap-2">{trailing}</span>
+      ) : null}
+      {showChevron ? (
+        <ChevronRight
+          aria-hidden="true"
+          size={16}
+          strokeWidth={1.75}
+          className="h-4 w-4 shrink-0 text-text-tertiary"
+        />
+      ) : null}
+    </>
+  );
 
-    if (href) {
-      return (
-        <a
-          ref={ref as React.Ref<HTMLAnchorElement>}
-          href={href}
-          style={rowStyle}
-          className={classes}
-          onClick={onClick}
-        >
-          {content}
-        </a>
-      );
-    }
-
-    if (onClick) {
-      function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onClick?.();
-        }
-      }
-      return (
-        <div
-          ref={ref as React.Ref<HTMLDivElement>}
-          role="button"
-          tabIndex={0}
-          style={rowStyle}
-          className={classes}
-          onClick={onClick}
-          onKeyDown={handleKeyDown}
-        >
-          {content}
-        </div>
-      );
-    }
-
+  if (href) {
     return (
-      <div ref={ref as React.Ref<HTMLDivElement>} style={rowStyle} className={classes}>
+      <a
+        ref={ref as React.Ref<HTMLAnchorElement>}
+        href={href}
+        style={rowStyle}
+        className={classes}
+        onClick={onClick}
+      >
+        {content}
+      </a>
+    );
+  }
+
+  if (onClick) {
+    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onClick?.();
+      }
+    }
+    return (
+      <div
+        ref={ref as React.Ref<HTMLDivElement>}
+        role="button"
+        tabIndex={0}
+        style={rowStyle}
+        className={classes}
+        onClick={onClick}
+        onKeyDown={handleKeyDown}
+      >
         {content}
       </div>
     );
-  },
-);
+  }
+
+  return (
+    <div
+      ref={ref as React.Ref<HTMLDivElement>}
+      style={rowStyle}
+      className={classes}
+    >
+      {content}
+    </div>
+  );
+});
