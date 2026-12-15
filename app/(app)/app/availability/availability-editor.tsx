@@ -113,7 +113,7 @@ function formatInstant(instantISO: string): string {
 function localToInstant(localValue: string): string {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return Temporal.PlainDateTime.from(localValue)
-    .toZonedDateTimeISO(zone)
+    .toZonedDateTime(zone)
     .toInstant()
     .toString();
 }

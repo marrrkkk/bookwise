@@ -176,7 +176,7 @@ export function ManageClient({
     const result = await rescheduleByTokenAction({
       token,
       newStartAt: selectedSlot,
-      staffId: view.staffProfileId,
+      staffId: view?.staffProfileId,
     });
     setMoving(false);
     if (result.ok) {

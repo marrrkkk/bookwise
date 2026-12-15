@@ -661,14 +661,14 @@ export async function rescheduleByTokenHandler(
     // Captured inside the reschedule transaction so the slot_taken
     // alternatives can be priced from the owned appointment without
     // a second read after the rollback.
-    let ownedView: ManageView | null = null;
+    const owned: { view: ManageView | null } = { view: null };
     try {
       const result = await resolved.runPublic(tenantId, async (ctx) => {
         const view = await getManageBooking(ctx, parsed.data.token);
         if (!view) {
           return null;
         }
-        ownedView = view;
+        owned.view = view;
         const moved = await rescheduleAppointment(ctx, view.appointmentId, {
           newStartAt,
           staffId,
@@ -694,8 +694,7 @@ export async function rescheduleByTokenHandler(
       if (isSlotTaken(error)) {
         // The new slot's neighbourhood, priced from the appointment
         // the token owns (service/location are snapshot fields there).
-        // Widen: TS narrows closure-assigned lets to their initializer.
-        const view: ManageView | null = ownedView;
+        const view = owned.view;
         if (!view) {
           return { ok: false, code: 'slot_taken', message: SLOT_TAKEN_MESSAGE };
         }
