@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
 import {
   requireCapability,
   resolveContext as resolveContextFromGuards,
@@ -129,9 +130,21 @@ import {
 } from '@/lib/domain/tenancy/updateBusinessSettings';
 import {
   ForbiddenError,
+  NotFoundError,
   TenantExistsError,
   UnauthenticatedError,
 } from '@/lib/domain/tenancy/errors';
+import { can } from '@/lib/domain/tenancy/permissions';
+import type { TenantContext } from '@/lib/domain/tenancy/context';
+import {
+  countAppointmentsOutsideHours,
+  decideTimeOff,
+  deleteOverride,
+  requestTimeOff,
+  saveWeekRules,
+  upsertOverride,
+} from '@/lib/domain/scheduling/editor';
+import { pgSqlState } from '@/lib/domain/booking/errors';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import {
   acceptInvitationInput,
@@ -1634,4 +1647,447 @@ export async function loadBookingSettingsPageData(deps: LoaderDeps = {}) {
   return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
     settings: await loadBookingSettings(tenantCtx),
   }));
+}
+
+// ---------------------------------------------------------------------
+// Phase 5 additions (M5): availability editor cores. Same contract as
+// above: resolve → capability BEFORE parse → domain inside withTenant
+// (RLS backstops). The own-or-all rule (04 §4.3: staff edit their OWN
+// rules with availability:write:own; managers/owners anyone's with
+// availability:write:all) is decided after parse inside the
+// transaction, because the target staff member is only known then —
+// the caller's staff profile is looked up there too, and a caller
+// with no profile is forbidden on the own path. Range/date/instant
+// SHAPE is re-validated in the domain (InvalidReferenceError renders
+// as validation_failed); schemas here only bound the payload.
+
+const AVAILABILITY_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const availabilityTimeRangeInput = z.object({
+  start: z.string().trim().regex(AVAILABILITY_TIME_RE, 'Enter times as HH:mm'),
+  end: z.string().trim().regex(AVAILABILITY_TIME_RE, 'Enter times as HH:mm'),
+});
+const availabilityIdInput = z.string().trim().min(1);
+
+const saveWeekRulesInput = z.object({
+  staffProfileId: availabilityIdInput,
+  locationId: availabilityIdInput,
+  weekday: z.number().int().min(0).max(6),
+  ranges: z.array(availabilityTimeRangeInput).max(48),
+});
+
+const upsertOverrideInput = z
+  .object({
+    staffProfileId: availabilityIdInput,
+    locationId: availabilityIdInput.nullable(),
+    onDate: z.string().trim().min(1),
+    kind: z.enum(['closed', 'custom']),
+    blocks: z.array(availabilityTimeRangeInput).max(48),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kind === 'closed' && value.blocks.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['blocks'],
+        message: 'A closed day has no time blocks',
+      });
+    }
+    if (value.kind === 'custom' && value.blocks.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['blocks'],
+        message: 'A custom day needs at least one time block',
+      });
+    }
+  });
+
+const deleteOverrideInput = z.object({
+  overrideId: availabilityIdInput,
+});
+
+const requestTimeOffInput = z.object({
+  staffProfileId: availabilityIdInput,
+  startAt: z.string().trim().min(1),
+  endAt: z.string().trim().min(1),
+  reason: z.string().trim().max(500).optional(),
+});
+
+const decideTimeOffInput = z.object({
+  timeOffId: availabilityIdInput,
+  decision: z.enum(['approved', 'declined']),
+});
+
+const previewAvailabilityChangeInput = z.object({
+  staffProfileId: availabilityIdInput,
+  locationId: availabilityIdInput,
+  proposedByWeekday: z.record(
+    z.string(),
+    z.array(availabilityTimeRangeInput).max(48),
+  ),
+});
+
+// Caller's own staff profile (null when the member has none — the
+// own path then forbids, the write:all path never asks).
+async function callerStaffProfileId(
+  tenantCtx: TenantContext,
+): Promise<string | null> {
+  const rows = (await tenantCtx.db.execute(sql`
+    select id::text as id
+      from public.staff_profiles
+     where tenant_id = ${tenantCtx.tenantId}
+       and member_id = ${tenantCtx.memberId}
+     limit 1
+  `)) as unknown as Array<{ id: string }>;
+  return rows[0]?.id ?? null;
+}
+
+function hasAvailabilityWriteAll(ctx: SessionContext): boolean {
+  return ctx.role ? can(ctx.role, 'availability:write:all') : false;
+}
+
+function assertAvailabilityOwnOrAll(
+  ctx: SessionContext,
+  targetStaffProfileId: string,
+  callerProfileId: string | null,
+): void {
+  if (hasAvailabilityWriteAll(ctx)) {
+    return;
+  }
+  if (
+    callerProfileId === targetStaffProfileId &&
+    ctx.role &&
+    can(ctx.role, 'availability:write:own')
+  ) {
+    return;
+  }
+  throw new ForbiddenError('You can only change your own availability');
+}
+
+// Own-or-all gate inside the transaction: managers skip the profile
+// lookup (they may edit anyone); everyone else must BE the target.
+async function assertOwnOrAllInTx(
+  ctx: SessionContext,
+  tenantCtx: TenantContext,
+  targetStaffProfileId: string,
+): Promise<void> {
+  if (hasAvailabilityWriteAll(ctx)) {
+    return;
+  }
+  const callerProfileId = await callerStaffProfileId(tenantCtx);
+  assertAvailabilityOwnOrAll(ctx, targetStaffProfileId, callerProfileId);
+}
+
+export async function saveAvailabilityRulesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof saveWeekRules>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+    const parsed = saveWeekRulesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+        await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
+        return saveWeekRules(tenantCtx, parsed.data);
+      });
+      return { ok: true, data: result };
+    } catch (error) {
+      // Exclusion backstop: overlapping rules for one staff member +
+      // weekday (across locations) surface as a plain conflict.
+      if (pgSqlState(error) === '23P01') {
+        return {
+          ok: false,
+          code: 'conflict',
+          message:
+            'Those hours overlap existing hours for this staff member on that weekday.',
+        };
+      }
+      throw error;
+    }
+  });
+}
+
+export async function upsertOverrideHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof upsertOverride>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+    const parsed = upsertOverrideInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+      await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
+      return upsertOverride(tenantCtx, parsed.data);
+    });
+    return { ok: true, data: result };
+  });
+}
+
+export async function deleteOverrideHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof deleteOverride>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+    const parsed = deleteOverrideInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+      // Peek first: ownership is decided by the row's staff member,
+      // which the payload (override id only) does not carry.
+      const rows = (await tenantCtx.db.execute(sql`
+        select staff_profile_id::text as staff_profile_id
+          from public.availability_overrides
+         where id = ${parsed.data.overrideId}
+           and tenant_id = ${tenantCtx.tenantId}
+         limit 1
+      `)) as unknown as Array<{ staff_profile_id: string }>;
+      const ownerId = rows[0]?.staff_profile_id;
+      if (!ownerId) {
+        throw new NotFoundError('That day off was not found in this workspace.');
+      }
+      await assertOwnOrAllInTx(ctx, tenantCtx, ownerId);
+      return deleteOverride(tenantCtx, parsed.data);
+    });
+    return { ok: true, data: result };
+  });
+}
+
+// Self-service leave request: any authenticated member, own staff
+// profile only — no write capability is asserted, the profile
+// equality check IS the authorisation (re-checked under RLS write
+// policies when the insert runs).
+export async function requestTimeOffHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof requestTimeOff>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    const input = tenantInput(ctx);
+    const parsed = requestTimeOffInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(input, async (tenantCtx) => {
+      const callerProfileId = await callerStaffProfileId(tenantCtx);
+      if (!callerProfileId || callerProfileId !== parsed.data.staffProfileId) {
+        throw new ForbiddenError('You can only request time off for yourself');
+      }
+      return requestTimeOff(tenantCtx, parsed.data);
+    });
+    return { ok: true, data: result };
+  });
+}
+
+export async function decideTimeOffHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof decideTimeOff>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all');
+    const parsed = decideTimeOffInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      decideTimeOff(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function previewAvailabilityChangeHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<Awaited<ReturnType<typeof countAppointmentsOutsideHours>>>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+    const parsed = previewAvailabilityChangeInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+      await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
+      const proposed: Record<number, Array<{ start: string; end: string }>> =
+        {};
+      for (const [weekday, ranges] of Object.entries(
+        parsed.data.proposedByWeekday,
+      )) {
+        proposed[Number(weekday)] = ranges;
+      }
+      return countAppointmentsOutsideHours(tenantCtx, {
+        staffProfileId: parsed.data.staffProfileId,
+        locationId: parsed.data.locationId,
+        proposed,
+      });
+    });
+    return { ok: true, data: result };
+  });
+}
+
+// --- Phase 5 availability page loader (plain server read) ---
+// Returns: staff [{id, memberId, name, title, position, isBookable}],
+// rulesByWeekday {weekday: [{locationId, start, end} 'HH:mm']},
+// overrides upcoming [{id, locationId|null, onDate, kind, blocks}]
+// (on_date >= current_date, limit 30), timeOff [{id, startAt, endAt,
+// reason, status, requestedBy}] (requested + approved-future rows).
+// With no staffProfileId the per-staff collections are empty.
+export async function loadAvailabilityEditorData(
+  deps: LoaderDeps = {},
+  staffProfileId?: string,
+) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    const staffRows = (await tenantCtx.db.execute(sql`
+      select sp.id::text as id, sp.member_id::text as member_id,
+             m.display_name as name, sp.title as title,
+             sp.position as position, sp.is_bookable as is_bookable
+        from public.staff_profiles sp
+        join public.members m on m.id = sp.member_id
+       where sp.tenant_id = ${tenantCtx.tenantId}
+         and m.deactivated_at is null
+       order by sp.position asc, m.display_name asc
+    `)) as unknown as Array<{
+      id: string;
+      member_id: string;
+      name: string;
+      title: string | null;
+      position: number;
+      is_bookable: boolean;
+    }>;
+    const staff = staffRows.map((row) => ({
+      id: row.id,
+      memberId: row.member_id,
+      name: row.name,
+      title: row.title,
+      position: row.position,
+      isBookable: row.is_bookable,
+    }));
+
+    const rulesByWeekday: Record<
+      number,
+      Array<{ locationId: string; start: string; end: string }>
+    > = {};
+    let overrides: Array<{
+      id: string;
+      locationId: string | null;
+      onDate: string;
+      kind: string;
+      blocks: unknown;
+    }> = [];
+    let timeOff: Array<{
+      id: string;
+      startAt: string;
+      endAt: string;
+      reason: string | null;
+      status: string;
+      requestedBy: string | null;
+    }> = [];
+
+    if (staffProfileId) {
+      const ruleRows = (await tenantCtx.db.execute(sql`
+        select weekday, location_id::text as location_id,
+               start_time::text as start_time, end_time::text as end_time
+          from public.availability_rules
+         where tenant_id = ${tenantCtx.tenantId}
+           and staff_profile_id = ${staffProfileId}
+         order by weekday asc, start_time asc
+      `)) as unknown as Array<{
+        weekday: number;
+        location_id: string;
+        start_time: string;
+        end_time: string;
+      }>;
+      for (const row of ruleRows) {
+        const list = rulesByWeekday[row.weekday] ?? [];
+        list.push({
+          locationId: row.location_id,
+          start: row.start_time.slice(0, 5),
+          end: row.end_time.slice(0, 5),
+        });
+        rulesByWeekday[row.weekday] = list;
+      }
+
+      const overrideRows = (await tenantCtx.db.execute(sql`
+        select id::text as id, location_id::text as location_id,
+               on_date::text as on_date, kind::text as kind, blocks
+          from public.availability_overrides
+         where tenant_id = ${tenantCtx.tenantId}
+           and staff_profile_id = ${staffProfileId}
+           and on_date >= current_date
+         order by on_date asc
+         limit 30
+      `)) as unknown as Array<{
+        id: string;
+        location_id: string | null;
+        on_date: string;
+        kind: string;
+        blocks: unknown;
+      }>;
+      overrides = overrideRows.map((row) => ({
+        id: row.id,
+        locationId: row.location_id,
+        onDate: row.on_date,
+        kind: row.kind,
+        blocks: row.blocks,
+      }));
+
+      const timeOffRows = (await tenantCtx.db.execute(sql`
+        select id::text as id,
+               to_char(start_at at time zone 'UTC',
+                       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as start_at,
+               to_char(end_at at time zone 'UTC',
+                       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as end_at,
+               reason, status::text as status,
+               requested_by::text as requested_by
+          from public.time_off
+         where tenant_id = ${tenantCtx.tenantId}
+           and staff_profile_id = ${staffProfileId}
+           and (status = 'requested'
+                or (status = 'approved' and end_at >= now()))
+         order by start_at asc
+      `)) as unknown as Array<{
+        id: string;
+        start_at: string;
+        end_at: string;
+        reason: string | null;
+        status: string;
+        requested_by: string | null;
+      }>;
+      timeOff = timeOffRows.map((row) => ({
+        id: row.id,
+        startAt: row.start_at,
+        endAt: row.end_at,
+        reason: row.reason,
+        status: row.status,
+        requestedBy: row.requested_by,
+      }));
+    }
+
+    return {
+      staff,
+      staffProfileId: staffProfileId ?? null,
+      rulesByWeekday,
+      overrides,
+      timeOff,
+    };
+  });
 }

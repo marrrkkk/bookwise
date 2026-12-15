@@ -34,6 +34,7 @@ export const ERROR_CODES = [
   'internal_error',
   'maintenance',
   'provider_unavailable',
+  'guest_booking_disabled',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -46,7 +47,14 @@ export type ActionResult<T> =
       message: string;
       fieldErrors?: Record<string, string>;
       details?: unknown;
+      // Closest free times after a lost slot (Phase 5 public booking);
+      // present only on slot_taken failures from the booking handlers.
+      alternatives?: { startAt: string }[];
     };
+
+// Public-booking handler cores (lib/actions/booking-handlers.ts) return
+// this alias: same contract, no member session behind the call.
+export type BookingActionResult<T> = ActionResult<T>;
 
 export function validationFailure(error: ZodError): ActionResult<never> {
   const fieldErrors: Record<string, string> = {};

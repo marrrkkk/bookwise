@@ -25,6 +25,12 @@ import { getDirectDb } from './client';
 //   6. Invitation pre-check read on the accept page (same token
 //      lookup as use 2, before any account exists):
 //      app/invite/[token]/page.tsx only (P8).
+//   7. Public booking by slug + manage-token paths (Phase 5): no
+//      member session exists, so handler cores in
+//      lib/actions/booking-handlers.ts run tenant-pinned queries on
+//      this executor with the slug-/token-derived tenant id in every
+//      statement (guest actor). Tenant creation/invitation uses
+//      above stay in handlers.ts; this use is booking-only.
 // Never for tenant-scoped reads/writes — those go through withTenant.
 // Keep call sites greppable: `grep -r withPrivileged lib`.
 export interface PrivilegedContext {

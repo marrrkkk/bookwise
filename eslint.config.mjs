@@ -206,11 +206,14 @@ export default [
     // Tenant creation + invitation-token lookup/acceptance + the
     // allow-listed self-profile update ONLY (Ruling 6; P7 — the
     // handlers.ts cores behind the tenancy/auth wrappers; wrappers
-    // themselves import nothing from lib/db). Do not widen.
+    // themselves import nothing from lib/db), plus the public
+    // booking cores (sanctioned use 7, Phase 5). Do not widen.
     files: [
       'lib/actions/tenancy.ts',
       'lib/actions/auth.ts',
       'lib/actions/handlers.ts',
+      // Public booking cores (privileged.ts sanctioned use 7).
+      'lib/actions/booking-handlers.ts',
     ],
     rules: {
       'no-restricted-imports': [
