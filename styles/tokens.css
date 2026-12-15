@@ -152,6 +152,17 @@
   --color-cal-conflict: var(--cal-conflict);
   --color-cal-block: var(--cal-block);
   --color-cal-class: var(--cal-class);
+  /* Data colours (layer 1, 02 section 3.4) exposed ONLY for staff/series
+   * fills (Avatar, Badge dots, calendar blocks) paired with a label —
+   * never as general-purpose palette utilities (02 section 7). */
+  --color-data-1: var(--data-1);
+  --color-data-2: var(--data-2);
+  --color-data-3: var(--data-3);
+  --color-data-4: var(--data-4);
+  --color-data-5: var(--data-5);
+  --color-data-6: var(--data-6);
+  --color-data-7: var(--data-7);
+  --color-data-8: var(--data-8);
 }
 
 /*

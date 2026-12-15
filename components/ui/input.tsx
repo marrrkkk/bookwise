@@ -3,11 +3,14 @@ import { cn } from './cn';
 
 // Input (05-components §1 row 2.1): text/email/tel/number/search/
 // password (+ any other native type passthrough), prefix/suffix
-// slots, invalid/disabled/readonly states. Height h-11 (44px touch
-// density, 04-spacing §2); the border/focus ring live on the wrapper
-// so prefix/suffix share them. Text size defaults to the workspace
-// text-base; touch/iOS surfaces (auth) pass className="text-lg"
-// (16px, typography §2 rule 1) — merged onto the <input> itself.
+// slots, invalid/disabled/readonly states. Height follows density
+// via var(--control-h, var(--space-8)) on the wrapper (04-spacing
+// §2: 28 compact / 32 default / 44 touch; inline style because the
+// arbitrary-value class is lint-banned and height is not a colour);
+// the border/focus ring live on the wrapper so prefix/suffix share
+// them. Text size defaults to the workspace text-base; touch/iOS
+// surfaces (auth) pass className="text-lg" (16px, typography §2
+// rule 1) — merged onto the <input> itself.
 // aria-invalid is normally set by Field; `invalid` here only drives
 // the danger border (a caller-passed aria-invalid still wins via
 // the props spread below).
@@ -28,8 +31,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     ref,
   ) => (
     <span
+      style={{ height: 'var(--control-h, var(--space-8))' }}
       className={cn(
-        'flex h-11 w-full items-center rounded-sm border bg-bg-input text-text-primary transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-border-focus',
+        'flex w-full items-center rounded-sm border bg-bg-input text-text-primary transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-border-focus',
         invalid ? 'border-border-danger' : 'border-border-default',
         disabled && 'cursor-not-allowed bg-bg-disabled text-text-disabled',
       )}
