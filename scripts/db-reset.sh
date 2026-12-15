@@ -10,9 +10,7 @@ export PGDATA=/workspaces/.pgdata
 bash scripts/db-init.sh
 
 psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d postgres \
-  -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'bookwise' and pid <> pg_backend_pid()" >/dev/null
-psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d postgres \
-  -c 'drop database if exists bookwise'
+  -c 'drop database if exists bookwise with (force)'
 psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d postgres \
   -c 'create database bookwise'
 

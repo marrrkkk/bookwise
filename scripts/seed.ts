@@ -1,3 +1,4 @@
+import './env.mjs';
 import postgres from 'postgres';
 
 // The three demo tenants from
