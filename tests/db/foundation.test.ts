@@ -71,7 +71,7 @@ function normalizeSchema(text: string): string {
 
 describe('0001 extensions and schemas', () => {
   it('0001 installs pgcrypto, btree_gist, citext and pg_trgm', async () => {
-    const rows = await sql<{ extname: string }>`
+    const rows = await sql<{ extname: string }[]>`
       select extname from pg_extension
     `;
     const names = rows.map((row) => row.extname);
@@ -81,7 +81,7 @@ describe('0001 extensions and schemas', () => {
   });
 
   it('0001 creates private schema: public revoked, authenticated granted', async () => {
-    const schemas = await sql<{ present: boolean }>`
+    const schemas = await sql<{ present: boolean }[]>`
       select exists (
         select 1 from pg_namespace where nspname = 'private'
       ) as present
@@ -91,7 +91,7 @@ describe('0001 extensions and schemas', () => {
     const privileges = await sql<{
       public_usage: boolean;
       authenticated_usage: boolean;
-    }>`
+    }[]>`
       select
         has_schema_privilege('public', 'private', 'USAGE') as public_usage,
         has_schema_privilege('authenticated', 'private', 'USAGE')

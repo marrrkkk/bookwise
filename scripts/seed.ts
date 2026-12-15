@@ -19,7 +19,7 @@ const sql = postgres(
 );
 
 try {
-  const rows = await sql<{ regclass: string | null }>`
+  const rows = await sql<{ regclass: string | null }[]>`
     select to_regclass('public.tenants') as regclass
   `;
   const [found] = rows;
