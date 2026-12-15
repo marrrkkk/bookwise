@@ -83,9 +83,7 @@ describe('transition table (exhaustive from×to)', () => {
       'no_show->completed',
     ].sort();
     const actual = [
-      ...new Set(
-        APPOINTMENT_TRANSITIONS.map((r) => `${r.from}->${r.to}`),
-      ),
+      ...new Set(APPOINTMENT_TRANSITIONS.map((r) => `${r.from}->${r.to}`)),
     ].sort();
     expect(actual).toEqual(expected);
     // 11 distinct pairs, 12 rules (completed->no_show carries both
@@ -103,9 +101,7 @@ describe('transition table (exhaustive from×to)', () => {
           continue;
         }
         expect(
-          APPOINTMENT_TRANSITIONS.some(
-            (r) => r.from === from && r.to === to,
-          ),
+          APPOINTMENT_TRANSITIONS.some((r) => r.from === from && r.to === to),
           `${from}->${to} must have no rule`,
         ).toBe(false);
       }
@@ -118,9 +114,9 @@ describe('transition table (exhaustive from×to)', () => {
     expect(allowed.has('in_progress->rescheduled')).toBe(false);
     expect(allowed.has('no_show->in_progress')).toBe(false);
     for (const from of ['cancelled', 'rescheduled'] as const) {
-      expect(
-        APPOINTMENT_TRANSITIONS.filter((r) => r.from === from),
-      ).toEqual([]);
+      expect(APPOINTMENT_TRANSITIONS.filter((r) => r.from === from)).toEqual(
+        [],
+      );
     }
     expect(
       APPOINTMENT_TRANSITIONS.filter((r) => r.to === 'rescheduled'),
@@ -128,21 +124,12 @@ describe('transition table (exhaustive from×to)', () => {
   });
 
   it('actor sets and rule flags are exactly as ruled', () => {
-    expect(rule('pending', 'confirmed').actors).toEqual([
-      'member',
-      'system',
-    ]);
-    expect(rule('pending', 'cancelled').actors).toEqual([
-      'member',
-      'system',
-    ]);
+    expect(rule('pending', 'confirmed').actors).toEqual(['member', 'system']);
+    expect(rule('pending', 'cancelled').actors).toEqual(['member', 'system']);
     expect(rule('confirmed', 'in_progress').actors).toEqual(['member']);
     expect(rule('confirmed', 'completed').guard).toBe('afterStart');
     expect(rule('confirmed', 'no_show').guard).toBe('afterEnd');
-    expect(rule('confirmed', 'cancelled').actors).toEqual([
-      'member',
-      'system',
-    ]);
+    expect(rule('confirmed', 'cancelled').actors).toEqual(['member', 'system']);
     expect(rule('in_progress', 'completed').guard).toBe('none');
     const cancelInProgress = rule('in_progress', 'cancelled');
     expect(cancelInProgress.requiredReason).toBe(true);
@@ -174,12 +161,12 @@ describe('evaluateGuard: check-in window [start-12h, end+12h]', () => {
   it('opens exactly at start-12h and closes exactly at end+12h', () => {
     const opens = shifted(START, -12);
     const closes = shifted(END, 12);
-    expect(
-      evaluateGuard(checkIn, ctxValues({ now: opens })).allowed,
-    ).toBe(true);
-    expect(
-      evaluateGuard(checkIn, ctxValues({ now: closes })).allowed,
-    ).toBe(true);
+    expect(evaluateGuard(checkIn, ctxValues({ now: opens })).allowed).toBe(
+      true,
+    );
+    expect(evaluateGuard(checkIn, ctxValues({ now: closes })).allowed).toBe(
+      true,
+    );
     expect(evaluateGuard(checkIn, ctxValues({ now: START })).allowed).toBe(
       true,
     );
@@ -232,9 +219,9 @@ describe('evaluateGuard: afterStart / afterEnd', () => {
     );
     expect(before.allowed).toBe(false);
     expect(before.availableFrom).toBe(START);
-    expect(
-      evaluateGuard(complete, ctxValues({ now: START })).allowed,
-    ).toBe(true);
+    expect(evaluateGuard(complete, ctxValues({ now: START })).allowed).toBe(
+      true,
+    );
   });
 
   it('no-show: refused before end (L8, availableFrom=end), allowed at end', () => {
@@ -245,9 +232,7 @@ describe('evaluateGuard: afterStart / afterEnd', () => {
     );
     expect(before.allowed).toBe(false);
     expect(before.availableFrom).toBe(END);
-    expect(evaluateGuard(noShow, ctxValues({ now: END })).allowed).toBe(
-      true,
-    );
+    expect(evaluateGuard(noShow, ctxValues({ now: END })).allowed).toBe(true);
   });
 
   it('none guard allows at any instant', () => {
@@ -283,9 +268,7 @@ describe('evaluateGuard: manager undo windows', () => {
       );
       expect(evaluation.allowed, `role=${role}`).toBe(allowed);
       if (!allowed) {
-        expect(evaluation.blockedReason).toBe(
-          'Manager confirmation required.',
-        );
+        expect(evaluation.blockedReason).toBe('Manager confirmation required.');
       }
     }
   });

@@ -138,7 +138,9 @@ async function makeWorld(): Promise<World> {
     throw new Error('makeWorld: owner staff profile missing');
   }
 
-  const phoneSuffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const phoneSuffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const [client] = await sqlDirect<{ id: string }[]>`
     insert into public.clients (tenant_id, first_name, email, phone)
     values (${result.tenantId}, 'Casey',
@@ -274,7 +276,11 @@ function transition(
   );
 }
 
-function availableFor(world: World, appointmentId: string, actor: TransitionActor) {
+function availableFor(
+  world: World,
+  appointmentId: string,
+  actor: TransitionActor,
+) {
   return withPrivileged(({ db }) =>
     getAvailableTransitions(
       {
@@ -348,7 +354,9 @@ describe('check-in (guard inCheckInWindow)', () => {
       const result = await transition(world, id, 'in_progress', staffActor);
       expect(result.status).toBe('in_progress');
       expect(result.availableFrom).not.toBeNull();
-      expect(norm(result.availableFrom ?? '')).toBe(norm(addHours(startAt, -12)));
+      expect(norm(result.availableFrom ?? '')).toBe(
+        norm(addHours(startAt, -12)),
+      );
 
       const row = await fetchRow(id);
       expect(row.status).toBe('in_progress');
@@ -567,9 +575,7 @@ describe('terminal rows and the DB backstop', () => {
       );
       expect(refused.code).toBe('TRANSITION_REFUSED');
       expect(refused.availableFrom).toBeNull();
-      expect(await availableFor(world, cancelledId, managerActor)).toEqual(
-        [],
-      );
+      expect(await availableFor(world, cancelledId, managerActor)).toEqual([]);
 
       const liveStart = addHours(now, 4);
       const liveId = await insertAppointment(world, {
@@ -674,9 +680,7 @@ describe('getAvailableTransitions for a future confirmed appointment', () => {
       expect(norm(byTo.get('completed')?.availableFrom ?? '')).toBe(
         norm(startAt),
       );
-      expect(norm(byTo.get('no_show')?.availableFrom ?? '')).toBe(
-        norm(endAt),
-      );
+      expect(norm(byTo.get('no_show')?.availableFrom ?? '')).toBe(norm(endAt));
 
       const cancel = byTo.get('cancelled');
       expect(cancel?.availableFrom).toBeNull();

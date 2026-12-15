@@ -53,12 +53,37 @@ export interface TransitionRule {
 // manually completed row only ever matches the 24h rule (the 7d rule
 // is inapplicable unless auto_completed is true).
 export const APPOINTMENT_TRANSITIONS: readonly TransitionRule[] = [
-  { from: 'pending', to: 'confirmed', actors: ['member', 'system'], guard: 'none' },
-  { from: 'pending', to: 'cancelled', actors: ['member', 'system'], guard: 'none' },
-  { from: 'confirmed', to: 'in_progress', actors: ['member'], guard: 'inCheckInWindow' },
-  { from: 'confirmed', to: 'completed', actors: ['member'], guard: 'afterStart' },
+  {
+    from: 'pending',
+    to: 'confirmed',
+    actors: ['member', 'system'],
+    guard: 'none',
+  },
+  {
+    from: 'pending',
+    to: 'cancelled',
+    actors: ['member', 'system'],
+    guard: 'none',
+  },
+  {
+    from: 'confirmed',
+    to: 'in_progress',
+    actors: ['member'],
+    guard: 'inCheckInWindow',
+  },
+  {
+    from: 'confirmed',
+    to: 'completed',
+    actors: ['member'],
+    guard: 'afterStart',
+  },
   { from: 'confirmed', to: 'no_show', actors: ['member'], guard: 'afterEnd' },
-  { from: 'confirmed', to: 'cancelled', actors: ['member', 'system'], guard: 'none' },
+  {
+    from: 'confirmed',
+    to: 'cancelled',
+    actors: ['member', 'system'],
+    guard: 'none',
+  },
   { from: 'in_progress', to: 'completed', actors: ['member'], guard: 'none' },
   {
     from: 'in_progress',
