@@ -3,10 +3,12 @@ import type { ReactNode } from 'react';
 import '../styles/tokens.css';
 
 // Manual light/dark switch (no addon-themes pinned): sets [data-theme] on
-// <html>, which is what tokens.css remaps under dark.
+// <html>, which is what tokens.css remaps under dark. Density global
+// mirrors it: sets [data-density] on <html> (density vars in tokens.css).
 
 interface PreviewGlobals {
   theme?: string;
+  density?: string;
 }
 
 interface DecoratorContext {
@@ -26,17 +28,34 @@ export const globalTypes = {
       ],
     },
   },
+  density: {
+    name: 'Density',
+    description: 'Global density for components',
+    defaultValue: 'default',
+    toolbar: {
+      icon: 'paragraph',
+      items: [
+        { value: 'compact', title: 'Compact' },
+        { value: 'default', title: 'Default' },
+        { value: 'touch', title: 'Touch' },
+        { value: 'comfortable', title: 'Comfortable' },
+      ],
+    },
+  },
 };
 
 export const decorators = [
   (storyFn: () => ReactNode, context: DecoratorContext) => {
     const theme = context.globals.theme ?? 'light';
+    const density = context.globals.density ?? 'default';
     useEffect(() => {
       document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.density = density;
       return () => {
         delete document.documentElement.dataset.theme;
+        delete document.documentElement.dataset.density;
       };
-    }, [theme]);
+    }, [theme, density]);
     return storyFn();
   },
 ];

@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import {
   cloneElement,
   isValidElement,
@@ -28,25 +29,6 @@ export interface FieldProps {
   error?: string;
   children: ReactNode;
   className?: string;
-}
-
-function ErrorIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="h-4 w-4 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-      <path d="M12 9v4" />
-      <path d="M12 17h.01" />
-    </svg>
-  );
 }
 
 export function Field({
@@ -107,7 +89,12 @@ export function Field({
           role="alert"
           className="flex items-center gap-1 text-xs text-text-danger"
         >
-          <ErrorIcon />
+          <CircleAlert
+            aria-hidden="true"
+            size={16}
+            strokeWidth={1.75}
+            className="h-4 w-4 shrink-0"
+          />
           {error}
         </p>
       ) : helper ? (

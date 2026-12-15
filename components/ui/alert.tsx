@@ -1,5 +1,6 @@
 'use client';
 
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import {
   useState,
   type HTMLAttributes,
@@ -28,44 +29,33 @@ const variantClasses: Record<AlertVariant, string> = {
   success: 'border-success-border bg-success-subtle text-success-text',
 };
 
-const iconProps = {
-  'aria-hidden': true,
-  className: 'h-4 w-4',
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: '1.75',
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-} as const;
-
 const variantIcons: Record<AlertVariant, ReactNode> = {
   info: (
-    <svg {...iconProps}>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 16v-4" />
-      <path d="M12 8h.01" />
-    </svg>
+    <Info aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
   ),
   warning: (
-    <svg {...iconProps}>
-      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-      <path d="M12 9v4" />
-      <path d="M12 17h.01" />
-    </svg>
+    <TriangleAlert
+      aria-hidden="true"
+      size={16}
+      strokeWidth={1.75}
+      className="h-4 w-4"
+    />
   ),
   danger: (
-    <svg {...iconProps}>
-      <circle cx="12" cy="12" r="10" />
-      <path d="m15 9-6 6" />
-      <path d="m9 9 6 6" />
-    </svg>
+    <CircleAlert
+      aria-hidden="true"
+      size={16}
+      strokeWidth={1.75}
+      className="h-4 w-4"
+    />
   ),
   success: (
-    <svg {...iconProps}>
-      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-      <path d="m9 11 3 3L22 4" />
-    </svg>
+    <CircleCheck
+      aria-hidden="true"
+      size={16}
+      strokeWidth={1.75}
+      className="h-4 w-4"
+    />
   ),
 };
 
@@ -105,10 +95,7 @@ export function Alert({
           onClick={() => setDismissed(true)}
           className="-mr-2 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
-          <svg {...iconProps} className="h-4 w-4">
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
+          <X aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
         </button>
       ) : null}
     </div>

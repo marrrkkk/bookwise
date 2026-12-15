@@ -34,11 +34,13 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "drizzle-orm": "0.45.4",
+    "lucide-react": "1.91.0",
     "next": "16.5.1",
     "postgres": "4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.93.0",
+    "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -399,3 +399,130 @@
   --shadow-md: 0 2px 6px oklch(0% 0 0 / 0.45);
   --shadow-lg: 0 8px 24px oklch(0% 0 0 / 0.55);
 }
+
+/*
+ * Motion (06-interaction-and-motion.md section 7.1). Plain :root vars carry
+ * the duration values; Tailwind duration-<number> utilities (80/120/160/240)
+ * map to the same millisecond values. Ease utilities are exposed below via
+ * @theme inline (ease-out-expo / ease-in-out-soft).
+ */
+:root {
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+  --duration-slow: 240ms;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-linear: linear;
+
+  /* Spacing scale (04-spacing-layout-grid.md section 1) as vars, so the
+   * density blocks below can reference var(--space-*). Values match the
+   * --spacing-based utilities (0.25rem base unit). */
+  --space-0: 0;
+  --space-px: 1px;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+}
+
+@theme inline {
+  --ease-out-expo: var(--ease-out-expo);
+  --ease-in-out-soft: var(--ease-in-out-soft);
+}
+
+/*
+ * Skeleton shimmer (06 sections 2 + 7.2 rule 7): opacity only, 0.55 <-> 1
+ * at 1.4s. Keyframes inside @theme so Tailwind v4 emits them with the
+ * animate-skeleton utility when used.
+ */
+@theme {
+  --animate-skeleton: skeleton 1.4s linear infinite;
+
+  @keyframes skeleton {
+    0% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0.55;
+    }
+  }
+}
+
+/*
+ * Density (04-spacing-layout-grid.md section 2). Row/control/card-pad come
+ * from the section 2 table. --row-py: dense (compact) = space-1-5 and
+ * comfortable = space-3 are given in section 1 rule 3; default = space-2
+ * and touch = space-3 are derived (row height minus a ~20px text line,
+ * split over top/bottom padding).
+ */
+[data-density='compact'] {
+  --control-h: 28px;
+  --row-h: 32px;
+  --row-py: var(--space-1-5);
+  --card-pad: var(--space-3);
+}
+
+[data-density='default'] {
+  --control-h: 32px;
+  --row-h: 36px;
+  --row-py: var(--space-2);
+  --card-pad: var(--space-4);
+}
+
+[data-density='touch'] {
+  --control-h: 44px;
+  --row-h: 48px;
+  --row-py: var(--space-3);
+  --card-pad: var(--space-4);
+}
+
+[data-density='comfortable'] {
+  --control-h: 44px;
+  --row-h: 56px;
+  --row-py: var(--space-3);
+  --card-pad: var(--space-6);
+}
+
+/* Workspace switches from default to touch density below lg (04 section 3). */
+@media (max-width: 1023px) {
+  [data-density='default'] {
+    --control-h: 44px;
+    --row-h: 48px;
+    --row-py: var(--space-3);
+    --card-pad: var(--space-4);
+  }
+}
+
+/*
+ * Reduced motion (06 section 7.2 rule 4): transforms removed, opacity kept
+ * at <= 80ms. Near-zero durations remove visible motion with the same
+ * effect; state changes still show as colour/text (06 rule 4).
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+}
