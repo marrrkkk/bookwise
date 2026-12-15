@@ -80,7 +80,7 @@ function LiveRegionDemo() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-text-tertiary">
+          <p className="mt-2 text-sm text-text-secondary">
             Nothing announced yet.
           </p>
         )}

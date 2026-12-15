@@ -6,8 +6,11 @@ import { cn } from './cn';
 // prop; named variant because `style` is the HTML style attribute).
 // Pairings follow the Status Pill table (§6): dot = subtle fill +
 // tone border + tone text + a solid dot; outline = transparent +
-// tone border/text; solid = tone solid + on-accent text. Brand has
-// no border token, so border-selected (brand-9) stands in.
+// tone border/text; solid = tone solid + badge-on-<tone> text (the
+// measured pairings in tokens.css — white on warning/success solids
+// failed axe contrast; success fill steps down to success-text via
+// bg-badge-solid-success-bg). Brand has no border token, so
+// border-selected (brand-9) stands in.
 export type BadgeTone =
   'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
 
@@ -27,27 +30,27 @@ const toneVariantClasses: Record<BadgeTone, Record<BadgeVariant, string>> = {
   brand: {
     dot: 'border-border-selected bg-accent-subtle text-text-brand',
     outline: 'border-border-selected bg-transparent text-text-brand',
-    solid: 'border-transparent bg-accent-solid text-text-on-accent',
+    solid: 'border-transparent bg-accent-solid text-badge-on-brand',
   },
   success: {
     dot: 'border-success-border bg-success-subtle text-success-text',
     outline: 'border-success-border bg-transparent text-success-text',
-    solid: 'border-transparent bg-success-solid text-text-on-accent',
+    solid: 'border-transparent bg-badge-solid-success-bg text-badge-on-success',
   },
   warning: {
     dot: 'border-warning-border bg-warning-subtle text-warning-text',
     outline: 'border-warning-border bg-transparent text-warning-text',
-    solid: 'border-transparent bg-warning-solid text-text-on-accent',
+    solid: 'border-transparent bg-warning-solid text-badge-on-warning',
   },
   danger: {
     dot: 'border-danger-border bg-danger-subtle text-danger-text',
     outline: 'border-danger-border bg-transparent text-danger-text',
-    solid: 'border-transparent bg-danger-solid text-text-on-accent',
+    solid: 'border-transparent bg-danger-solid text-badge-on-danger',
   },
   info: {
     dot: 'border-info-border bg-info-subtle text-info-text',
     outline: 'border-info-border bg-transparent text-info-text',
-    solid: 'border-transparent bg-info-solid text-text-on-accent',
+    solid: 'border-transparent bg-info-solid text-badge-on-info',
   },
 };
 

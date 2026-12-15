@@ -163,6 +163,15 @@
   --color-data-6: var(--data-6);
   --color-data-7: var(--data-7);
   --color-data-8: var(--data-8);
+  /* Badge solid foreground/background pairings (05 §3.2): white on
+   * warning/success solids failed axe colour-contrast at proof, so
+   * solid badges use these measured pairs instead of text-on-accent. */
+  --color-badge-on-warning: var(--badge-on-warning);
+  --color-badge-on-success: var(--badge-on-success);
+  --color-badge-on-danger: var(--badge-on-danger);
+  --color-badge-on-info: var(--badge-on-info);
+  --color-badge-on-brand: var(--badge-on-brand);
+  --color-badge-solid-success-bg: var(--badge-solid-success-bg);
 }
 
 /*
@@ -220,13 +229,16 @@
   --neutral-11: oklch(45% 0.011 262);
   --neutral-12: oklch(22% 0.012 262);
 
+  /* data-2/5/7 light darkened to 52% lightness 15 Dec 2026 so white
+   * avatar initials meet 4.5:1 (axe-measured 5.2+; blueprint 02 §3.4
+   * corrected same commit). Dark values unchanged (dark text passes). */
   --data-1: oklch(54% 0.17 262);
-  --data-2: oklch(56% 0.11 190);
+  --data-2: oklch(52% 0.11 190);
   --data-3: oklch(56% 0.16 320);
   --data-4: oklch(54% 0.13 145);
-  --data-5: oklch(62% 0.145 40);
+  --data-5: oklch(52% 0.145 40);
   --data-6: oklch(56% 0.165 285);
-  --data-7: oklch(58% 0.13 100);
+  --data-7: oklch(52% 0.13 100);
   --data-8: oklch(56% 0.15 15);
 
   --success-subtle: oklch(96% 0.016 152);
@@ -306,6 +318,16 @@
   --cal-conflict: var(--danger-subtle);
   --cal-block: var(--neutral-3);
   --cal-class: var(--info-subtle);
+
+  /* Badge solid pairings (light): warning needs dark text on its
+   * light solid; success fill steps down to success-text so white
+   * text passes; the rest keep white (axe-measured at D3 proof). */
+  --badge-on-warning: var(--neutral-12);
+  --badge-on-success: var(--text-on-accent);
+  --badge-on-danger: var(--text-on-accent);
+  --badge-on-info: var(--text-on-accent);
+  --badge-on-brand: var(--text-on-accent);
+  --badge-solid-success-bg: var(--success-text);
 
   --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
   --shadow-md: 0 2px 4px oklch(0% 0 0 / 0.06), 0 4px 12px oklch(0% 0 0 / 0.05);
@@ -401,6 +423,15 @@
   --text-on-accent: var(--neutral-1);
 
   --accent-solid: var(--brand-9);
+
+  /* Badge solid pairings (dark): dark solids are light, so text
+   * flips to neutral-1; success keeps its solid fill (6.34 measured). */
+  --badge-on-warning: var(--neutral-1);
+  --badge-on-success: var(--neutral-1);
+  --badge-on-danger: var(--neutral-1);
+  --badge-on-info: var(--neutral-1);
+  --badge-on-brand: var(--neutral-1);
+  --badge-solid-success-bg: var(--success-solid);
 
   --border-subtle: var(--neutral-6);
   --border-default: var(--neutral-7);

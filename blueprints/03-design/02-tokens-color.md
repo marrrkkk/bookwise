@@ -145,12 +145,12 @@ backgrounds so they can carry a 2 px bar and a filled chip.
 | Token | Hue | Light | Dark | Suggested assignment |
 |---|---|---|---|---|
 | data-1 | 262 | `oklch(54.0% 0.170 262)` | `oklch(68.0% 0.150 262)` | brand / first staff |
-| data-2 | 190 | `oklch(56.0% 0.110 190)` | `oklch(70.0% 0.105 190)` | teal |
+| data-2 | 190 | `oklch(52.0% 0.110 190)` | `oklch(70.0% 0.105 190)` | teal |
 | data-3 | 320 | `oklch(56.0% 0.160 320)` | `oklch(70.0% 0.145 320)` | magenta |
 | data-4 | 145 | `oklch(54.0% 0.130 145)` | `oklch(68.0% 0.120 145)` | green |
-| data-5 | 40 | `oklch(62.0% 0.145 40)` | `oklch(74.0% 0.130 40)` | orange |
+| data-5 | 40 | `oklch(52.0% 0.145 40)` | `oklch(74.0% 0.130 40)` | orange |
 | data-6 | 285 | `oklch(56.0% 0.165 285)` | `oklch(70.0% 0.150 285)` | violet |
-| data-7 | 90 | `oklch(58.0% 0.130 100)` | `oklch(72.0% 0.120 100)` | olive |
+| data-7 | 90 | `oklch(52.0% 0.130 100)` | `oklch(72.0% 0.120 100)` | olive |
 | data-8 | 15 | `oklch(56.0% 0.150 15)` | `oklch(70.0% 0.135 15)` | rose |
 
 **Data colour is never the only signal.** A staff member coded `data-3` also has a name on every
@@ -225,6 +225,12 @@ carry information on its own. This is recorded as a documented exception in
 | `warning-solid` / `warning-subtle` / `warning-border` / `warning-text` | per §3.3 | Pending state, policy warning |
 | `danger-solid` / `danger-subtle` / `danger-border` / `danger-text` | per §3.3 | Cancelled, no-show, destructive |
 | `info-solid` / `info-subtle` / `info-border` / `info-text` | per §3.3 | Informational banner, sync status |
+
+Badge `solid` pairings are tokenised (`--badge-on-*`, `--badge-solid-success-bg` in
+`tokens.css`, measured ≥4.5:1 in both schemes — warning uses dark text, success fill is
+the text-step token in light mode) because white on the raw solid steps fails 4.5:1
+for warning/success at badge text sizes. Avatar initials are white on `data-n` fills:
+data-2/5/7 light lightness is 52% so white measures ≥5.2:1 (axe-verified, D5).
 
 ### 4.5 Calendar-specific
 

@@ -39,7 +39,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       )}
     >
       {prefix ? (
-        <span className="flex items-center pl-3 text-text-tertiary">
+        <span className="flex items-center pl-3 text-text-secondary">
           {prefix}
         </span>
       ) : null}
@@ -57,7 +57,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {...props}
       />
       {suffix ? (
-        <span className="flex items-center pr-3 text-text-tertiary">
+        <span className="flex items-center pr-3 text-text-secondary">
           {suffix}
         </span>
       ) : null}
