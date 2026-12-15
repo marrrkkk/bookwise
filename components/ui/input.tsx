@@ -13,8 +13,10 @@ import { cn } from './cn';
 // the props spread below).
 // Omit<'prefix'>: the HTML prefix attribute (string) collides with
 // the ReactNode prefix slot below.
-export interface InputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
+export interface InputProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'prefix'
+> {
   prefix?: ReactNode;
   suffix?: ReactNode;
   invalid?: boolean;

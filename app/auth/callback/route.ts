@@ -20,9 +20,7 @@ export async function GET(request: NextRequest) {
   // throw lands on the same error redirect as a returned error.
   let error: string | null;
   try {
-    ({ error } = await createSupabaseAuthPort().exchangeCodeForSession(
-      code,
-    ));
+    ({ error } = await createSupabaseAuthPort().exchangeCodeForSession(code));
   } catch {
     return NextResponse.redirect(loginError);
   }
