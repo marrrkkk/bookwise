@@ -35,7 +35,7 @@ describe('buildContentSecurityPolicy', () => {
     ).toContain(`'unsafe-eval'`);
   });
 
-  it("denies framing by default and allows it when allowFraming is set", () => {
+  it('denies framing by default and allows it when allowFraming is set', () => {
     expect(directive(buildContentSecurityPolicy(base), 'frame-ancestors')).toBe(
       `frame-ancestors 'none'`,
     );
@@ -85,9 +85,7 @@ describe('securityHeaders', () => {
       'max-age=63072000; includeSubDomains; preload',
     );
     expect(
-      securityHeaders({ ...base, isDev: true })[
-        'Strict-Transport-Security'
-      ],
+      securityHeaders({ ...base, isDev: true })['Strict-Transport-Security'],
     ).toBeUndefined();
   });
 

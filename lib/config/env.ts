@@ -76,9 +76,7 @@ function parseServerEnv(): ServerEnv {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: nonEmpty(
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     ),
-    SUPABASE_SERVICE_ROLE_KEY: nonEmpty(
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
-    ),
+    SUPABASE_SERVICE_ROLE_KEY: nonEmpty(process.env.SUPABASE_SERVICE_ROLE_KEY),
     APP_URL: nonEmpty(process.env.APP_URL),
   });
   if (!result.success) {

@@ -6,9 +6,7 @@ import { scanBundle } from '../../scripts/bundle-guard.mjs';
 
 let dir: string | undefined;
 
-async function makeBundle(
-  files: Record<string, string>,
-): Promise<string> {
+async function makeBundle(files: Record<string, string>): Promise<string> {
   dir = await mkdtemp(path.join(tmpdir(), 'bookwise-bundle-guard-'));
   for (const [name, contents] of Object.entries(files)) {
     const filePath = path.join(dir, name);
@@ -51,13 +49,10 @@ describe('scanBundle (found-07)', () => {
 
   it('scans files in nested subdirectories', async () => {
     const bundleDir = await makeBundle({
-      'static/chunks/deep.js':
-        'const k = "SUPABASE_SERVICE_ROLE_KEY";\n',
+      'static/chunks/deep.js': 'const k = "SUPABASE_SERVICE_ROLE_KEY";\n',
     });
     const findings = await scanBundle(bundleDir);
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toContain(
-      path.join('static', 'chunks', 'deep.js'),
-    );
+    expect(findings[0]).toContain(path.join('static', 'chunks', 'deep.js'));
   });
 });
