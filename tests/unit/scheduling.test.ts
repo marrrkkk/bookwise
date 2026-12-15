@@ -127,7 +127,12 @@ describe('sched-18: time helpers', () => {
 
 describe('sched-01: simple day', () => {
   it('09:00-17:00, 45 minutes, granularity 15 gives 30 starts', () => {
-    const window = mustWindow('2026-06-15', '09:00', '17:00', 'America/New_York');
+    const window = mustWindow(
+      '2026-06-15',
+      '09:00',
+      '17:00',
+      'America/New_York',
+    );
     const candidates = generateFor(window, {
       timeZone: 'America/New_York',
     });
@@ -135,12 +140,20 @@ describe('sched-01: simple day', () => {
     expectInstant(candidates[0].startAt, '2026-06-15T13:00:00Z');
     expectInstant(candidates[0].occupiedStartAt, '2026-06-15T13:00:00Z');
     expectInstant(candidates[1].startAt, '2026-06-15T13:15:00Z');
-    expectInstant(candidates[candidates.length - 1].startAt, '2026-06-15T20:15:00Z');
+    expectInstant(
+      candidates[candidates.length - 1].startAt,
+      '2026-06-15T20:15:00Z',
+    );
     expectInstant(
       candidates[candidates.length - 1].occupiedEndAt,
       '2026-06-15T21:00:00Z',
     );
-    expect(elapsedMinutes(candidates[0].startAt, candidates[candidates.length - 1].startAt)).toBe(435);
+    expect(
+      elapsedMinutes(
+        candidates[0].startAt,
+        candidates[candidates.length - 1].startAt,
+      ),
+    ).toBe(435);
   });
 });
 
@@ -183,9 +196,9 @@ describe('sched-02: buffers and back-to-back bookings', () => {
     });
     expectInstant(candidates[0].startAt, '2026-06-15T10:15:00Z');
     expectInstant(candidates[0].occupiedStartAt, '2026-06-15T10:00:00Z');
-    expect(
-      elapsedMinutes('2026-06-15T09:00:00Z', candidates[0].startAt),
-    ).toBe(75);
+    expect(elapsedMinutes('2026-06-15T09:00:00Z', candidates[0].startAt)).toBe(
+      75,
+    );
     expect(candidates).toHaveLength(24);
     for (const candidate of candidates) {
       expect(isCandidateBookable(candidate, busy, [])).toBe(true);
@@ -335,7 +348,10 @@ describe('sched-notice-01/02: notice and advance filters', () => {
     expect(edge.length).toBeGreaterThan(0);
     expectInstant(edge[0].startAt, '2026-07-31T09:00:00Z');
 
-    const beyond = generateFor(mustWindow('2026-08-01', '09:00', '17:00'), base);
+    const beyond = generateFor(
+      mustWindow('2026-08-01', '09:00', '17:00'),
+      base,
+    );
     expect(beyond).toEqual([]);
   });
 });
@@ -605,8 +621,9 @@ describe('sched-dst-04: generated transition matrix 2024-2027', () => {
   ];
 
   function offsetMinutesAtNoon(date: string, timeZone: string): number {
-    const offset = Temporal.PlainDateTime.from(`${date}T12:00:00`)
-      .toZonedDateTime(timeZone).offset;
+    const offset = Temporal.PlainDateTime.from(
+      `${date}T12:00:00`,
+    ).toZonedDateTime(timeZone).offset;
     const match = /^([+-])(\d{2}):(\d{2})/.exec(offset);
     if (!match) {
       throw new Error(`unparseable offset ${offset}`);

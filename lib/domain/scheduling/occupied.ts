@@ -5,9 +5,7 @@ import type { OccupiedInput, OccupiedInterval } from './types';
 // where end already includes add-on durations (glossary, Ruling 7).
 // Every step is elapsed minutes, so a service keeps its duration
 // across a transition (sched-dst-05).
-export function buildOccupiedInterval(
-  input: OccupiedInput,
-): OccupiedInterval {
+export function buildOccupiedInterval(input: OccupiedInput): OccupiedInterval {
   const endAt = addElapsedMinutes(
     input.startAt,
     input.durationMinutes + (input.addonDurationMinutes ?? 0),

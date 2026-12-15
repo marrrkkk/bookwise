@@ -400,9 +400,7 @@ describe('scheduling schema', () => {
 
       // End-to-end: a second confirmed appointment for the same staff at
       // the same time inserts via the sync trigger and hits the exclusion.
-      const doubleBooked = await captureError(() =>
-        makeAppointment(world),
-      );
+      const doubleBooked = await captureError(() => makeAppointment(world));
       expect(doubleBooked.code).toBe('23P01');
 
       // Direct probe: a cancelled appointment carries no occupancy row, so
@@ -515,7 +513,8 @@ describe('scheduling schema', () => {
     try {
       await makeAppointment(world);
       const error = await captureError(
-        () => sqlDirect`delete from public.services where id = ${world.serviceId}`,
+        () =>
+          sqlDirect`delete from public.services where id = ${world.serviceId}`,
       );
       // ON DELETE RESTRICT raises restrict_violation (23001), not
       // foreign_key_violation (23503, which is NO ACTION).
@@ -606,9 +605,13 @@ describe('scheduling schema', () => {
 });
 
 describe('scheduling RLS (withTenant)', () => {
-  it('staff can insert their own availability rule but not another staff member\'s (§4.3)', async () => {
+  it("staff can insert their own availability rule but not another staff member's (§4.3)", async () => {
     const world = await makeWorld();
-    const staffMemberId = await makeMember(world.tenantId, 'staff', staffUserId);
+    const staffMemberId = await makeMember(
+      world.tenantId,
+      'staff',
+      staffUserId,
+    );
     const ownStaffId = await makeStaffProfile(world.tenantId, staffMemberId);
     try {
       const insertedId = await withTenant(
@@ -649,7 +652,11 @@ describe('scheduling RLS (withTenant)', () => {
 
   it('staff sees only their own appointments (§4.1 narrowing)', async () => {
     const world = await makeWorld();
-    const staffMemberId = await makeMember(world.tenantId, 'staff', staffUserId);
+    const staffMemberId = await makeMember(
+      world.tenantId,
+      'staff',
+      staffUserId,
+    );
     const ownStaffId = await makeStaffProfile(world.tenantId, staffMemberId);
     try {
       const ownId = await makeAppointment(world, {}, ownStaffId);
@@ -673,19 +680,20 @@ describe('scheduling RLS (withTenant)', () => {
 
   it('readonly member cannot insert a client (42501)', async () => {
     const world = await makeWorld();
-    const memberId = await makeMember(world.tenantId, 'readonly', readonlyUserId);
+    const memberId = await makeMember(
+      world.tenantId,
+      'readonly',
+      readonlyUserId,
+    );
     try {
       let caught: { code?: string; message: string } | undefined;
       try {
-        await withTenant(
-          readonlyCtx(world.tenantId, memberId),
-          async (ctx) => {
-            await ctx.db.execute(sql`
+        await withTenant(readonlyCtx(world.tenantId, memberId), async (ctx) => {
+          await ctx.db.execute(sql`
               insert into public.clients (tenant_id, first_name, email)
               values (${world.tenantId}, 'Readonly', ${`ro-${uniqueSuffix()}@example.test`})
             `);
-          },
-        );
+        });
       } catch (error) {
         caught = pgError(error);
       }

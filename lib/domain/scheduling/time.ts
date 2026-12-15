@@ -37,8 +37,10 @@ function transitionEdgeInstant(
   let hi = later.epochNanoseconds;
   while (hi - lo > 1n) {
     const mid = (lo + hi) / 2n;
-    const midOffset = Temporal.Instant.fromEpochNanoseconds(mid)
-      .toZonedDateTimeISO(timeZone).offset;
+    const midOffset =
+      Temporal.Instant.fromEpochNanoseconds(mid).toZonedDateTimeISO(
+        timeZone,
+      ).offset;
     if (midOffset === laterOffset) {
       hi = mid;
     } else {
@@ -53,9 +55,7 @@ export function resolveWallTime(
   time: string,
   timeZone: string,
 ): ResolvedWallTime {
-  const plain = Temporal.PlainDateTime.from(
-    `${date}T${plainTimeString(time)}`,
-  );
+  const plain = Temporal.PlainDateTime.from(`${date}T${plainTimeString(time)}`);
   const earlier = plain.toZonedDateTime(timeZone, {
     disambiguation: 'earlier',
   });
@@ -105,13 +105,8 @@ export function materialiseWindow(
 
 // Elapsed-minute arithmetic on an instant: a 60-minute service is
 // 60 elapsed minutes across any transition (§2.3).
-export function addElapsedMinutes(
-  instantISO: string,
-  minutes: number,
-): string {
-  return Temporal.Instant.from(instantISO)
-    .add({ minutes })
-    .toString();
+export function addElapsedMinutes(instantISO: string, minutes: number): string {
+  return Temporal.Instant.from(instantISO).add({ minutes }).toString();
 }
 
 export function instantToZonedParts(
@@ -152,9 +147,7 @@ export function ceilToGranularity(
   const stepNs = BigInt(granularityMinutes) * 60_000_000_000n;
   const diffNs = target.epochNanoseconds - anchor.epochNanoseconds;
   const steps = (diffNs + stepNs - 1n) / stepNs;
-  return anchor
-    .add({ minutes: Number(steps) * granularityMinutes })
-    .toString();
+  return anchor.add({ minutes: Number(steps) * granularityMinutes }).toString();
 }
 
 // Postgres dow convention downstream: 0 = Sunday .. 6 = Saturday.

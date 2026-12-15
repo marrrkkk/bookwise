@@ -6,11 +6,7 @@ import {
   instantToZonedParts,
   resolveWallTime,
 } from './time';
-import type {
-  BusyInterval,
-  Candidate,
-  GenerateCandidatesInput,
-} from './types';
+import type { BusyInterval, Candidate, GenerateCandidatesInput } from './types';
 
 // Pure candidate generation (§3.2 S4) and its bookability predicate.
 // M3 (assertSlotBookable) reuses isCandidateBookable so generation
@@ -37,9 +33,7 @@ function overlapsAny(
   endNs: bigint,
   ranges: readonly NumericRange[],
 ): boolean {
-  return ranges.some(
-    (range) => startNs < range.endNs && range.startNs < endNs,
-  );
+  return ranges.some((range) => startNs < range.endNs && range.startNs < endNs);
 }
 
 function rangesBookable(
@@ -88,9 +82,9 @@ export function generateCandidates(
   ) {
     return [];
   }
-  const staffRanges = (
-    input.busyByStaff.get(input.staffProfileId) ?? []
-  ).map(toRange);
+  const staffRanges = (input.busyByStaff.get(input.staffProfileId) ?? []).map(
+    toRange,
+  );
   const requiredRanges = input.requiredResourceBusy.map(toRange);
   const earliestStartNs = instantNs(
     addElapsedMinutes(input.nowInstant, input.minNoticeMinutes),
@@ -151,11 +145,8 @@ export function generateCandidates(
         occupiedEndAt: occupied.occupiedEndAt,
         endAt: occupied.endAt,
         staffProfileId: input.staffProfileId,
-        dstAmbiguous: resolveWallTime(
-          parts.date,
-          parts.time,
-          input.timeZone,
-        ).dstAmbiguous,
+        dstAmbiguous: resolveWallTime(parts.date, parts.time, input.timeZone)
+          .dstAmbiguous,
       });
     }
   }
