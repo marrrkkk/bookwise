@@ -172,7 +172,8 @@ supabase/migrations/
   0015_waitlist_reviews.sql
   0016_platform_api_webhooks.sql
   0017_ops_jobs_outbox_audit.sql
-  0018_rls_policies.sql
+  0018_rls_policies.sql   -- repurposed (Phase 1 Ruling 1): platform/ops policies + helper upgrades;
+                              -- per-table RLS lives in each table's creating migration (conventions §5)
   0019_views_and_materialised_views.sql
   0020_triggers.sql
   0021_indexes.sql
@@ -203,7 +204,7 @@ supabase/migrations/
 |---|---|
 | `countries` (if created) | ISO codes with default currency, dial code, time zone |
 | `time_zones` | A generated list of IANA identifiers for the picker and the check constraint |
-| `currencies` | ISO-4217 with minor-unit exponent |
+| `currencies` | ISO-4217 with minor-unit exponent (see 0002 for the initial nine rows) |
 | `notification_template_defaults` | The default copy for each event/channel |
 | `feature_flag_definitions` | Known flags with descriptions and defaults |
 

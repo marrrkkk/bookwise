@@ -1,0 +1,17 @@
+-- =============================================================================
+-- Bookwise · 0022 seed reference data
+--
+-- The time_zones section below is GENERATED: run
+-- `node scripts/gen-timezones.mjs` to regenerate it from
+-- pg_timezone_names() (it rewrites only the marked section). Do not edit
+-- the generated rows by hand.
+--
+-- Scope split: the currencies seed (9 rows) lives in 0002 per
+-- 02-schema-core.sql, not here. The remaining 0022 reference tables
+-- (countries, notification-template defaults, feature-flag definitions —
+-- conventions §8) land with the phases that create those tables; this
+-- phase seeds time_zones only.
+-- =============================================================================
+
+-- BEGIN GENERATED time_zones (scripts/gen-timezones.mjs)
+-- END GENERATED time_zones

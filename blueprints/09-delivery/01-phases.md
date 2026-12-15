@@ -71,7 +71,7 @@ govern; building it first produces a rules engine with no callers and no test da
 
 | Deliverable | Exit criterion |
 |---|---|
-| Migration 0002: tenants, locations, time_zones, currencies, 0003: members, invitations | Migrations apply from zero |
+| Migration 0002: tenants, locations, time_zones, currencies; 0003: members, staff_profiles, invitations | Migrations apply from zero |
 | Supabase Auth: email+password, Google OAuth, magic link | Sign in, sign up, recovery work |
 | Middleware: session resolution, tenant resolution, the `withTenant` connection helper | `rls-*` pass; a query without `withTenant` fails lint |
 | `private.authz_tenant_ids()`, `authz_role()`, `authz_can()` and the RLS generator | `rls-01` … `rls-14` pass |
@@ -79,7 +79,7 @@ govern; building it first produces a rules engine with no callers and no test da
 | The permission matrix in TS and SQL, and the generation check | `auth-01` passes |
 | The auth shell layout and the token-styled forms | Both schemes; 380 px |
 
-**Gate:** matrix §1, §4 (`auth-01` … `auth-09`), phase a11y checklist.
+**Gate:** matrix §1, §4 scoped by the Phase 1 plan Ruling 5 — `rls-01`…`rls-14` over the tables existing by end of Phase 1; `auth-04`/`auth-05` deferred to Phase 12; `auth-03` e2e leg to Phase 3 (matrix leg now); `auth-08` e2e leg to Phase 3 (DB trigger leg now); `auth-02`/`auth-06` e2e legs with hosted auth (integration-level guard proof now); plus the phase a11y checklist.
 
 ---
 

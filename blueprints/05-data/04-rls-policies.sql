@@ -195,6 +195,9 @@ grant execute on all functions in schema private to authenticated;
 -- This function is used only in migrations, never at runtime.
 -- ----------------------------------------------------------------------------
 
+-- Blueprint bug corrected in migration 0003: the schema-qualified regclass text
+-- was used as the policy-name prefix (`public.locations_select`), which is invalid;
+-- policy names below use the bare table name, qualified table refs use %I.%I.
 create or replace function private.apply_tenant_rls(
   p_table           regclass,
   p_read_intent     text default null,      -- documents the intended read scope only
@@ -203,10 +206,13 @@ create or replace function private.apply_tenant_rls(
 ) returns void language plpgsql as $$
 declare
   v_table text := p_table::text;
+  v_schema text := case when position('.' in v_table) > 0 then split_part(v_table, '.', 1) else 'public' end;
+  v_name text := coalesce(nullif(split_part(v_table, '.', 2), ''), v_table);
+  v_qualified text := format('%I.%I', v_schema, v_name);
   v_read_clause text;
 begin
-  execute format('alter table %s enable row level security', v_table);
-  execute format('revoke all on table %s from anon, authenticated', v_table);
+  execute format('alter table %s enable row level security', v_qualified);
+  execute format('revoke all on table %s from anon, authenticated', v_qualified);
 
   -- The generated select policy is tenant-wide, because every member of a tenant
   -- may read that tenant's rows through some role. Where the capability matrix
@@ -219,40 +225,40 @@ begin
   v_read_clause := 'tenant_id = any (private.authz_tenant_ids())';
 
   if p_write_capability is null then
-    execute format('grant select on table %s to authenticated', v_table);
+    execute format('grant select on table %s to authenticated', v_qualified);
   else
-    execute format('grant select, insert, update on table %s to authenticated', v_table);
+    execute format('grant select, insert, update on table %s to authenticated', v_qualified);
     if p_delete_allowed then
-      execute format('grant delete on table %s to authenticated', v_table);
+      execute format('grant delete on table %s to authenticated', v_qualified);
     end if;
   end if;
 
   execute format($f$
-    create policy %1$s_select on %1$s
+    create policy %I on %s
       for select to authenticated
-      using ( %2$s )
-  $f$, v_table, v_read_clause);
+      using ( %s )
+  $f$, v_name || '_select', v_qualified, v_read_clause);
 
   if p_write_capability is not null then
     execute format($f$
-      create policy %1$s_insert on %1$s
+      create policy %I on %s
         for insert to authenticated
-        with check ( private.authz_can(tenant_id, %2$L) )
-    $f$, v_table, p_write_capability);
+        with check ( private.authz_can(tenant_id, %L) )
+    $f$, v_name || '_insert', v_qualified, p_write_capability);
 
     execute format($f$
-      create policy %1$s_update on %1$s
+      create policy %I on %s
         for update to authenticated
-        using ( private.authz_can(tenant_id, %2$L) )
-        with check ( private.authz_can(tenant_id, %2$L) )
-    $f$, v_table, p_write_capability);
+        using ( private.authz_can(tenant_id, %L) )
+        with check ( private.authz_can(tenant_id, %L) )
+    $f$, v_name || '_update', v_qualified, p_write_capability, p_write_capability);
 
     if p_delete_allowed then
       execute format($f$
-        create policy %1$s_delete on %1$s
+        create policy %I on %s
           for delete to authenticated
-          using ( private.authz_can(tenant_id, %2$L) )
-      $f$, v_table, p_write_capability);
+          using ( private.authz_can(tenant_id, %L) )
+      $f$, v_name || '_delete', v_qualified, p_write_capability);
     end if;
   end if;
 end $$;
@@ -530,7 +536,7 @@ create policy public_services_read on public.public_services
   for select to anon, authenticated using (true);
 
 -- Staff profiles and published reviews are public facts on the booking page.
-grant select (id, tenant_id, title, bio, avatar_url, color, position)
+grant select (id, tenant_id, title, bio, color, position)  -- avatar_url is on members, not staff_profiles (bug corrected in migration 0003)
   on public.staff_profiles to anon, authenticated;
 create policy staff_profiles_public_select on public.staff_profiles
   for select to anon

@@ -27,6 +27,30 @@ begin
 end $$;
 SQL
 
+# DEV/CI-ONLY Supabase auth shim — NEVER on hosted Supabase, where the real
+# auth schema exists. Vanilla PG19 has no auth schema, but migration 0003's
+# authz helpers reference auth.uid(). The shim provides a minimal
+# auth.users table and auth.uid() reading the app.user_id GUC (hosted
+# auth.uid() reads the JWT instead). Guarded on the auth schema being
+# absent, so re-runs no-op cleanly once the shim exists. Also applied to
+# template1: db-reset.sh drops and recreates bookwise AFTER running this
+# script, and a database created from template1 inherits the shim — a
+# bookwise-only shim would be destroyed by the reset before migrations run.
+apply_auth_shim() {
+  psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d "$1" <<'SQL'
+create extension if not exists citext;
+do $$
+begin
+  if not exists (select 1 from information_schema.schemata where schema_name = 'auth') then
+    execute 'create schema auth';
+    execute 'create table auth.users (id uuid primary key, email citext)';
+    execute $shim$create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''app.user_id'', true), '''')::uuid'$shim$;
+  end if;
+end $$;
+SQL
+}
+apply_auth_shim template1
+
 psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d postgres <<'SQL'
   do $$ begin
     if not exists (select 1 from pg_database where datname = 'bookwise') then
@@ -39,6 +63,8 @@ psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d bookwise \
   -c 'create extension if not exists pgcrypto' \
   -c 'create extension if not exists citext' \
   -c 'create extension if not exists pg_trgm'
+# No-op when bookwise inherited the shim from template1 (the fresh-DB case).
+apply_auth_shim bookwise
 
 # Ensure .env.local carries DATABASE_URL; never overwrite a non-empty value.
 DATABASE_URL_VALUE='postgres://postgres@127.0.0.1:5432/bookwise'
