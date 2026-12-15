@@ -1,9 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { ArrowUpRight } from 'lucide-react';
-import {
-  forwardRef,
-  type AnchorHTMLAttributes,
-} from 'react';
+import { forwardRef, type AnchorHTMLAttributes } from 'react';
 import { cn } from './cn';
 import { focusRing } from './focus';
 
@@ -20,8 +17,7 @@ export const linkVariants = cva(
     variants: {
       variant: {
         default: 'text-text-brand underline',
-        subtle:
-          'text-text-secondary hover:text-text-primary hover:underline',
+        subtle: 'text-text-secondary hover:text-text-primary hover:underline',
         external: 'text-text-brand underline',
       },
     },
@@ -32,14 +28,14 @@ export const linkVariants = cva(
 );
 
 export interface LinkProps
-  extends AnchorHTMLAttributes<HTMLAnchorElement>,
+  extends
+    AnchorHTMLAttributes<HTMLAnchorElement>,
     VariantProps<typeof linkVariants> {}
 
 export const Link = forwardRef<HTMLAnchorElement, LinkProps>(
   ({ className, variant, target, rel, children, ...props }, ref) => {
     const isExternal = variant === 'external';
-    const resolvedRel =
-      rel ?? (target === '_blank' ? 'noreferrer' : undefined);
+    const resolvedRel = rel ?? (target === '_blank' ? 'noreferrer' : undefined);
     return (
       <a
         ref={ref}

@@ -9,12 +9,7 @@ import { cn } from './cn';
 // tone border/text; solid = tone solid + on-accent text. Brand has
 // no border token, so border-selected (brand-9) stands in.
 export type BadgeTone =
-  | 'neutral'
-  | 'brand'
-  | 'success'
-  | 'warning'
-  | 'danger'
-  | 'info';
+  'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
 
 export type BadgeVariant = 'dot' | 'outline' | 'solid';
 
@@ -84,7 +79,10 @@ export function Badge({
       {variant === 'dot' ? (
         <span
           aria-hidden="true"
-          className={cn('h-1.5 w-1.5 shrink-0 rounded-full', toneDotClasses[tone])}
+          className={cn(
+            'h-1.5 w-1.5 shrink-0 rounded-full',
+            toneDotClasses[tone],
+          )}
         />
       ) : null}
       {children}

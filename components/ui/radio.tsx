@@ -136,10 +136,7 @@ export const RadioGroup = forwardRef<HTMLDivElement, RadioGroupProps>(
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         aria-invalid={isInvalid || undefined}
-        className={cn(
-          'flex flex-col gap-2',
-          !isLabelled && className,
-        )}
+        className={cn('flex flex-col gap-2', !isLabelled && className)}
         {...props}
       >
         {children}

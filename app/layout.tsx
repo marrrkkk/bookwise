@@ -13,6 +13,11 @@ import {
 } from '@/lib/ui/preferences';
 import '../styles/tokens.css';
 
+export const metadata = {
+  title: 'Bookwise',
+  description: 'Booking and workspace for service businesses.',
+};
+
 // Preload only the booking sans: this root layout is the booking-safe
 // default, and mobile booking LCP must not pay for the mono face.
 const inter = Inter({

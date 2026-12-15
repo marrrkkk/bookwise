@@ -64,8 +64,7 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(
         className={cn(
           `flex h-4 w-4 shrink-0 items-center justify-center rounded-xs border bg-bg-input text-text-on-accent transition-colors duration-120 ease-out aria-checked:border-accent-solid aria-checked:bg-accent-solid disabled:cursor-not-allowed disabled:bg-bg-disabled ${focusRing}`,
           isInvalid ? 'border-border-danger' : 'border-border-default',
-          checked === 'indeterminate' &&
-            'border-accent-solid bg-accent-solid',
+          checked === 'indeterminate' && 'border-accent-solid bg-accent-solid',
           !label && !description && !error && className,
         )}
         {...props}

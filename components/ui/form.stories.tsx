@@ -6,11 +6,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { signInInput, type SignInInput } from '@/lib/domain/tenancy/schema';
 import { Button } from './button';
 import { Field } from './field';
-import {
-  FormErrorSummary,
-  appFormOptions,
-  fieldErrorMessage,
-} from './form';
+import { FormErrorSummary, appFormOptions, fieldErrorMessage } from './form';
 import { Input } from './input';
 
 // Form primitives (05-components §2.12, 06 §8): Default is a live
@@ -155,8 +151,8 @@ function EmptyDemo() {
     <div className="w-full max-w-sm bg-bg-canvas p-6 text-sm text-text-secondary">
       <FormErrorSummary errors={{}} />
       <p>
-        Nothing renders above this line: with no field errors the summary
-        mounts no element.
+        Nothing renders above this line: with no field errors the summary mounts
+        no element.
       </p>
     </div>
   );

@@ -1,8 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import {
-  forwardRef,
-  type SelectHTMLAttributes,
-} from 'react';
+import { forwardRef, type SelectHTMLAttributes } from 'react';
 import { cn } from './cn';
 
 // Select (05-components §1 row 2.3): NATIVE select styled to the

@@ -37,11 +37,7 @@ export const Variants: Story = {
 export const ExternalNewTab: Story = {
   render: () => (
     <Panel>
-      <Link
-        href="https://example.com"
-        variant="external"
-        target="_blank"
-      >
+      <Link href="https://example.com" variant="external" target="_blank">
         Opens example in a new tab
       </Link>
     </Panel>

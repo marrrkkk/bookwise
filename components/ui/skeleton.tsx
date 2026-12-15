@@ -14,10 +14,7 @@ export interface SkeletonProps extends HTMLAttributes<HTMLDivElement> {}
 export function Skeleton({ className, ...props }: SkeletonProps) {
   return (
     <div
-      className={cn(
-        'animate-skeleton rounded-sm bg-bg-skeleton',
-        className,
-      )}
+      className={cn('animate-skeleton rounded-sm bg-bg-skeleton', className)}
       {...props}
       aria-hidden="true"
     />
@@ -28,7 +25,11 @@ export interface SkeletonTextProps extends HTMLAttributes<HTMLDivElement> {
   lines?: number;
 }
 
-export function SkeletonText({ lines = 3, className, ...props }: SkeletonTextProps) {
+export function SkeletonText({
+  lines = 3,
+  className,
+  ...props
+}: SkeletonTextProps) {
   return (
     <div
       aria-hidden="true"
@@ -66,7 +67,11 @@ export function SkeletonAvatar({
 }: SkeletonAvatarProps) {
   return (
     <Skeleton
-      className={cn('shrink-0 rounded-full', avatarSizeClasses[size], className)}
+      className={cn(
+        'shrink-0 rounded-full',
+        avatarSizeClasses[size],
+        className,
+      )}
       {...props}
     />
   );
@@ -111,7 +116,10 @@ export interface SkeletonTableProps extends HTMLAttributes<HTMLDivElement> {
   cols?: 2 | 3 | 4 | 5;
 }
 
-const tableColsClasses: Record<NonNullable<SkeletonTableProps['cols']>, string> = {
+const tableColsClasses: Record<
+  NonNullable<SkeletonTableProps['cols']>,
+  string
+> = {
   2: 'grid-cols-2',
   3: 'grid-cols-3',
   4: 'grid-cols-4',

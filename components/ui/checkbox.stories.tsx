@@ -14,9 +14,7 @@ type Story = StoryObj<typeof Checkbox>;
 
 function Panel({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-80 flex-col gap-4 bg-bg-canvas p-4">
-      {children}
-    </div>
+    <div className="flex w-80 flex-col gap-4 bg-bg-canvas p-4">{children}</div>
   );
 }
 

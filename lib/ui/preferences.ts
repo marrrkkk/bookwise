@@ -26,9 +26,7 @@ export const ROUTE_DENSITY_DEFAULTS = {
   public: 'touch',
 } as const satisfies Record<string, DensityMode>;
 
-export function parseThemePref(
-  value: string | null | undefined,
-): ThemePref {
+export function parseThemePref(value: string | null | undefined): ThemePref {
   return THEME_PREFS.includes(value as ThemePref)
     ? (value as ThemePref)
     : DEFAULT_THEME_PREF;

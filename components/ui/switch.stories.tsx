@@ -14,9 +14,7 @@ type Story = StoryObj<typeof Switch>;
 
 function Panel({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-80 flex-col gap-4 bg-bg-canvas p-4">
-      {children}
-    </div>
+    <div className="flex w-80 flex-col gap-4 bg-bg-canvas p-4">{children}</div>
   );
 }
 
@@ -44,10 +42,7 @@ export const WithDescription: Story = {
 export const WithError: Story = {
   render: () => (
     <Panel>
-      <Switch
-        label="Payments"
-        error="Turn on payments to take deposits"
-      />
+      <Switch label="Payments" error="Turn on payments to take deposits" />
     </Panel>
   ),
 };

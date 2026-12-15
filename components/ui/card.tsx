@@ -1,7 +1,4 @@
-import {
-  forwardRef,
-  type HTMLAttributes,
-} from 'react';
+import { forwardRef, type HTMLAttributes } from 'react';
 import { cn } from './cn';
 import { focusRing } from './focus';
 
@@ -25,9 +22,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
     <div
       ref={ref}
       style={
-        variant === 'selected'
-          ? { borderWidth: '1.5px', ...style }
-          : style
+        variant === 'selected' ? { borderWidth: '1.5px', ...style } : style
       }
       className={cn(
         'rounded-md border border-border-subtle bg-bg-surface text-text-primary',

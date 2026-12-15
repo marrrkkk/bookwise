@@ -37,7 +37,10 @@ export const Sides: Story = {
 export const OpenByDefault: Story = {
   render: () => (
     <div className="bg-bg-canvas p-10">
-      <Tooltip content="Deposits are refunded to the original card." defaultOpen>
+      <Tooltip
+        content="Deposits are refunded to the original card."
+        defaultOpen
+      >
         <Button variant="secondary">Deposit policy</Button>
       </Tooltip>
     </div>

@@ -96,7 +96,8 @@ export const FormErrorSummary = forwardRef<
       </h2>
       <ul className="mt-1 flex flex-col">
         {entries.map(([fieldName, error]) => {
-          const label = fieldLabels?.[fieldName] ?? prettifyFieldName(fieldName);
+          const label =
+            fieldLabels?.[fieldName] ?? prettifyFieldName(fieldName);
           return (
             <li key={fieldName}>
               <button
@@ -127,7 +128,9 @@ export function appFormOptions<TFieldValues extends FieldValues>(
   schema: Parameters<typeof zodResolver>[0],
 ): UseFormProps<TFieldValues> {
   return {
-    resolver: zodResolver(schema) as unknown as UseFormProps<TFieldValues>['resolver'],
+    resolver: zodResolver(
+      schema,
+    ) as unknown as UseFormProps<TFieldValues>['resolver'],
     mode: 'onBlur',
     reValidateMode: 'onChange',
   };

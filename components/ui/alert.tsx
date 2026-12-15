@@ -1,11 +1,7 @@
 'use client';
 
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
-import {
-  useState,
-  type HTMLAttributes,
-  type ReactNode,
-} from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from './cn';
 
 // Alert / Banner (05-components §4.10 + §10): inline, token-styled
@@ -15,8 +11,10 @@ import { cn } from './cn';
 // user must act on (§10 banner rule).
 export type AlertVariant = 'info' | 'warning' | 'danger' | 'success';
 
-export interface AlertProps
-  extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+export interface AlertProps extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  'title'
+> {
   variant?: AlertVariant;
   title?: ReactNode;
   dismissible?: boolean;
@@ -95,7 +93,12 @@ export function Alert({
           onClick={() => setDismissed(true)}
           className="-mr-2 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
-          <X aria-hidden="true" size={16} strokeWidth={1.75} className="h-4 w-4" />
+          <X
+            aria-hidden="true"
+            size={16}
+            strokeWidth={1.75}
+            className="h-4 w-4"
+          />
         </button>
       ) : null}
     </div>

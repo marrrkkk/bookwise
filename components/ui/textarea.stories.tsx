@@ -15,7 +15,11 @@ type Story = StoryObj<typeof Textarea>;
 export const AutoGrow: Story = {
   render: () => (
     <div className="w-80 bg-bg-canvas p-4">
-      <Field id="story-notes" label="Notes" helper="Grows from 1 to 8 rows, then scrolls.">
+      <Field
+        id="story-notes"
+        label="Notes"
+        helper="Grows from 1 to 8 rows, then scrolls."
+      >
         <Textarea defaultValue="First line" />
       </Field>
     </div>
@@ -25,7 +29,11 @@ export const AutoGrow: Story = {
 export const Invalid: Story = {
   render: () => (
     <div className="w-80 bg-bg-canvas p-4">
-      <Field id="story-notes-invalid" label="Notes" error="Tell us a little more">
+      <Field
+        id="story-notes-invalid"
+        label="Notes"
+        error="Tell us a little more"
+      >
         <Textarea defaultValue="Hi" />
       </Field>
     </div>
@@ -35,8 +43,16 @@ export const Invalid: Story = {
 export const DisabledReadonly: Story = {
   render: () => (
     <div className="flex w-80 flex-col gap-4 bg-bg-canvas p-4">
-      <Textarea aria-label="Disabled notes" disabled defaultValue="Cannot edit" />
-      <Textarea aria-label="Read-only notes" readOnly defaultValue="Reference only" />
+      <Textarea
+        aria-label="Disabled notes"
+        disabled
+        defaultValue="Cannot edit"
+      />
+      <Textarea
+        aria-label="Read-only notes"
+        readOnly
+        defaultValue="Reference only"
+      />
     </div>
   ),
 };

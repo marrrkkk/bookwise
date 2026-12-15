@@ -16,8 +16,8 @@ function SkipLinkDemo() {
       <main id="content" tabIndex={-1} className="mt-6 outline-none">
         <h2 className="text-lg">Main content</h2>
         <p className="mt-2 text-sm text-text-secondary">
-          A skip link lands here (#content) so keyboard and screen-reader
-          users bypass repeated navigation on every page.
+          A skip link lands here (#content) so keyboard and screen-reader users
+          bypass repeated navigation on every page.
         </p>
       </main>
     </div>

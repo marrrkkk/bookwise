@@ -36,9 +36,8 @@ function LiveRegionDemo() {
       <LiveRegion assertive />
       <h2 id="live-region-demo-title">Live regions</h2>
       <p className="text-sm text-text-secondary">
-        Announce the same message twice: the clear-then-set swap re-speaks
-        it. Assertive interrupts immediately and is only for blocking
-        errors.
+        Announce the same message twice: the clear-then-set swap re-speaks it.
+        Assertive interrupts immediately and is only for blocking errors.
       </p>
       <div className="flex flex-wrap gap-2">
         <button

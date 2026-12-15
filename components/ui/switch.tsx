@@ -66,9 +66,7 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
         )}
         {...props}
       >
-        <SwitchPrimitive.Thumb
-          className="block h-5 w-5 rounded-full bg-bg-surface-raised shadow-sm transition-transform duration-120 ease-out group-aria-checked:translate-x-5"
-        />
+        <SwitchPrimitive.Thumb className="block h-5 w-5 rounded-full bg-bg-surface-raised shadow-sm transition-transform duration-120 ease-out group-aria-checked:translate-x-5" />
         {children}
       </SwitchPrimitive.Root>
     );

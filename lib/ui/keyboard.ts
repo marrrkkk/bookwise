@@ -95,12 +95,7 @@ export function shouldHandleKeyEvent(
 // `g` sequences (06 §6.1): g then c/s/k/v/t/i →
 // Calendar / Sales / Clients / Services / Team / Insights.
 export type GoToDestination =
-  | 'calendar'
-  | 'sales'
-  | 'clients'
-  | 'services'
-  | 'team'
-  | 'insights';
+  'calendar' | 'sales' | 'clients' | 'services' | 'team' | 'insights';
 
 export const GO_TO_KEYS: Readonly<Record<string, GoToDestination>> = {
   c: 'calendar',
@@ -229,11 +224,7 @@ export function useKeyboardShortcuts({
         resetSequence();
         return;
       }
-      const result = nextSequenceState(
-        sequenceRef.current,
-        e.key,
-        e.timeStamp,
-      );
+      const result = nextSequenceState(sequenceRef.current, e.key, e.timeStamp);
       sequenceRef.current = result.state;
       if (result.matched) {
         if (bindings.goTo) {

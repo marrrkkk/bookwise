@@ -56,7 +56,11 @@ export const PlaceholderOption: Story = {
 export const Invalid: Story = {
   render: () => (
     <div className="w-80 bg-bg-canvas p-4">
-      <Field id="story-service-invalid" label="Service" error="Choose a service">
+      <Field
+        id="story-service-invalid"
+        label="Service"
+        error="Choose a service"
+      >
         <Select defaultValue="">
           <option value="" disabled>
             Choose a service

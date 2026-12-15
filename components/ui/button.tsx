@@ -58,7 +58,8 @@ export const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
+  extends
+    ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   loading?: boolean;
@@ -121,20 +122,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       onClick?.(event);
     }
 
-    const iconSizeClass = size === 'sm' ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0';
+    const iconSizeClass =
+      size === 'sm' ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0';
     const iconNode = !icon ? null : isValidElement(icon) ? (
-      cloneElement(
-        icon as ReactElement<Record<string, unknown>>,
-        {
-          className: cn(
-            (icon.props as { className?: string }).className,
-            iconSizeClass,
-          ),
-          'aria-hidden': true,
-        },
-      )
+      cloneElement(icon as ReactElement<Record<string, unknown>>, {
+        className: cn(
+          (icon.props as { className?: string }).className,
+          iconSizeClass,
+        ),
+        'aria-hidden': true,
+      })
     ) : (
-      <span aria-hidden="true" className={cn('flex items-center justify-center', iconSizeClass)}>
+      <span
+        aria-hidden="true"
+        className={cn('flex items-center justify-center', iconSizeClass)}
+      >
         {icon}
       </span>
     );

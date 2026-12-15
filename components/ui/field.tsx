@@ -70,7 +70,10 @@ export function Field({
       children.type === Textarea
         ? { invalid: error ? true : undefined }
         : {
-            className: cn(childProps.className, error && 'border-border-danger'),
+            className: cn(
+              childProps.className,
+              error && 'border-border-danger',
+            ),
           }),
     });
   }

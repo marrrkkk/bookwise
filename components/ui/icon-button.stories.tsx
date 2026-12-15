@@ -8,9 +8,7 @@ const meta = {
   component: IconButton,
   args: {
     'aria-label': 'Add',
-    children: (
-      <Plus aria-hidden="true" size={20} strokeWidth={1.75} />
-    ),
+    children: <Plus aria-hidden="true" size={20} strokeWidth={1.75} />,
   },
 } satisfies Meta<typeof IconButton>;
 

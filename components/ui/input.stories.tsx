@@ -20,7 +20,11 @@ export const WithField: Story = {
         <Input autoComplete="name" placeholder="Ada Lovelace" />
       </Field>
       <Field id="story-email" label="Email" required>
-        <Input type="email" autoComplete="email" placeholder="ada@example.com" />
+        <Input
+          type="email"
+          autoComplete="email"
+          placeholder="ada@example.com"
+        />
       </Field>
     </div>
   ),
@@ -32,9 +36,7 @@ export const PrefixSuffix: Story = {
       <Field id="story-search" label="Search clients" optional>
         <Input
           type="search"
-          prefix={
-            <Search aria-hidden="true" size={16} strokeWidth={1.75} />
-          }
+          prefix={<Search aria-hidden="true" size={16} strokeWidth={1.75} />}
           suffix={<span className="text-xs">Esc</span>}
           autoComplete="off"
           placeholder="Search"
@@ -47,7 +49,11 @@ export const PrefixSuffix: Story = {
 export const Invalid: Story = {
   render: () => (
     <div className="w-80 bg-bg-canvas p-4">
-      <Field id="story-invalid-email" label="Email" error="Enter a valid email address">
+      <Field
+        id="story-invalid-email"
+        label="Email"
+        error="Enter a valid email address"
+      >
         <Input type="email" autoComplete="email" defaultValue="not-an-email" />
       </Field>
     </div>

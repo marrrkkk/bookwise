@@ -15,13 +15,7 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
   (
-    {
-      className,
-      invalid,
-      'aria-invalid': ariaInvalid,
-      rows = 1,
-      ...props
-    },
+    { className, invalid, 'aria-invalid': ariaInvalid, rows = 1, ...props },
     ref,
   ) => {
     const isInvalid = invalid || ariaInvalid === true || ariaInvalid === 'true';

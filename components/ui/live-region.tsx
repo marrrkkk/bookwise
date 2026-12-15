@@ -10,10 +10,7 @@ import { useCallback, useEffect, useRef } from 'react';
 // mounts would be ambiguous — first match wins). Shells mount these once
 // in the layout; components only call the hook, from anywhere in the tree.
 export type LiveRegionPriority = 'polite' | 'assertive';
-export type Announce = (
-  message: string,
-  priority?: LiveRegionPriority,
-) => void;
+export type Announce = (message: string, priority?: LiveRegionPriority) => void;
 
 const POLITE_ID = 'bw-live-region';
 const ASSERTIVE_ID = 'bw-live-region-assertive';

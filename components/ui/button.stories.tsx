@@ -50,17 +50,11 @@ export const WithIcon: Story = {
     <Panel>
       <Button
         size="sm"
-        icon={
-          <Plus aria-hidden="true" size={16} strokeWidth={1.75} />
-        }
+        icon={<Plus aria-hidden="true" size={16} strokeWidth={1.75} />}
       >
         Add small
       </Button>
-      <Button
-        icon={
-          <Plus aria-hidden="true" size={20} strokeWidth={1.75} />
-        }
-      >
+      <Button icon={<Plus aria-hidden="true" size={20} strokeWidth={1.75} />}>
         Add medium
       </Button>
     </Panel>
