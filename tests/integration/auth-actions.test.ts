@@ -263,7 +263,7 @@ async function insertMember(
   const [row] = await sqlDirect<{ id: string }[]>`
     insert into public.members
       (tenant_id, user_id, email, display_name, role, joined_at)
-    values (${ws.tenantId}, ${userId}, ${email}, 'Member ${role}', ${role}, now())
+    values (${ws.tenantId}, ${userId}, ${email}, ${`Member ${role}`}, ${role}, now())
     returning id::text as id
   `;
   if (!row) {
