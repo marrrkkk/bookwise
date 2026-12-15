@@ -180,6 +180,7 @@ function makeFakePort(opts: { hostedObfuscation?: boolean } = {}) {
           email,
           displayName: user.displayName,
           identitiesCount: 1,
+          hasSession: true,
         },
         error: null,
       };
@@ -194,6 +195,7 @@ function makeFakePort(opts: { hostedObfuscation?: boolean } = {}) {
               email,
               displayName: null,
               identitiesCount: 0,
+              hasSession: false,
             },
             error: null,
           };
@@ -207,7 +209,7 @@ function makeFakePort(opts: { hostedObfuscation?: boolean } = {}) {
       const id = randomUUID();
       users.set(email, { id, password, displayName });
       return {
-        data: { id, email, displayName, identitiesCount: 1 },
+        data: { id, email, displayName, identitiesCount: 1, hasSession: true },
         error: null,
       };
     },

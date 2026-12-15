@@ -17,19 +17,17 @@ import {
 import { applyActionError } from '@/app/form-utils';
 
 // Signup form: display name + email + password -> signUpAction.
-// Redirect branches on the result's userId: a non-null id means the
-// provider created the account AND a session exists, so go straight
-// to /app (which shows create-workspace for a tenant-less user). A
-// null id means confirmation is pending (no session yet) -> verify
-// page. Hosted variance: with email confirmation ON, an
-// already-registered email returns a success-shaped fake user the
-// action surface cannot distinguish (identitiesCount is not exposed
-// there), so that case follows the /app branch and the proxy bounces
-// it to /login?next=/app — acceptable, never a dead end.
+// Redirect branches on the result's hasSession (the port reports
+// whether the provider established a session with this call):
+// session present -> /app (which shows create-workspace for a
+// tenant-less user); no session (email confirmation pending, or the
+// hosted already-registered fake user, which also has no session)
+// -> verify-email page. The fake-user case therefore lands on the
+// honest "check your email" screen instead of a dead end.
 export interface SignupFormProps {
   signUpAction: (
     raw: unknown,
-  ) => Promise<ActionResult<{ userId: string | null }>>;
+  ) => Promise<ActionResult<{ userId: string | null; hasSession: boolean }>>;
 }
 
 export function SignupForm({ signUpAction }: SignupFormProps) {
@@ -53,15 +51,20 @@ export function SignupForm({ signUpAction }: SignupFormProps) {
     setFormError(null);
     startTransition(async () => {
       const result = await signUpAction(values);
-      const message = applyActionError(result, (field, fieldMessage) =>
-        setError(field as FieldPath<SignUpInput>, { message: fieldMessage }),
+      const message = applyActionError(
+        result,
+        (field, fieldMessage) =>
+          setError(field as FieldPath<SignUpInput>, {
+            message: fieldMessage,
+          }),
+        ['displayName', 'email', 'password'],
       );
       if (message) {
         setFormError(message);
         return;
       }
       if (result.ok) {
-        if (result.data.userId) {
+        if (result.data.hasSession) {
           router.push('/app');
         } else {
           router.push(
@@ -148,7 +151,7 @@ export function SignupForm({ signUpAction }: SignupFormProps) {
         Already have an account?{' '}
         <Link
           href="/login"
-          className="text-text-brand underline underline-offset-2"
+          className="rounded-sm text-text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
           Sign in
         </Link>

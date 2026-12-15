@@ -103,7 +103,7 @@ export function Alert({
           type="button"
           aria-label="Dismiss"
           onClick={() => setDismissed(true)}
-          className="shrink-0 rounded-sm p-0.5 focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="-mr-2 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
           <svg {...iconProps} className="h-4 w-4">
             <path d="M18 6 6 18" />

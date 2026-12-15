@@ -43,7 +43,7 @@ export async function signInAction(
 
 export async function signUpAction(
   raw: unknown,
-): Promise<ActionResult<{ userId: string | null }>> {
+): Promise<ActionResult<{ userId: string | null; hasSession: boolean }>> {
   return signUpHandler({ port: port() }, raw);
 }
 
@@ -99,7 +99,11 @@ export async function changePasswordAction(
 export async function updateProfileAction(
   raw: unknown,
 ): Promise<ActionResult<{ updated: boolean }>> {
-  return updateProfileHandler({}, raw);
+  const result = await updateProfileHandler({}, raw);
+  if (result.ok) {
+    revalidatePath('/app');
+  }
+  return result;
 }
 
 export async function acceptInvitationAction(

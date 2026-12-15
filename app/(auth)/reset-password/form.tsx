@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { useForm, type FieldPath } from 'react-hook-form';
@@ -36,6 +37,7 @@ export function ResetPasswordForm({
 }: ResetPasswordFormProps) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
+  const [unauthenticated, setUnauthenticated] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const {
@@ -52,15 +54,24 @@ export function ResetPasswordForm({
 
   function onSubmit(values: ResetPasswordFormValues) {
     setFormError(null);
+    setUnauthenticated(false);
     startTransition(async () => {
       const result = await resetPasswordAction({
         password: values.password,
       });
-      const message = applyActionError(result, (field, fieldMessage) =>
-        setError(field as FieldPath<ResetPasswordFormValues>, {
-          message: fieldMessage,
-        }),
+      const message = applyActionError(
+        result,
+        (field, fieldMessage) =>
+          setError(field as FieldPath<ResetPasswordFormValues>, {
+            message: fieldMessage,
+          }),
+        ['password', 'confirmPassword'],
       );
+      if (!result.ok && result.code === 'unauthenticated') {
+        // No recovery session (link expired/already used): the way
+        // forward is a fresh reset link, linked right in the alert.
+        setUnauthenticated(true);
+      }
       if (message) {
         setFormError(message);
         return;
@@ -84,6 +95,17 @@ export function ResetPasswordForm({
       {formError ? (
         <Alert variant="danger" className="mt-4">
           {formError}
+          {unauthenticated ? (
+            <>
+              {' '}
+              <Link
+                href="/forgot-password"
+                className="rounded-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              >
+                Request a new reset link
+              </Link>
+            </>
+          ) : null}
         </Alert>
       ) : null}
 

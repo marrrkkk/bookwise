@@ -1,6 +1,11 @@
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { forwardRef, type ButtonHTMLAttributes } from 'react';
+import {
+  forwardRef,
+  type ButtonHTMLAttributes,
+  type MouseEvent,
+  type Ref,
+} from 'react';
 import { cn } from './cn';
 
 // Button (05-components §2 / §1.1): variants primary/secondary/ghost/
@@ -9,7 +14,7 @@ import { cn } from './cn';
 // at opacity 0 so the width never changes (§2 states). className
 // always merges LAST (§11.2).
 export const buttonVariants = cva(
-  'relative inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors duration-120 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:pointer-events-none disabled:bg-bg-disabled disabled:text-text-disabled disabled:cursor-not-allowed',
+  'relative inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors duration-120 ease-out active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:bg-bg-disabled disabled:text-text-disabled disabled:cursor-not-allowed',
   {
     variants: {
       variant: {
@@ -23,7 +28,7 @@ export const buttonVariants = cva(
           'border border-border-default bg-transparent text-text-primary hover:border-border-strong',
         danger:
           'bg-danger-solid text-text-on-accent hover:bg-danger-solid-hover',
-        dangerGhost:
+        'danger-ghost':
           'bg-transparent text-text-danger hover:bg-danger-subtle',
       },
       size: {
@@ -47,21 +52,54 @@ export interface ButtonProps
   loading?: boolean;
 }
 
-// shortcut: asChild does not render the loading overlay (Slot needs
-// the single child untouched); use a real <button> for loading CTAs.
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
-    { className, variant, size, asChild, loading, type, children, ...props },
+    {
+      className,
+      variant,
+      size,
+      asChild,
+      loading,
+      type,
+      children,
+      onClick,
+      ...props
+    },
     ref,
   ) => {
     const classes = cn(buttonVariants({ variant, size }), className);
 
     if (asChild) {
+      // Slot must pass every prop (incl. ref) to its single child
+      // untouched, so a loading overlay cannot be rendered — fail
+      // loud at runtime instead of silently dropping the spinner.
+      if (loading) {
+        throw new Error(
+          'Button: loading is not supported with asChild. Use a real <button> for loading actions.',
+        );
+      }
       return (
-        <Slot className={classes} {...props}>
+        <Slot
+          // The forwarded ref targets the child element (often an
+          // <a>), whose type differs from HTMLButtonElement.
+          ref={ref as unknown as Ref<HTMLElement>}
+          className={classes}
+          {...props}
+        >
           {children}
         </Slot>
       );
+    }
+
+    function handleClick(event: MouseEvent<HTMLButtonElement>) {
+      // Loading guard: pointer-events are off via class, but keyboard
+      // Enter still fires clicks — swallow them so a loading submit
+      // cannot re-fire.
+      if (loading) {
+        event.preventDefault();
+        return;
+      }
+      onClick?.(event);
     }
 
     return (
@@ -70,6 +108,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type ?? 'button'}
         className={cn(classes, loading && 'pointer-events-none')}
         aria-busy={loading || undefined}
+        onClick={handleClick}
         {...props}
       >
         <span

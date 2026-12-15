@@ -50,7 +50,7 @@ type CreateWorkspaceFormValues = z.infer<
 >;
 
 const selectClassName =
-  'h-11 w-full rounded-sm border border-border-default bg-bg-input px-3 text-base text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
+  'h-11 w-full rounded-sm border border-border-default bg-bg-input px-3 text-lg text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
 
 export function CreateWorkspaceForm({
   timeZones,
@@ -95,10 +95,13 @@ export function CreateWorkspaceForm({
         locale: values.locale,
       };
       const result = await createTenantAction(payload);
-      const message = applyActionError(result, (field, fieldMessage) =>
-        setError(field as FieldPath<CreateWorkspaceFormValues>, {
-          message: fieldMessage,
-        }),
+      const message = applyActionError(
+        result,
+        (field, fieldMessage) =>
+          setError(field as FieldPath<CreateWorkspaceFormValues>, {
+            message: fieldMessage,
+          }),
+        ['name', 'slug', 'timezone', 'currency', 'locale'],
       );
       if (message) {
         setFormError(message);
@@ -134,12 +137,13 @@ export function CreateWorkspaceForm({
             type="text"
             autoComplete="organization"
             placeholder="Acme Barbers"
+            className="text-lg"
             {...register('name')}
           />
         </Field>
         <Field
           id="slug"
-          label="Booking link slug"
+          label="Booking link slug (optional)"
           helper={`Your booking page will be at /b/${previewSlug}`}
           error={errors.slug?.message}
         >
@@ -148,6 +152,7 @@ export function CreateWorkspaceForm({
             type="text"
             autoComplete="off"
             placeholder={slugify(nameValue ?? '')}
+            className="text-lg"
             {...register('slug')}
           />
         </Field>
@@ -186,7 +191,12 @@ export function CreateWorkspaceForm({
           helper="Language and region, for example en-US."
           error={errors.locale?.message}
         >
-          <Input id="locale" type="text" {...register('locale')} />
+          <Input
+            id="locale"
+            type="text"
+            className="text-lg"
+            {...register('locale')}
+          />
         </Field>
 
         <Button type="submit" size="touch" className="w-full" loading={pending}>

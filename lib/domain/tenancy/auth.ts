@@ -49,7 +49,13 @@ export async function signIn(
 export async function signUp(
   port: SupabaseAuthPort,
   input: SignUpInput,
-): Promise<AuthFlowResult<{ userId: string | null; identitiesCount: number }>> {
+): Promise<
+  AuthFlowResult<{
+    userId: string | null;
+    identitiesCount: number;
+    hasSession: boolean;
+  }>
+> {
   const { data, error } = await port.signUp(input.email, input.password, {
     data: { display_name: input.displayName },
   });
@@ -63,6 +69,9 @@ export async function signUp(
   // userId is null only when the provider returns no user yet (email
   // confirmation pending) — verification never blocks the workspace
   // flow (07-workflows/05 §1.7), and callers handle the null.
+  // hasSession is the signup branch signal (P8 review): true only when
+  // the provider established a session with this call. Confirmation
+  // pending AND the hosted obfuscation fake user both report false.
   // identitiesCount === 0 on a success-shaped response is the hosted
   // obfuscation case (already-registered email): the returned id is
   // NOT a real new account, so accept flows must fall back to sign-in
@@ -71,19 +80,28 @@ export async function signUp(
   // never blocks workspace use) — launch prerequisite, see P7 report.
   return {
     ok: true,
-    data: { userId: data?.id ?? null, identitiesCount: data?.identitiesCount ?? 0 },
+    data: {
+      userId: data?.id ?? null,
+      identitiesCount: data?.identitiesCount ?? 0,
+      hasSession: data?.hasSession ?? false,
+    },
   };
 }
 
 // Magic-link sign-in (P8 login screen): same contract as password
 // reset — rate-limited before any port call, always the same ok shape
 // so responses cannot enumerate accounts (Ruling 10: 3/15min).
+// `next` is the ALREADY-VALIDATED post-login target (the handler runs
+// it through safeNextPath — never trust the client here); when present
+// it rides the callback as ?next= so the destination survives the
+// email round trip, encoded exactly like the Google path.
 export async function requestMagicLink(
   port: SupabaseAuthPort,
   limiter: PasswordResetLimiter,
   email: string,
   nowMs: number,
   redirectTo: string,
+  next?: string | null,
 ): Promise<AuthFlowResult<null>> {
   const key = `magic:${email.trim().toLowerCase()}`;
   const allowed = limiter.allow(
@@ -92,7 +110,10 @@ export async function requestMagicLink(
     nowMs,
   );
   if (allowed) {
-    await port.signInWithOtpMagicLink(email, redirectTo);
+    const target = next
+      ? `${redirectTo}?next=${encodeURIComponent(next)}`
+      : redirectTo;
+    await port.signInWithOtpMagicLink(email, target);
   }
   return { ok: true, data: null };
 }

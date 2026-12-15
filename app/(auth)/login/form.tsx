@@ -78,7 +78,10 @@ export function LoginForm({
     setFormError(null);
     startTransition(async () => {
       const result = await signInAction(values);
-      const message = applyActionError(result, mapError);
+      const message = applyActionError(result, mapError, [
+        'email',
+        'password',
+      ]);
       if (message) {
         setFormError(message);
         return;
@@ -102,8 +105,13 @@ export function LoginForm({
       return;
     }
     startTransition(async () => {
-      const result = await requestMagicLinkAction(parsed.data);
-      const message = applyActionError(result, mapError);
+      // `next` rides along (the `next` prop was sanitized server-side
+      // by the page via safeNextPath; the handler re-validates it).
+      const result = await requestMagicLinkAction({
+        email: parsed.data.email,
+        next,
+      });
+      const message = applyActionError(result, mapError, ['email']);
       if (message) {
         setFormError(message);
         return;
@@ -120,6 +128,8 @@ export function LoginForm({
     startTransition(async () => {
       try {
         const supabase = createSupabaseBrowserClient();
+        // `next` is the page-sanitized value (safeNextPath server-side),
+        // encoded the same way the magic-link handler encodes it.
         const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
         const { data, error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
@@ -165,8 +175,8 @@ export function LoginForm({
       ) : null}
       {magicSent ? (
         <Alert variant="success" className="mt-4">
-          Check your email — we sent a sign-in link. It expires soon, so
-          open it on this device if you can.
+          If an account exists for that email, a sign-in link is on its
+          way. It expires soon, so open it on this device if you can.
         </Alert>
       ) : null}
       {formError ? (
@@ -283,7 +293,7 @@ export function LoginForm({
           No workspace yet?{' '}
           <Link
             href="/signup"
-            className="text-text-brand underline underline-offset-2"
+            className="rounded-sm text-text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             Create an account
           </Link>
@@ -291,7 +301,7 @@ export function LoginForm({
         <p>
           <Link
             href="/forgot-password"
-            className="text-text-brand underline underline-offset-2"
+            className="rounded-sm text-text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             Forgot your password?
           </Link>

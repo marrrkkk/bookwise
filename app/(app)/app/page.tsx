@@ -8,7 +8,6 @@ import { withTenant } from '@/lib/db/withTenant';
 import { UnauthenticatedError } from '@/lib/domain/tenancy/errors';
 import type { SessionContext } from '@/lib/auth/session';
 import { listReferenceData } from '@/lib/domain/tenancy/referenceData';
-import { Alert } from '@/components/ui/alert';
 import { CreateWorkspaceForm } from './create-workspace-form';
 import { SignOutButton } from './sign-out-button';
 
@@ -69,10 +68,6 @@ export default async function AppHomePage() {
             </span>
           ) : null}
         </div>
-        <Alert variant="info" className="mt-6">
-          Your workspace shell arrives in the next phase. For now,
-          signing in and permissions are fully active.
-        </Alert>
         <div className="mt-6">
           <SignOutButton signOutAction={signOutAction} />
         </div>

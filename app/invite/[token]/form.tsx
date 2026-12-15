@@ -61,10 +61,15 @@ export function InviteAcceptForm({
         displayName: values.displayName,
         password: values.password,
       });
-      const message = applyActionError(result, (field, fieldMessage) =>
-        setError(field as FieldPath<AcceptInvitationInput>, {
-          message: fieldMessage,
-        }),
+      const message = applyActionError(
+        result,
+        (field, fieldMessage) =>
+          setError(field as FieldPath<AcceptInvitationInput>, {
+            message: fieldMessage,
+          }),
+        // email is rendered (read-only) so its conflicts bind to the
+        // field; anything unrendered (e.g. token) surfaces form-level.
+        ['displayName', 'email', 'password'],
       );
       if (message) {
         setFormError(message);
@@ -110,7 +115,17 @@ export function InviteAcceptForm({
             {...register('displayName')}
           />
         </Field>
-        <Field id="invite-email" label="Email">
+        <Field
+          id="invite-email"
+          label="Email"
+          error={
+            // Server fieldErrors may name `email` (already-registered
+            // conflict) though it is not in the client schema.
+            (
+              errors as Record<string, { message?: string } | undefined>
+            )['email']?.message
+          }
+        >
           <Input
             id="invite-email"
             type="email"

@@ -36,6 +36,13 @@ const privilegedDbImportPatterns = [
   { regex: '^\\.\\./db(/(?!(withTenant|privileged)$).*)?$' },
   { regex: '^\\./lib/db(/(?!(withTenant|privileged)$).*)?$' },
 ];
+// invite page imports ONLY privileged (no withTenant): narrower list.
+const invitePageDbImportPatterns = [
+  { regex: '^(@/)?lib/db(/(?!privileged$).*)?$' },
+  { regex: '^(\\.\\./)+lib/db(/(?!privileged$).*)?$' },
+  { regex: '^\\.\\./db(/(?!privileged$).*)?$' },
+  { regex: '^\\./lib/db(/(?!privileged$).*)?$' },
+];
 
 // lib/domain may import the pure id leaf (lib/db/ids: no client, no
 // connection — the mirror of the tenancy/context leaf below) for
@@ -225,17 +232,27 @@ export default [
     },
   },
   {
-    // P8 server pages with sanctioned privileged reads ONLY (see
-    // lib/db/privileged.ts uses 5+6): reference-data lists for the
-    // create-workspace form (no tenant context exists yet) and the
-    // invitation pre-check lookup (no session exists yet). Globs use
-    // * for the route-group / [token] segments (parens/brackets are
-    // glob syntax). Every other app/** file stays on the db ban.
-    files: ['app/*/app/page.tsx', 'app/invite/*/page.tsx'],
+    // P8 sanctioned page reads (lib/db/privileged.ts uses 5+6), exact
+    // literal file paths only. (app) page imports withTenant +
+    // privileged, so it gets the full privileged pattern list.
+    // Parentheses are literal in minimatch; [token] brackets must be
+    // escaped. Every other app/** file stays on the db ban.
+    files: ['app/(app)/app/page.tsx'],
     rules: {
       'no-restricted-imports': [
         'error',
         { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
+    // Invite page imports ONLY privileged (token pre-check lookup):
+    // narrower pattern list — withTenant stays banned here.
+    files: ['app/invite/\\[token\\]/page.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: invitePageDbImportPatterns },
       ],
     },
   },

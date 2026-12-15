@@ -1,4 +1,5 @@
 import { requireCapability, resolveContext as resolveContextFromGuards } from '@/lib/auth/guards';
+import { safeNextPath } from '@/lib/auth/redirect';
 import { getServerEnv } from '@/lib/config/env';
 import { listMembershipsForUser } from '@/lib/auth/memberships';
 import type { RateLimiter } from '@/lib/auth/rate-limit';
@@ -89,7 +90,7 @@ export async function signInHandler(
 export async function signUpHandler(
   deps: PortDeps,
   raw: unknown,
-): Promise<ActionResult<{ userId: string | null }>> {
+): Promise<ActionResult<{ userId: string | null; hasSession: boolean }>> {
   return runAction(async () => {
     const parsed = signUpInput.safeParse(raw);
     if (!parsed.success) {
@@ -99,7 +100,13 @@ export async function signUpHandler(
     if (!result.ok) {
       return { ok: false, code: 'conflict', message: result.message };
     }
-    return { ok: true, data: { userId: result.data.userId } };
+    return {
+      ok: true,
+      data: {
+        userId: result.data.userId,
+        hasSession: result.data.hasSession,
+      },
+    };
   });
 }
 
@@ -169,6 +176,9 @@ export async function requestPasswordResetHandler(
 // requestResetInput schema (same email rule). The domain flow always
 // resolves ok (rate-limit and provider outcomes are indistinguishable
 // — no enumeration), so the handler always returns ok like reset.
+// The optional client-supplied `next` is validated AGAIN here via
+// safeNextPath (never trust the client) and rides the callback URL
+// so the post-login destination survives the email round trip.
 export async function requestMagicLinkHandler(
   deps: RequestPasswordResetDeps,
   raw: unknown,
@@ -178,6 +188,9 @@ export async function requestMagicLinkHandler(
     if (!parsed.success) {
       return validationFailure(parsed.error);
     }
+    const rawNext = (raw as { next?: unknown } | null)?.next;
+    const next =
+      typeof rawNext === 'string' ? safeNextPath(rawNext) : null;
     const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/auth/callback`;
     await requestMagicLinkFlow(
       deps.port,
@@ -185,6 +198,7 @@ export async function requestMagicLinkHandler(
       parsed.data.email,
       deps.nowMs ?? Date.now(),
       redirectTo,
+      next,
     );
     return { ok: true, data: null };
   });

@@ -17,7 +17,8 @@ import { Input } from './input';
 // Children are the already-registered control (react-hook-form
 // register() spread by the caller); Field only clones aria/id/invalid
 // wiring onto it — the `invalid` prop is set only when the child is
-// our Input, so native controls (select) get aria wiring only.
+// our Input; native controls (select) get aria wiring plus the danger
+// border class merged onto their own className.
 
 export interface FieldProps {
   id: string;
@@ -62,25 +63,34 @@ export function Field({
   const describedBy = error ? errorId : helper ? hintId : undefined;
 
   let control = children;
+  // The label must target the control's EFFECTIVE id (the child's own
+  // id when set, else the Field id it is cloned with).
+  let effectiveId = id;
   if (isValidElement(children)) {
-    const childProps = children.props as { id?: string };
+    const childProps = children.props as {
+      id?: string;
+      className?: string;
+    };
+    effectiveId = childProps.id ?? id;
     control = cloneElement(children as ReactElement<Record<string, unknown>>, {
-      id: childProps.id ?? id,
+      id: effectiveId,
       'aria-describedby': describedBy,
       'aria-invalid': error ? true : undefined,
       'aria-required': required || undefined,
-      // Danger border only exists on our Input; native controls keep
-      // the aria-invalid signal without a bogus DOM attribute.
+      // Danger border: `invalid` prop on our Input; merged class on
+      // native controls (select) — aria-invalid alone is not visual.
       ...(children.type === Input
         ? { invalid: error ? true : undefined }
-        : {}),
+        : {
+            className: cn(childProps.className, error && 'border-border-danger'),
+          }),
     });
   }
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <label
-        htmlFor={id}
+        htmlFor={effectiveId}
         className="text-sm font-medium text-text-primary"
       >
         {label}

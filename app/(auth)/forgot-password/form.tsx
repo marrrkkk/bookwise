@@ -48,10 +48,13 @@ export function ForgotPasswordForm({
     setSent(false);
     startTransition(async () => {
       const result = await requestPasswordResetAction(values);
-      const message = applyActionError(result, (field, fieldMessage) =>
-        setError(field as FieldPath<RequestResetInput>, {
-          message: fieldMessage,
-        }),
+      const message = applyActionError(
+        result,
+        (field, fieldMessage) =>
+          setError(field as FieldPath<RequestResetInput>, {
+            message: fieldMessage,
+          }),
+        ['email'],
       );
       if (message) {
         setFormError(message);
@@ -115,7 +118,7 @@ export function ForgotPasswordForm({
         Remembered it?{' '}
         <Link
           href="/login"
-          className="text-text-brand underline underline-offset-2"
+          className="rounded-sm text-text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
           Back to sign in
         </Link>

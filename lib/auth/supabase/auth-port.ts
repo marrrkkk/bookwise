@@ -20,6 +20,12 @@ export interface AuthPortUser {
   // not prove a new account was created" — callers must not trust
   // that id (e.g. invitation acceptance falls back to sign-in).
   identitiesCount: number;
+  // Whether THIS call also established a session (data.session != null
+  // on sign-in/sign-up). Signup uses it to branch: session present ->
+  // workspace; absent (email confirmation pending, or the hosted
+  // obfuscation fake user) -> verify-email. getUser has no session in
+  // its response, so it always reports false there.
+  hasSession: boolean;
 }
 
 export type AuthOutcome<T> = { data: T; error: string | null };
@@ -71,7 +77,10 @@ export type SupabaseServerClient = Awaited<
   ReturnType<typeof createSupabaseServerClient>
 >;
 
-function toAuthUser(user: User | null | undefined): AuthPortUser | null {
+function toAuthUser(
+  user: User | null | undefined,
+  hasSession = false,
+): AuthPortUser | null {
   if (!user) {
     return null;
   }
@@ -87,6 +96,7 @@ function toAuthUser(user: User | null | undefined): AuthPortUser | null {
     email: user.email ?? null,
     displayName,
     identitiesCount: user.identities?.length ?? 0,
+    hasSession,
   };
 }
 
@@ -103,7 +113,10 @@ export function createSupabaseAuthPort(
         email,
         password,
       });
-      return { data: toAuthUser(data.user), error: error?.message ?? null };
+      return {
+        data: toAuthUser(data.user, data.session != null),
+        error: error?.message ?? null,
+      };
     },
 
     async signUp(email, password, options) {
@@ -119,7 +132,10 @@ export function createSupabaseAuthPort(
               }
             : undefined,
       });
-      return { data: toAuthUser(data.user), error: error?.message ?? null };
+      return {
+        data: toAuthUser(data.user, data.session != null),
+        error: error?.message ?? null,
+      };
     },
 
     async signInWithOtpMagicLink(email, redirectTo) {

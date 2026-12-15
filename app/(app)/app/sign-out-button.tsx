@@ -39,6 +39,7 @@ export function SignOutButton({ signOutAction }: SignOutButtonProps) {
       <Button
         type="button"
         variant="outline"
+        size="lg"
         loading={pending}
         onClick={onSignOut}
       >

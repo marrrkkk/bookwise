@@ -58,7 +58,7 @@ export default async function InvitePage({
                 Already joined this workspace?{' '}
                 <Link
                   href="/login"
-                  className="text-text-brand underline underline-offset-2"
+                  className="rounded-sm text-text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   Sign in
                 </Link>
