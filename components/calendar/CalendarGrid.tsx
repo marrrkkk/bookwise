@@ -186,7 +186,6 @@ export function CalendarGrid(props: CalendarGridProps) {
     const target = showNowIn(date) && nowTop !== null ? nowTop - hourHeight : 0;
     el.scrollTop = Math.max(0, target);
     // Mount/anchor only. hourHeight/nowISO changes must not yank scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, columns.map((c) => c.id).join(',')]);
 
   function minutesFromPointer(

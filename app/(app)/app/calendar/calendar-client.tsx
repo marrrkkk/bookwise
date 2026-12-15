@@ -221,7 +221,6 @@ export function CalendarClient(props: CalendarClientProps) {
     qs.set('view', mobile ? 'day' : 'week');
     router.replace(`${pathname}?${qs.toString()}`, { scroll: false });
     // Mount-only resolution.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Hour height density pref (localStorage per Ruling 9).
@@ -321,7 +320,6 @@ export function CalendarClient(props: CalendarClientProps) {
     }, 2000);
     return () => clearTimeout(timer);
     // Runs when the visible id set changes (polls included).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appointmentIdsKey]);
 
   useEffect(
@@ -688,7 +686,6 @@ export function CalendarClient(props: CalendarClientProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
     // Selected/view state is read through refs/callbacks defined in
     // the component body; re-subscribing per render is harmless.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
   function handleFocus(event: FocusEvent<HTMLDivElement>) {
