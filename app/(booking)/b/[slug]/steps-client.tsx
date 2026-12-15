@@ -774,8 +774,8 @@ export function StepsClient({
     }
   }
 
-  async function handleSubmit(event: FormEvent): Promise<void> {
-    event.preventDefault();
+  async function handleSubmit(event?: FormEvent): Promise<void> {
+    event?.preventDefault();
     if (submittingRef.current) {
       return;
     }
@@ -1531,6 +1531,7 @@ export function StepsClient({
               type="submit"
               data-testid="submit-booking"
               loading={submitting}
+              onClick={() => void handleSubmit()}
               className="w-full shrink-0 sm:w-auto"
             >
               Confirm booking
