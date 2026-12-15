@@ -249,8 +249,9 @@ export function evaluateGuard(
       if (!ctxValues.autoCompleted || !ctxValues.completedAt) {
         return { allowed: false, availableFrom, blockedReason: null };
       }
+      // Instant.add rejects date units; 7 days as hours.
       const closes = instant(ctxValues.completedAt).add({
-        days: AUTO_UNDO_WINDOW_DAYS,
+        hours: AUTO_UNDO_WINDOW_DAYS * 24,
       });
       if (now.epochNanoseconds > closes.epochNanoseconds) {
         return {

@@ -191,8 +191,9 @@ function stampsFor(
         cancellation_reason = ${reason?.trim() ? reason : null}
       `;
     case 'rescheduled':
-      // Unreachable: no rule targets rescheduled (copy operation).
-      throw new Error('transitionAppointment: rescheduled has no stamps');
+    case 'pending':
+      // Unreachable: no rule targets rescheduled (copy operation) or pending.
+      throw new Error(`transitionAppointment: ${to} has no stamps`);
   }
 }
 
