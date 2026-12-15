@@ -295,9 +295,7 @@ describe('catalog schema', () => {
       const slug = serviceSlug();
       const first = await makeService(tenantA, slug);
 
-      const duplicate = await captureError(() =>
-        makeService(tenantA, slug),
-      );
+      const duplicate = await captureError(() => makeService(tenantA, slug));
       expect(duplicate.code).toBe('23505');
 
       // citext: a case variant is the same slug.
@@ -401,11 +399,7 @@ describe('catalog schema', () => {
       const memberId = await makeMember(tenantId, 'owner');
       const locationId = await makeLocation(tenantId);
       const categoryId = await makeCategory(tenantId);
-      const serviceId = await makeService(
-        tenantId,
-        serviceSlug(),
-        categoryId,
-      );
+      const serviceId = await makeService(tenantId, serviceSlug(), categoryId);
       const addonId = await makeAddon(tenantId);
       const resourceId = await makeResource(tenantId, locationId);
       const staffProfileId = await makeStaffProfile(tenantId, memberId);

@@ -61,6 +61,13 @@ export const decorators = [
 ];
 
 export const parameters = {
+  viewport: {
+    viewports: {
+      workspace380: { name: 'Workspace 380', styles: { width: '380px', height: '700px' } },
+      workspace768: { name: 'Workspace 768', styles: { width: '768px', height: '700px' } },
+      workspace1280: { name: 'Workspace 1280', styles: { width: '1280px', height: '800px' } },
+    },
+  },
   backgrounds: {
     default: 'light',
     values: [

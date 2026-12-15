@@ -18,6 +18,8 @@ export interface AlertProps extends Omit<
   variant?: AlertVariant;
   title?: ReactNode;
   dismissible?: boolean;
+  /** Sticky variant (§4.10): pins at space-4 below the scroll origin (e.g. settings save states). */
+  sticky?: boolean;
 }
 
 const variantClasses: Record<AlertVariant, string> = {
@@ -61,6 +63,7 @@ export function Alert({
   variant = 'info',
   title,
   dismissible,
+  sticky,
   className,
   children,
   ...props
@@ -75,6 +78,7 @@ export function Alert({
       className={cn(
         'flex items-start gap-2 rounded-md border px-3 py-2',
         variantClasses[variant],
+        sticky && 'sticky top-4 z-10 shadow-sm',
         className,
       )}
       {...props}

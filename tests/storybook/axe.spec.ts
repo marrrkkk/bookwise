@@ -41,9 +41,7 @@ async function expectAxeClean(
   entry: StoryEntry,
   scheme: string,
 ): Promise<void> {
-  const results = await new AxeBuilder({ page })
-    .withTags(AXE_TAGS)
-    .analyze();
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(
     results.violations,
     `${entry.id} (${scheme}) axe violations:\n${ruleLines(results.violations)}`,
