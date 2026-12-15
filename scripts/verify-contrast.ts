@@ -70,7 +70,8 @@ export interface TokenMaps {
 
 function extractBlock(css: string, selector: string): string {
   const start = css.indexOf(selector);
-  if (start < 0) throw new Error(`Selector not found in tokens.css: ${selector}`);
+  if (start < 0)
+    throw new Error(`Selector not found in tokens.css: ${selector}`);
   const open = css.indexOf('{', start);
   let depth = 0;
   for (let i = open; i < css.length; i += 1) {
@@ -105,10 +106,7 @@ export function parseTokens(css: string): TokenMaps {
 }
 
 /** Follow var(--x) references (semantic -> palette/functional) to a value. */
-export function resolveVar(
-  name: string,
-  vars: Map<string, string>,
-): string {
+export function resolveVar(name: string, vars: Map<string, string>): string {
   let current = name.startsWith('--') ? name : `--${name}`;
   for (let hop = 0; hop < 8; hop += 1) {
     const value = vars.get(current);
@@ -162,10 +160,7 @@ export function contrastRatio(foreground: string, background: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-function ratioForPair(
-  pair: ContrastPair,
-  vars: Map<string, string>,
-): number {
+function ratioForPair(pair: ContrastPair, vars: Map<string, string>): number {
   return contrastRatio(
     resolveVar(pair.foreground, vars),
     resolveVar(pair.background, vars),
@@ -235,10 +230,7 @@ function buildMatrixMarkdown(
 }
 
 export function main(): number {
-  const root = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '..',
-  );
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const tokens = parseTokens(
     readFileSync(path.join(root, 'styles', 'tokens.css'), 'utf8'),
   );

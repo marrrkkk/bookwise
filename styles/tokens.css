@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /* Reset the default palette so that only Bookwise colours exist as utilities. */
 @theme {
@@ -12,10 +12,12 @@
 
 /* Typography: blueprints/03-design/03-typography.md section 8, verbatim. */
 @theme {
-  --font-sans: "Inter var", "Inter", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
-    Consolas, monospace;
+  --font-sans:
+    'Inter var', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+    monospace;
 
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
@@ -176,70 +178,73 @@
  * so --success-solid etc. below serve both layers and are not re-aliased.
  */
 :root {
-  font-feature-settings: "cv05" 1, "cv11" 1, "ss01" 1;
+  font-feature-settings:
+    'cv05' 1,
+    'cv11' 1,
+    'ss01' 1;
 
   --brand-1: oklch(99.3% 0.004 262);
   --brand-2: oklch(98.2% 0.008 262);
-  --brand-3: oklch(96.0% 0.016 262);
+  --brand-3: oklch(96% 0.016 262);
   --brand-4: oklch(93.5% 0.026 262);
-  --brand-5: oklch(90.4% 0.040 262);
-  --brand-6: oklch(86.0% 0.058 262);
-  --brand-7: oklch(79.0% 0.082 262);
-  --brand-8: oklch(69.0% 0.115 262);
-  --brand-9: oklch(54.0% 0.170 262);
-  --brand-10: oklch(49.0% 0.165 262);
-  --brand-11: oklch(45.0% 0.150 262);
-  --brand-12: oklch(30.0% 0.090 262);
+  --brand-5: oklch(90.4% 0.04 262);
+  --brand-6: oklch(86% 0.058 262);
+  --brand-7: oklch(79% 0.082 262);
+  --brand-8: oklch(69% 0.115 262);
+  --brand-9: oklch(54% 0.17 262);
+  --brand-10: oklch(49% 0.165 262);
+  --brand-11: oklch(45% 0.15 262);
+  --brand-12: oklch(30% 0.09 262);
 
   --neutral-1: oklch(99.4% 0.001 262);
-  --neutral-2: oklch(98.0% 0.002 262);
+  --neutral-2: oklch(98% 0.002 262);
   --neutral-3: oklch(95.8% 0.003 262);
   --neutral-4: oklch(93.2% 0.004 262);
   --neutral-5: oklch(90.5% 0.005 262);
-  --neutral-6: oklch(87.0% 0.006 262);
-  --neutral-7: oklch(82.0% 0.007 262);
-  --neutral-8: oklch(73.0% 0.009 262);
-  --neutral-9: oklch(58.0% 0.010 262);
-  --neutral-10: oklch(52.5% 0.010 262);
-  --neutral-11: oklch(45.0% 0.011 262);
-  --neutral-12: oklch(22.0% 0.012 262);
+  --neutral-6: oklch(87% 0.006 262);
+  --neutral-7: oklch(82% 0.007 262);
+  --neutral-8: oklch(73% 0.009 262);
+  --neutral-9: oklch(58% 0.01 262);
+  --neutral-10: oklch(52.5% 0.01 262);
+  --neutral-11: oklch(45% 0.011 262);
+  --neutral-12: oklch(22% 0.012 262);
 
-  --data-1: oklch(54.0% 0.170 262);
-  --data-2: oklch(56.0% 0.110 190);
-  --data-3: oklch(56.0% 0.160 320);
-  --data-4: oklch(54.0% 0.130 145);
-  --data-5: oklch(62.0% 0.145 40);
-  --data-6: oklch(56.0% 0.165 285);
-  --data-7: oklch(58.0% 0.130 100);
-  --data-8: oklch(56.0% 0.150 15);
+  --data-1: oklch(54% 0.17 262);
+  --data-2: oklch(56% 0.11 190);
+  --data-3: oklch(56% 0.16 320);
+  --data-4: oklch(54% 0.13 145);
+  --data-5: oklch(62% 0.145 40);
+  --data-6: oklch(56% 0.165 285);
+  --data-7: oklch(58% 0.13 100);
+  --data-8: oklch(56% 0.15 15);
 
-  --success-subtle: oklch(96.0% 0.016 152);
+  --success-subtle: oklch(96% 0.016 152);
   --success-subtle-hover: oklch(93.5% 0.026 152);
-  --success-border: oklch(86.0% 0.058 152);
-  --success-solid: oklch(58.0% 0.135 152);
-  --success-solid-hover: oklch(49.0% 0.135 152);
-  --success-text: oklch(45.0% 0.115 152);
+  --success-border: oklch(86% 0.058 152);
+  --success-solid: oklch(58% 0.135 152);
+  --success-solid-hover: oklch(49% 0.135 152);
+  --success-text: oklch(45% 0.115 152);
 
-  --warning-subtle: oklch(96.0% 0.016 78);
+  --warning-subtle: oklch(96% 0.016 78);
   --warning-subtle-hover: oklch(93.5% 0.026 78);
-  --warning-border: oklch(86.0% 0.058 78);
-  --warning-solid: oklch(74.0% 0.150 78);
-  --warning-solid-hover: oklch(49.0% 0.150 78);
-  --warning-text: oklch(48.0% 0.105 70);
+  --warning-border: oklch(86% 0.058 78);
+  --warning-solid: oklch(74% 0.15 78);
+  --warning-solid-hover: oklch(49% 0.15 78);
+  --warning-text: oklch(48% 0.105 70);
 
-  --danger-subtle: oklch(96.0% 0.016 27);
+  --danger-subtle: oklch(96% 0.016 27);
   --danger-subtle-hover: oklch(93.5% 0.026 27);
-  --danger-border: oklch(86.0% 0.058 27);
-  --danger-solid: oklch(56.0% 0.190 27);
-  --danger-solid-hover: oklch(49.0% 0.165 27);
-  --danger-text: oklch(47.0% 0.180 27);
+  --danger-border: oklch(86% 0.058 27);
+  --danger-solid: oklch(56% 0.19 27);
+  --danger-solid-hover: oklch(49% 0.165 27);
+  --danger-text: oklch(47% 0.18 27);
 
-  --info-subtle: oklch(96.0% 0.016 232);
+  --info-subtle: oklch(96% 0.016 232);
   --info-subtle-hover: oklch(93.5% 0.026 232);
-  --info-border: oklch(86.0% 0.058 232);
-  --info-solid: oklch(56.0% 0.140 232);
-  --info-solid-hover: oklch(49.0% 0.140 232);
-  --info-text: oklch(45.0% 0.120 232);
+  --info-border: oklch(86% 0.058 232);
+  --info-solid: oklch(56% 0.14 232);
+  --info-solid-hover: oklch(49% 0.14 232);
+  --info-text: oklch(45% 0.12 232);
 
   --bg-canvas: var(--neutral-1);
   --bg-subtle: var(--neutral-2);
@@ -293,7 +298,7 @@
 
   --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
   --shadow-md: 0 2px 4px oklch(0% 0 0 / 0.06), 0 4px 12px oklch(0% 0 0 / 0.05);
-  --shadow-lg: 0 8px 24px oklch(0% 0 0 / 0.10), 0 2px 6px oklch(0% 0 0 / 0.06);
+  --shadow-lg: 0 8px 24px oklch(0% 0 0 / 0.1), 0 2px 6px oklch(0% 0 0 / 0.06);
 }
 
 /*
@@ -302,69 +307,69 @@
  * and resolve to the dark scale step of the same name. bg-surface-raised
  * is a colour only here; its shadow comes from the shadow utility.
  */
-[data-theme="dark"] {
-  --brand-1: oklch(17.0% 0.012 262);
+[data-theme='dark'] {
+  --brand-1: oklch(17% 0.012 262);
   --brand-2: oklch(19.5% 0.016 262);
-  --brand-3: oklch(23.5% 0.030 262);
+  --brand-3: oklch(23.5% 0.03 262);
   --brand-4: oklch(26.5% 0.042 262);
-  --brand-5: oklch(30.0% 0.055 262);
-  --brand-6: oklch(34.5% 0.070 262);
-  --brand-7: oklch(41.0% 0.090 262);
-  --brand-8: oklch(50.0% 0.115 262);
-  --brand-9: oklch(62.0% 0.155 262);
-  --brand-10: oklch(66.0% 0.160 262);
-  --brand-11: oklch(78.0% 0.110 262);
-  --brand-12: oklch(92.0% 0.045 262);
+  --brand-5: oklch(30% 0.055 262);
+  --brand-6: oklch(34.5% 0.07 262);
+  --brand-7: oklch(41% 0.09 262);
+  --brand-8: oklch(50% 0.115 262);
+  --brand-9: oklch(62% 0.155 262);
+  --brand-10: oklch(66% 0.16 262);
+  --brand-11: oklch(78% 0.11 262);
+  --brand-12: oklch(92% 0.045 262);
 
   --neutral-1: oklch(16.5% 0.005 262);
-  --neutral-2: oklch(19.0% 0.006 262);
+  --neutral-2: oklch(19% 0.006 262);
   --neutral-3: oklch(22.5% 0.007 262);
   --neutral-4: oklch(25.5% 0.008 262);
   --neutral-5: oklch(28.8% 0.009 262);
-  --neutral-6: oklch(33.0% 0.010 262);
-  --neutral-7: oklch(39.0% 0.011 262);
+  --neutral-6: oklch(33% 0.01 262);
+  --neutral-7: oklch(39% 0.011 262);
   --neutral-8: oklch(47.5% 0.012 262);
-  --neutral-9: oklch(58.0% 0.012 262);
-  --neutral-10: oklch(64.0% 0.012 262);
-  --neutral-11: oklch(74.0% 0.010 262);
-  --neutral-12: oklch(93.0% 0.005 262);
+  --neutral-9: oklch(58% 0.012 262);
+  --neutral-10: oklch(64% 0.012 262);
+  --neutral-11: oklch(74% 0.01 262);
+  --neutral-12: oklch(93% 0.005 262);
 
-  --data-1: oklch(68.0% 0.150 262);
-  --data-2: oklch(70.0% 0.105 190);
-  --data-3: oklch(70.0% 0.145 320);
-  --data-4: oklch(68.0% 0.120 145);
-  --data-5: oklch(74.0% 0.130 40);
-  --data-6: oklch(70.0% 0.150 285);
-  --data-7: oklch(72.0% 0.120 100);
-  --data-8: oklch(70.0% 0.135 15);
+  --data-1: oklch(68% 0.15 262);
+  --data-2: oklch(70% 0.105 190);
+  --data-3: oklch(70% 0.145 320);
+  --data-4: oklch(68% 0.12 145);
+  --data-5: oklch(74% 0.13 40);
+  --data-6: oklch(70% 0.15 285);
+  --data-7: oklch(72% 0.12 100);
+  --data-8: oklch(70% 0.135 15);
 
-  --success-subtle: oklch(24.0% 0.030 152);
-  --success-subtle-hover: oklch(26.5% 0.030 152);
-  --success-border: oklch(35.0% 0.060 152);
-  --success-solid: oklch(65.0% 0.145 152);
-  --success-solid-hover: oklch(66.0% 0.145 152);
-  --success-text: oklch(78.0% 0.135 152);
+  --success-subtle: oklch(24% 0.03 152);
+  --success-subtle-hover: oklch(26.5% 0.03 152);
+  --success-border: oklch(35% 0.06 152);
+  --success-solid: oklch(65% 0.145 152);
+  --success-solid-hover: oklch(66% 0.145 152);
+  --success-text: oklch(78% 0.135 152);
 
-  --warning-subtle: oklch(24.0% 0.030 78);
-  --warning-subtle-hover: oklch(26.5% 0.030 78);
-  --warning-border: oklch(35.0% 0.060 78);
-  --warning-solid: oklch(78.0% 0.145 78);
-  --warning-solid-hover: oklch(66.0% 0.145 78);
-  --warning-text: oklch(84.0% 0.135 82);
+  --warning-subtle: oklch(24% 0.03 78);
+  --warning-subtle-hover: oklch(26.5% 0.03 78);
+  --warning-border: oklch(35% 0.06 78);
+  --warning-solid: oklch(78% 0.145 78);
+  --warning-solid-hover: oklch(66% 0.145 78);
+  --warning-text: oklch(84% 0.135 82);
 
-  --danger-subtle: oklch(24.0% 0.030 27);
-  --danger-subtle-hover: oklch(26.5% 0.030 27);
-  --danger-border: oklch(35.0% 0.060 27);
-  --danger-solid: oklch(64.0% 0.185 27);
-  --danger-solid-hover: oklch(66.0% 0.160 27);
-  --danger-text: oklch(78.0% 0.140 27);
+  --danger-subtle: oklch(24% 0.03 27);
+  --danger-subtle-hover: oklch(26.5% 0.03 27);
+  --danger-border: oklch(35% 0.06 27);
+  --danger-solid: oklch(64% 0.185 27);
+  --danger-solid-hover: oklch(66% 0.16 27);
+  --danger-text: oklch(78% 0.14 27);
 
-  --info-subtle: oklch(24.0% 0.030 232);
-  --info-subtle-hover: oklch(26.5% 0.030 232);
-  --info-border: oklch(35.0% 0.060 232);
-  --info-solid: oklch(66.0% 0.130 232);
-  --info-solid-hover: oklch(66.0% 0.130 232);
-  --info-text: oklch(79.0% 0.110 232);
+  --info-subtle: oklch(24% 0.03 232);
+  --info-subtle-hover: oklch(26.5% 0.03 232);
+  --info-border: oklch(35% 0.06 232);
+  --info-solid: oklch(66% 0.13 232);
+  --info-solid-hover: oklch(66% 0.13 232);
+  --info-text: oklch(79% 0.11 232);
 
   --bg-canvas: var(--neutral-1);
   --bg-subtle: var(--neutral-2);

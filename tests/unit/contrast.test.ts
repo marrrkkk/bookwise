@@ -224,9 +224,10 @@ describe('found-06 contrast verification', () => {
     });
     expect(relativeLuminance({ l: 0, c: 0, h: 0 })).toBeCloseTo(0, 10);
     expect(relativeLuminance({ l: 1, c: 0, h: 0 })).toBeCloseTo(1, 10);
-    expect(
-      contrastRatio('oklch(100% 0 0)', 'oklch(0% 0 0)'),
-    ).toBeCloseTo(21, 10);
+    expect(contrastRatio('oklch(100% 0 0)', 'oklch(0% 0 0)')).toBeCloseTo(
+      21,
+      10,
+    );
     expect(resolveVar('text-danger', tokens.light)).toBe(
       'oklch(47.0% 0.180 27)',
     );
