@@ -435,6 +435,33 @@ while creating/editing text files costs almost nothing. Separately, the floors i
 
 ---
 
+## ADR-0022 · TypeScript pinned at 6.0.3 until the lint parser supports 7.x
+
+**Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** npm registry (checked 15 December 2026)
+
+**Context.** ADR-0021 set the TypeScript floor at the then-latest 7.0.2. Phase 0 Task 1 found a measured
+incompatibility: the latest `typescript-eslint` (8.76.0) declares peer `typescript >=4.8.4 <6.1.0`, so pinning
+TypeScript 7.0.2 makes `npm ci` fail peer resolution — and the exact-pin/lockfile policy (`02-tech-stack.md` §3)
+forbids working around that with `--legacy-peer-deps`. Without a TypeScript parser, Espree parse-errors on typed
+code, making `found-04` (lint+typecheck, zero warnings) impossible from Task 4 onward.
+
+**Decision.** TypeScript is pinned at **6.0.3** (latest <6.1.0 in the registry on 15 December 2026) and
+`typescript-eslint` 8.76.0 provides syntax parsing for `.ts`/`.tsx` in the flat config. Every other ADR-0021
+floor is unchanged; Next.js 16.5 and Storybook 11 declare TypeScript ^6-compatible peers. Revisit at each
+quarterly floor re-check (`02-tech-stack.md` §3 rules 2 and 6): when `typescript-eslint` (or its successor)
+supports 7.x, the floor returns to the latest 7.x.
+
+**Consequences.** TypeScript 7-only language features are unavailable until the revisit; nothing else in the
+stack is affected. The deviation is a peer-range fact, not a preference, and is re-checked on the same cadence
+as Node majors.
+
+**Rejected.**
+- TypeScript 7.0.2 with no TS parser: breaks lint on all typed code.
+- TypeScript 7.0.2 with `--legacy-peer-deps`: breaks reproducible exact installs, which the §3 policy exists for.
+- TypeScript 5.9.3: inside the same peer window but older than 6.0.3 for no benefit.
+
+---
+
 ## The log's rules
 
 | Rule | Detail |

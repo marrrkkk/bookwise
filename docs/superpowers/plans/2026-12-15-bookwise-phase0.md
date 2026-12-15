@@ -6,7 +6,7 @@
 
 **Architecture:** Spec-first, phase-gated (MASTERPROMPT §4.1). Environment first, tokens second, database third, app shell last (MASTERPROMPT §7). All runtime/test/build work happens in Codespaces or GitHub Actions; the local laptop is editor+git only (ADR-0021, `09-delivery/04-codespaces.md` §2.1).
 
-**Tech Stack:** Next.js 16 (App Router), React 19.3, TypeScript 7.0, Tailwind CSS v4 (`@theme` tokens), Node 26 LTS, PostgreSQL 19 in-container, Drizzle ORM, ESLint flat config, Prettier, Vitest, Storybook 11, Playwright (Chromium only).
+**Tech Stack:** Next.js 16 (App Router), React 19.3, TypeScript 6.0.3 (ADR-0022: latest <6.1 — typescript-eslint peer range; 7.0.2 blocked), Tailwind CSS v4 (`@theme` tokens), Node 26 LTS, PostgreSQL 19 in-container, Drizzle ORM, ESLint flat config + typescript-eslint, Prettier, Vitest, Storybook 11, Playwright (Chromium only).
 
 **Spec:** `MASTERPROMPT.md` §2.2 reading list (items 8–15), `blueprints/09-delivery/01-phases.md` Phase 0, `blueprints/08-quality/02-test-matrix.md` §1, `blueprints/08-quality/04-definition-of-done.md` §2.
 
@@ -38,7 +38,7 @@
 **Files:**
 - Create: `.devcontainer/devcontainer.json`, `.devcontainer/setup.sh`, `.devcontainer/start.sh`, `.devcontainer/attach.sh` (verbatim structure from `09-delivery/04-codespaces.md` §4.2–4.4, with Node 26 / PostgreSQL 19)
 - Create: `.nvmrc` (`26`), `.gitattributes` (`* text=auto eol=lf`), `.env.example` (keys from `02-tech-stack.md` §5, no values), `.gitignore` (node_modules, .env.local, .pgdata, .playwright, coverage, .superpowers)
-- Create: `package.json` (exact pins at researched latest: next 16.5.1, react/react-dom 19.3.1, typescript 7.0.2, tailwindcss/@tailwindcss/postcss 4.3.5, eslint 10.17.0, eslint-plugin-jsx-a11y 6.10.2, prettier 3.10.3, husky 9.1.7, zod 4.6.7, vitest 5.1.2, @playwright/test 1.66.0, storybook 11.0.5 + `@storybook/addon-*` at matching 11.x, drizzle-orm 0.45.4, drizzle-kit 0.31.11, postgres driver latest-at-scaffold pinned), `tsconfig.json` (strict, paths `@/*`), `eslint.config.mjs` (flat; custom rules below), `.prettierrc`
+- Create: `package.json` (exact pins at researched latest: next 16.5.1, react/react-dom 19.3.1, typescript 6.0.3 (ADR-0022) + typescript-eslint 8.76.0, tailwindcss/@tailwindcss/postcss 4.3.5, eslint 10.17.0, eslint-plugin-jsx-a11y 6.10.2, prettier 3.10.3, husky 9.1.7, zod 4.6.7, vitest 5.1.2, @playwright/test 1.66.0, storybook 11.0.5 + `@storybook/addon-*` at matching 11.x, drizzle-orm 0.45.4, drizzle-kit 0.31.11, postgres driver latest-at-scaffold pinned), `tsconfig.json` (strict, paths `@/*`), `eslint.config.mjs` (flat; custom rules below), `.prettierrc`
 - Create: `vitest.config.ts` (node env, alias @/)
 - Test: `tests/lint/` fixtures named by matrix ID — `found-08` arbitrary Tailwind value fails, `found-09` literal hex fails, `found-10` icon-only button without `aria-label` fails, `found-11` `input[type=email]` without `autocomplete` fails, `found-12` `new Date()` in `lib/domain` fails, `found-13` `lib/db` import outside allow-list fails. D7 additionally: money maths outside `lib/domain/money` fails (custom rule, `T6`); service-role key guard is `found-07` bundle grep in Task 4 CI.
 

@@ -11,7 +11,7 @@ the same pull request. "I prefer X" is not a reason; a measured limitation is.
 
 | Layer | Choice | Version floor | Why this, and not the alternative |
 |---|---|---|---|
-| Language | **TypeScript** | 7.0 | One language across the boundary; the domain model is shared between server and client without a schema-translation layer |
+| Language | **TypeScript** | 6.0.3 (latest <6.1 — ADR-0022) | One language across the boundary; the domain model is shared between server and client without a schema-translation layer |
 | Runtime | **Node.js** | 26 LTS | Native `fetch`, stable test runner, `Temporal` available via polyfill, no cold-start penalty |
 | Framework | **Next.js (App Router)** | 16 | Server Components let the availability query and the HTML be produced in one round trip; Server Actions remove the duplicated REST layer for our own UI; route groups and intercepting routes give us the drawer routing the calendar needs `[S-5]` |
 | UI library | **React** | 19.3 (via Next) | — |
