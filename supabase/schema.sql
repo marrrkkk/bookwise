@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict MwxgU2TcVTzrRGIE4crs9Fvl76Ud9aWqJIdBlBuUqEu57CLzpIqvvTFarX2DbiG
+\restrict uJVQUzHdb1thrmvbMawBvwB4kfIuOQ1bLG27KE48gciKD0KucLe3uc5hUbQ9LRG
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -1725,6 +1725,13 @@ CREATE POLICY staff_profiles_update ON public.staff_profiles FOR UPDATE TO authe
 ALTER TABLE public.staff_services ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: staff_services staff_services_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY staff_services_delete ON public.staff_services FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
 -- Name: staff_services staff_services_insert; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -1789,5 +1796,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict MwxgU2TcVTzrRGIE4crs9Fvl76Ud9aWqJIdBlBuUqEu57CLzpIqvvTFarX2DbiG
+\unrestrict uJVQUzHdb1thrmvbMawBvwB4kfIuOQ1bLG27KE48gciKD0KucLe3uc5hUbQ9LRG
 
