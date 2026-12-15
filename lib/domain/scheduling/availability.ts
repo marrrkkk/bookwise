@@ -260,6 +260,22 @@ function wallRange(start: unknown, end: unknown): WallRange | null {
   return range.end > range.start ? range : null;
 }
 
+// Legacy double-encoded hours (JSON string scalars from stringified
+// inserts) parse here until an object; new rows arrive as objects.
+function normalizeHours(raw: unknown): Record<string, unknown> {
+  let value: unknown = raw;
+  for (let round = 0; round < 3 && typeof value === 'string'; round += 1) {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
 function locationWallRanges(
   hours: Record<string, unknown>,
   weekday: number,
@@ -819,7 +835,7 @@ function buildInternal(
             rulesByStaffWeekday.get(`${staff.id}|${weekday}`) ?? [];
         }
         const intersected = intersectWallRanges(
-          locationWallRanges(payload.location.hours, weekday),
+          locationWallRanges(normalizeHours(payload.location.hours), weekday),
           baseRanges,
         );
         const materialised: MaterialisedWindow[] = [];

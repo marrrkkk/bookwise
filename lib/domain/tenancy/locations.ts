@@ -57,7 +57,12 @@ const LOCATION_COLUMNS = sql`
 function toLocationRecord(row: LocationRow): LocationRecord {
   let hours: WeekHours = { ...EMPTY_WEEK_HOURS };
   try {
-    const parsed: unknown = JSON.parse(row.hours_text);
+    // Legacy rows were double-encoded (stringified inserts stored a JSON
+    // string scalar); parse until an object or give up after 2 rounds.
+    let parsed: unknown = JSON.parse(row.hours_text);
+    for (let round = 0; round < 2 && typeof parsed === 'string'; round += 1) {
+      parsed = JSON.parse(parsed);
+    }
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       hours = { ...EMPTY_WEEK_HOURS, ...(parsed as Partial<WeekHours>) };
     }
@@ -215,7 +220,7 @@ export async function createLocation(
        ${input.city ?? null}, ${input.region ?? null},
        ${input.postalCode ?? null}, ${input.countryCode ?? null},
        ${input.phone ?? null}, ${input.email ?? null},
-       ${JSON.stringify(validated.hours)}::jsonb)
+       ${validated.hours}::jsonb)
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
   const locationId = inserted[0]?.id;
@@ -255,7 +260,7 @@ export async function updateLocation(
            country_code = ${input.countryCode ?? null},
            phone = ${input.phone ?? null},
            email = ${input.email ?? null},
-           hours = ${JSON.stringify(normalizedHours)}::jsonb
+           hours = ${normalizedHours}::jsonb
      where id = ${input.locationId} and tenant_id = ${ctx.tenantId}
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
