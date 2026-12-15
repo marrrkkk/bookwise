@@ -1039,6 +1039,47 @@ Each screen is verified once against its reference, and the row is updated; a sc
 | S14 | ☐ | ☐ | ☐ | ☐ | | |
 | S15 | — (vocabulary, not a screen) | — | — | — | | |
 
+### Component practice loop (Phase 2, 15 Dec 2026)
+
+The first two components (Button 1.1, Field/Input 2.1) were put through the
+§2 loop before any screen used it. Reference: Calendly login,
+`https://calendly.com/login`, captured 15 Dec 2026 at 1440 and 390 (light).
+REA `capture_browser_scenario` (launch Chromium) confirmed page load and
+structure at both viewports; its retained-artifact selection schema is not
+exposed by this MCP profile (capture keys rejected), so the computed-style
+table was taken with the §3 script via Playwright Chromium
+(`scripts/clone-measure.mjs`, codespace) — the same values the §3 console
+script produces. Screenshots were not committed (protocol rule). Hover/focus
+states: no computed changes in the captured property set (outline is not in
+script v1's property list — recorded limitation).
+
+Measured reference (1440; 390 identical heights, fluid widths):
+primary button "Continue with email" 368×50, padding 12/20, radius 20px,
+16px/500, line-height 22.4px, gap 8px, 2px transparent border; email input
+368×48, padding 12/16 (12px at 390), radius 16px, 16px/400, 1px border.
+
+| Element | Property | Reference | Bookwise token/value | Kind |
+|---|---|---|---|---|
+| Button | height | 50px | touch 44px (`h-11`/`--control-h`), lg 40px | Changed deliberately — §2 density heights are normative (Δ6 within §5.2 tolerance) |
+| Button | radius | 20px | `radius-md` 8px | Changed deliberately — §2 concentric radius system |
+| Button | padding | 12/20px | `space-3` / `px-4` (lg) | Snapped (Δ4 horizontal) |
+| Button | font | 16px/500, lh 22.4 | `text-lg` 16/24 `font-medium` | Snapped (line-height to token) |
+| Button | gap | 8px | `space-2` | Same |
+| Button | border | 2px transparent | borderless + `focus-visible` 2px outline, 2px offset | Changed deliberately — §2 focus pattern (no layout shift either way) |
+| Input | height | 48px | `--control-h` (touch 44px) | Changed deliberately — density system (Δ4) |
+| Input | radius | 16px | `radius-sm` 6px | Changed deliberately — 04 §6 assigns inputs `radius-sm` |
+| Input | padding | 12/16px (12 at 390) | `space-3`/`space-3` | Snapped (Δ4 horizontal at desktop) |
+| Input | font | 16px/400, lh 22.4 | `text-lg` on touch surfaces | Snapped (line-height to token) |
+| Input | border | 1px neutral | `border-default` | Same (role only; colour discarded per protocol) |
+| Both | focus | no computed change captured | 2px `border-focus` outline, 2px offset (5.1:1 measured) | Changed deliberately — §6.4.1 focus ring |
+
+Diff verdict: **accepted** — no reordering, no undecided present/absent element,
+primary action unchanged; every delta is Snapped or recorded-deliberate above.
+No code changes resulted: both components already conform to the Bookwise specs
+the mapping references, which is the practice loop's point (procedure proven on
+Button + Field before the calendar, per `01-phases.md` Phase 2). Screen rows
+above stay ☐ until their screens are built.
+
 ---
 
 ## 5. The twenty checks every screen passes before its phase is done
