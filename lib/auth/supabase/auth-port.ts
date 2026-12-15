@@ -32,6 +32,22 @@ export type AuthOutcome<T> = { data: T; error: string | null };
 
 export type AuthSignOutScope = 'global' | 'local' | 'others';
 
+// TOTP two-factor (Phase 3 account settings): enroll returns the
+// shared secret + otpauth URI once (the UI shows them via CopyField
+// — deliberately no QR dependency); verify takes the 6-digit code;
+// factors list carries provider status ('verified' = enforcing).
+export interface MfaEnrollResult {
+  factorId: string;
+  secret: string;
+  uri: string;
+}
+
+export interface MfaFactor {
+  id: string;
+  status: string;
+  friendlyName: string | null;
+}
+
 // signUp options (P7): `data` lands in the new user's metadata
 // (user_metadata.display_name), `redirectTo` is the email-confirm link.
 export interface AuthSignUpOptions {
@@ -71,6 +87,10 @@ export interface SupabaseAuthPort {
     email: string,
     redirectTo: string,
   ): Promise<AuthOutcome<null>>;
+  mfaEnroll(): Promise<AuthOutcome<MfaEnrollResult | null>>;
+  mfaVerify(factorId: string, code: string): Promise<AuthOutcome<null>>;
+  mfaListFactors(): Promise<AuthOutcome<MfaFactor[]>>;
+  mfaDisable(factorId: string): Promise<AuthOutcome<null>>;
 }
 
 export type SupabaseServerClient = Awaited<
@@ -199,6 +219,73 @@ export function createSupabaseAuthPort(
         email,
         options: { emailRedirectTo: redirectTo },
       });
+      return { data: null, error: error?.message ?? null };
+    },
+
+    async mfaEnroll() {
+      const supabase = await getClient();
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+      });
+      if (error || !data) {
+        return { data: null, error: error?.message ?? 'Enroll failed' };
+      }
+      const totp = data.totp as
+        | { secret?: string; uri?: string }
+        | undefined;
+      if (!totp?.secret || !totp?.uri) {
+        return { data: null, error: 'Enroll returned no secret' };
+      }
+      return {
+        data: { factorId: data.id, secret: totp.secret, uri: totp.uri },
+        error: null,
+      };
+    },
+
+    async mfaVerify(factorId, code) {
+      const supabase = await getClient();
+      // Supabase requires a fresh challenge per verification attempt;
+      // creating it here keeps the port's verify(code) shape honest.
+      const { data: challenge, error: challengeError } =
+        await supabase.auth.mfa.createChallenge({ factorId });
+      if (challengeError || !challenge) {
+        return {
+          data: null,
+          error: challengeError?.message ?? 'Challenge failed',
+        };
+      }
+      const { error } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code,
+      });
+      return { data: null, error: error?.message ?? null };
+    },
+
+    async mfaListFactors() {
+      const supabase = await getClient();
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (error || !data) {
+        return { data: [], error: error?.message ?? 'List factors failed' };
+      }
+      const totp = (data.totp ?? []) as Array<{
+        id: string;
+        status: string;
+        friendly_name?: string | null;
+      }>;
+      return {
+        data: totp.map((factor) => ({
+          id: factor.id,
+          status: factor.status,
+          friendlyName: factor.friendly_name ?? null,
+        })),
+        error: null,
+      };
+    },
+
+    async mfaDisable(factorId) {
+      const supabase = await getClient();
+      const { error } = await supabase.auth.mfa.unenroll({ factorId });
       return { data: null, error: error?.message ?? null };
     },
   };

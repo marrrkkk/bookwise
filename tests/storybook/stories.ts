@@ -100,19 +100,20 @@ export function sanitizeStoryId(id: string): string {
   return id.replace(/[^a-zA-Z0-9-_]+/g, '-');
 }
 
-// Worst horizontal overflow in px across document/body/#storybook-root
-// (> 0 means horizontal scrolling/clipping at this viewport). Reading
-// scrollWidth forces layout, so callers need no settle sleep.
+// Horizontal overflow in px measured on #storybook-root ONLY
+// (scrollWidth vs clientWidth of the root; > 0 means content wider
+// than its container at this viewport). Document/body are excluded
+// on purpose: Storybook's own preview chrome adds padding around
+// the root (16px per side in the iframe), so document-level
+// scrollWidth reported a constant +32px "overflow" for stories
+// whose content fits exactly — chrome, not component overflow.
+// Reading scrollWidth forces layout, so callers need no settle sleep.
 export async function maxHorizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => {
     const root = document.querySelector('#storybook-root');
-    const pairs: Array<[number, number]> = [
-      [document.documentElement.scrollWidth, document.documentElement.clientWidth],
-      [document.body.scrollWidth, document.body.clientWidth],
-      root ? [root.scrollWidth, root.clientWidth] : [0, 0],
-    ];
-    return Math.max(
-      ...pairs.map(([scrollWidth, clientWidth]) => scrollWidth - clientWidth),
-    );
+    if (!root) {
+      return 0;
+    }
+    return root.scrollWidth - root.clientWidth;
   });
 }

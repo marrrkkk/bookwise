@@ -1,5 +1,7 @@
 import type {
   AuthSignOutScope,
+  MfaEnrollResult,
+  MfaFactor,
   SupabaseAuthPort,
 } from '@/lib/auth/supabase/auth-port';
 import type { SignInInput, SignUpInput } from './schema';
@@ -188,6 +190,57 @@ export async function updatePassword(
     return fail(
       'We could not update your password. Use at least 8 characters and try again.',
     );
+  }
+  return { ok: true, data: null };
+}
+
+// --- Two-factor (TOTP) flows (account settings) ---
+// Provider error phrases never cross: enroll/verify/disable failures
+// map to one honest sentence each. The secret + otpauth URI return
+// ONCE from enroll (the UI presents them via CopyField; no QR lib).
+
+export async function enrollTotp(
+  port: SupabaseAuthPort,
+): Promise<AuthFlowResult<MfaEnrollResult>> {
+  const { data, error } = await port.mfaEnroll();
+  if (error || !data) {
+    return fail('Two-factor setup is not available right now. Try again later.');
+  }
+  return { ok: true, data };
+}
+
+export async function verifyTotp(
+  port: SupabaseAuthPort,
+  input: { factorId: string; code: string },
+): Promise<AuthFlowResult<null>> {
+  const code = input.code.trim();
+  if (!/^\d{6}$/.test(code)) {
+    return fail('Enter the 6-digit code from your app');
+  }
+  const { error } = await port.mfaVerify(input.factorId, code);
+  if (error) {
+    return fail('That code did not work. Try again.');
+  }
+  return { ok: true, data: null };
+}
+
+export async function listTotpFactors(
+  port: SupabaseAuthPort,
+): Promise<AuthFlowResult<MfaFactor[]>> {
+  const { data, error } = await port.mfaListFactors();
+  if (error) {
+    return fail('Two-factor setup is not available right now. Try again later.');
+  }
+  return { ok: true, data };
+}
+
+export async function disableTotp(
+  port: SupabaseAuthPort,
+  factorId: string,
+): Promise<AuthFlowResult<null>> {
+  const { error } = await port.mfaDisable(factorId);
+  if (error) {
+    return fail('Could not turn off two-factor authentication. Try again.');
   }
   return { ok: true, data: null };
 }

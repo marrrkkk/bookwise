@@ -1,9 +1,11 @@
 import { ZodError } from 'zod';
 import {
+  ConflictError,
   EmailTakenError,
   ForbiddenError,
   InvalidReferenceError,
   InvitationInvalidError,
+  NotFoundError,
   SlugTakenError,
   TenantExistsError,
   UnauthenticatedError,
@@ -106,6 +108,17 @@ export async function runAction<T>(
     }
     if (error instanceof TenantExistsError) {
       return { ok: false, code: 'conflict', message: error.message };
+    }
+    if (error instanceof ConflictError) {
+      return {
+        ok: false,
+        code: 'conflict',
+        message: error.message,
+        ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
+      };
+    }
+    if (error instanceof NotFoundError) {
+      return { ok: false, code: 'not_found', message: error.message };
     }
     if (error instanceof InvalidReferenceError) {
       // Seeded-reference miss (timezone/currency): present it exactly

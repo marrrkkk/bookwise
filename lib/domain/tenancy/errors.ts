@@ -60,6 +60,29 @@ export class TenantExistsError extends Error {
   }
 }
 
+// A state conflict the caller can act on (last-owner guard, locked
+// slug/timezone/currency seams, staff-profile requirement). runAction
+// maps it to code 'conflict'; fieldErrors name the offending field
+// when there is one (slug, brandColor seam fields are plain messages).
+export class ConflictError extends Error {
+  readonly fieldErrors?: Record<string, string>;
+
+  constructor(message: string, fieldErrors?: Record<string, string>) {
+    super(message);
+    this.name = 'ConflictError';
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+// The addressed row does not exist in this tenant (RLS makes foreign
+// rows indistinguishable from missing ones — deliberately one answer).
+export class NotFoundError extends Error {
+  constructor(message = 'Not found in this workspace.') {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
 // A supplied reference value (timezone, currency) does not exist in
 // seeded reference data. Carries fieldErrors so runAction can render
 // it exactly like a schema validation failure (code

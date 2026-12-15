@@ -4,6 +4,8 @@ import { cn } from './cn';
 import { focusRing } from './focus';
 
 // Tag / Chip (05-components §1 row 3.4): removable and/or selectable.
+// The selectable label is a DIRECT button child ({children}), so the
+// accessible name comes from content and the found-10 lint sees text.
 // Removable adds an X button whose accessible name needs the chip
 // text — pass a string child or `removeLabel`. Selectable renders
 // the label as a toggle button (aria-pressed); when both are set
@@ -73,7 +75,7 @@ export function TagChip({
             !disabled && `cursor-pointer hover:text-text-primary ${focusRing}`,
           )}
         >
-          <span className="min-w-0">{children}</span>
+          {children}
         </button>
         {removeButton}
       </span>

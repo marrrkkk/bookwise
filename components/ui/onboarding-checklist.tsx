@@ -142,7 +142,7 @@ export function OnboardingChecklist({
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 text-xs text-text-tertiary">
+              <span className="shrink-0 text-xs text-text-secondary">
                 {stateLabel[step.state]}
               </span>
             </>

@@ -9,7 +9,12 @@ import { cn } from './cn';
 // filtered-empty, the filter + clear action — inventory §2), never
 // a bare "Nothing here".
 
-export interface EmptyStateProps extends HTMLAttributes<HTMLDivElement> {
+// Omit<'title'>: the HTML title attribute (string) collides with
+// the ReactNode title heading below (same fix as Input's prefix).
+export interface EmptyStateProps extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  'title'
+> {
   icon?: ReactNode;
   title: ReactNode;
   message: ReactNode;
@@ -33,7 +38,7 @@ export function EmptyState({
       {...props}
     >
       {icon ? (
-        <span aria-hidden="true" className="text-text-tertiary">
+        <span aria-hidden="true" className="text-text-secondary">
           {icon}
         </span>
       ) : null}

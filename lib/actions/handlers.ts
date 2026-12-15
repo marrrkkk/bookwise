@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   requireCapability,
   resolveContext as resolveContextFromGuards,
@@ -7,9 +8,11 @@ import { getServerEnv } from '@/lib/config/env';
 import { listMembershipsForUser } from '@/lib/auth/memberships';
 import type { RateLimiter } from '@/lib/auth/rate-limit';
 import type { SessionContext } from '@/lib/auth/session';
-import type {
-  AuthPortUser,
-  SupabaseAuthPort,
+import {
+  createSupabaseAuthPort,
+  type AuthPortUser,
+  type MfaFactor,
+  type SupabaseAuthPort,
 } from '@/lib/auth/supabase/auth-port';
 import type { Membership } from '@/lib/auth/tenant-resolution';
 import { withPrivileged } from '@/lib/db/privileged';
@@ -18,6 +21,9 @@ import {
   acceptInvitation,
   findInvitationByToken,
 } from '@/lib/domain/tenancy/acceptInvitation';
+import { applyTemplate } from '@/lib/domain/catalog/applyTemplate';
+import { createServiceManual } from '@/lib/domain/catalog/createService';
+import { loadOnboardingData } from '@/lib/domain/onboarding/loadData';
 import {
   signIn as signInFlow,
   signOut as signOutFlow,
@@ -27,8 +33,39 @@ import {
   requestPasswordReset as requestPasswordResetFlow,
   resendConfirmation as resendConfirmationFlow,
   updatePassword as updatePasswordFlow,
+  enrollTotp as enrollTotpFlow,
+  verifyTotp as verifyTotpFlow,
+  listTotpFactors as listTotpFactorsFlow,
+  disableTotp as disableTotpFlow,
 } from '@/lib/domain/tenancy/auth';
+import { changeMemberRole } from '@/lib/domain/tenancy/changeMemberRole';
 import { createTenant } from '@/lib/domain/tenancy/createTenant';
+import {
+  deactivateMember,
+  reactivateMember,
+} from '@/lib/domain/tenancy/deactivateMember';
+import {
+  createLocation,
+  deleteLocation,
+  listLocations,
+  updateLocation,
+} from '@/lib/domain/tenancy/locations';
+import {
+  countActiveOwners,
+  listMembers,
+  loadMember,
+  updateMemberDetails,
+} from '@/lib/domain/tenancy/members';
+import {
+  listReferenceData,
+  listTimeZones,
+  type ReferenceData,
+} from '@/lib/domain/tenancy/referenceData';
+import { setStaffServices } from '@/lib/domain/tenancy/setStaffServices';
+import {
+  loadBusinessSettings,
+  updateBusinessSettings,
+} from '@/lib/domain/tenancy/updateBusinessSettings';
 import {
   ForbiddenError,
   TenantExistsError,
@@ -37,14 +74,26 @@ import {
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import {
   acceptInvitationInput,
+  applyTemplateInput,
+  changeMemberRoleInput,
+  createLocationInput,
+  createServiceInput,
   createTenantInput,
+  deleteLocationInput,
+  disableTwoFactorInput,
   inviteMemberInput,
+  memberIdInput,
   requestResetInput,
   resetPasswordInput,
+  setStaffServicesInput,
   signInInput,
   signUpInput,
   slugify,
+  updateBusinessSettingsInput,
+  updateLocationInput,
+  updateMemberInput,
   updateProfileInput,
+  verifyTwoFactorInput,
 } from '@/lib/domain/tenancy/schema';
 import { updateMemberProfile } from '@/lib/domain/tenancy/updateProfile';
 import { runAction, validationFailure, type ActionResult } from './result';
@@ -514,4 +563,565 @@ export async function inviteMemberHandler(
       data: { token: result.token, invitationId: result.invitationId },
     };
   });
+}
+
+// ---------------------------------------------------------------------
+// Phase 3 additions (T-C): team management, business/location
+// settings, onboarding writes, two-factor. Same core contract as
+// above: resolve → authorise (capability BEFORE parse, plus the
+// exact-owner post-parse check where the requested role matters) →
+// parse → domain inside withTenant (RLS backstops). The plain
+// load* functions at the end are server reads for pages (not
+// actions): they resolve the context and run the domain loaders.
+
+export interface TeamActionDeps {
+  resolveContext?: ResolveContextFn;
+  runWithTenant?: RunWithTenantFn;
+  runPrivileged?: RunPrivilegedFn;
+}
+
+function tenantInput(ctx: SessionContext) {
+  if (!ctx.tenantId || !ctx.memberId) {
+    throw new UnauthenticatedError();
+  }
+  return {
+    tenantId: ctx.tenantId,
+    memberId: ctx.memberId,
+    role: ctx.role,
+    actorType: 'member' as const,
+    userId: ctx.userId,
+  };
+}
+
+export async function changeMemberRoleHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof changeMemberRole>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'team:role');
+    const parsed = changeMemberRoleInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    if (parsed.data.role === 'owner' && ctx.role !== 'owner') {
+      throw new ForbiddenError('Only an owner can make someone an owner');
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      changeMemberRole(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+// Self-deactivation needs no capability (workflow §3) but the
+// members UPDATE policy requires team:write, so the self leg runs
+// the privileged executor with id+tenant pinned — the same
+// deliberate exception as updateProfileHandler. The payload peek
+// (memberId === actor) happens AFTER session resolution and only
+// selects the path; the domain re-checks self/last-owner either way.
+export async function deactivateMemberHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof deactivateMember>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    const input = tenantInput(ctx);
+    const peeked =
+      raw && typeof raw === 'object'
+        ? (raw as { memberId?: unknown }).memberId
+        : undefined;
+    const isSelf = peeked === ctx.memberId;
+    if (!isSelf) {
+      requireCapability(ctx, 'team:write');
+    }
+    const parsed = memberIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    if (parsed.data.memberId === ctx.memberId) {
+      const runPrivileged = deps.runPrivileged ?? withPrivileged;
+      const result = await runPrivileged(async ({ db }) =>
+        deactivateMember(
+          { ...input, db },
+          parsed.data,
+        ),
+      );
+      return { ok: true, data: result };
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(input, async (tenantCtx) =>
+      deactivateMember(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function reactivateMemberHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof reactivateMember>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'team:write');
+    const parsed = memberIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      reactivateMember(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function setStaffServicesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setStaffServices>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'team:write');
+    const parsed = setStaffServicesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      setStaffServices(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateMemberHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ memberId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'team:write');
+    const parsed = updateMemberInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateMemberDetails(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateBusinessSettingsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<Awaited<ReturnType<typeof updateBusinessSettings>>>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = updateBusinessSettingsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateBusinessSettings(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function createLocationHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ locationId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = createLocationInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      createLocation(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateLocationHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ locationId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = updateLocationInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateLocation(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function deleteLocationHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof deleteLocation>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = deleteLocationInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      deleteLocation(tenantCtx, parsed.data.locationId),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function applyTemplateHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof applyTemplate>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = applyTemplateInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      applyTemplate(tenantCtx, parsed.data.segment),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function createServiceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ serviceId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = createServiceInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      createServiceManual(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+// Two-factor cores: session-required, self-only (the port acts on
+// the caller's own session). Provider failures surface as
+// provider_unavailable with the domain's generic sentence.
+export async function enableTwoFactorHandler(
+  deps: SessionPortDeps,
+): Promise<ActionResult<{ factorId: string; secret: string; uri: string }>> {
+  return runAction(async () => {
+    await (deps.resolveContext ?? defaultResolveContext)();
+    const result = await enrollTotpFlow(deps.port);
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: 'provider_unavailable',
+        message: result.message,
+      };
+    }
+    return { ok: true, data: result.data };
+  });
+}
+
+export async function verifyTwoFactorHandler(
+  deps: SessionPortDeps,
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    await (deps.resolveContext ?? defaultResolveContext)();
+    const parsed = verifyTwoFactorInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const result = await verifyTotpFlow(deps.port, parsed.data);
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: 'provider_unavailable',
+        message: result.message,
+      };
+    }
+    return { ok: true, data: null };
+  });
+}
+
+export async function disableTwoFactorHandler(
+  deps: SessionPortDeps,
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    await (deps.resolveContext ?? defaultResolveContext)();
+    const parsed = disableTwoFactorInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const result = await disableTotpFlow(deps.port, parsed.data.factorId);
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: 'provider_unavailable',
+        message: result.message,
+      };
+    }
+    return { ok: true, data: null };
+  });
+}
+
+// --- Page loaders (plain server reads, not actions) ---
+
+export interface LoaderDeps {
+  resolveContext?: ResolveContextFn;
+  runWithTenant?: RunWithTenantFn;
+  runPrivileged?: RunPrivilegedFn;
+  port?: SupabaseAuthPort;
+}
+
+export interface ShellData {
+  userId: string;
+  tenantId: string | null;
+  memberId: string | null;
+  role: SessionContext['role'];
+  displayName: string;
+  email: string;
+  tenantName: string | null;
+}
+
+export async function loadShellData(
+  deps: LoaderDeps = {},
+): Promise<ShellData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  if (!ctx.userId) {
+    throw new UnauthenticatedError();
+  }
+  if (ctx.tenantId && ctx.memberId) {
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const member = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+      const members = (await tenantCtx.db.execute(sql`
+        select display_name, email::text as email
+          from public.members
+         where id = ${ctx.memberId} and tenant_id = ${ctx.tenantId}
+         limit 1
+      `)) as unknown as Array<{ display_name: string; email: string }>;
+      const tenants = (await tenantCtx.db.execute(sql`
+        select name from public.tenants where id = ${ctx.tenantId} limit 1
+      `)) as unknown as Array<{ name: string }>;
+      return {
+        displayName: members[0]?.display_name ?? '',
+        email: members[0]?.email ?? '',
+        tenantName: tenants[0]?.name ?? null,
+      };
+    });
+    return { ...ctx, userId: ctx.userId, ...member } as ShellData;
+  }
+  const port = deps.port ?? createSupabaseAuthPort();
+  const user = await port.getUser();
+  return {
+    userId: ctx.userId,
+    tenantId: null,
+    memberId: null,
+    role: null,
+    displayName: user?.displayName?.trim() || 'Your account',
+    email: user?.email ?? '',
+    tenantName: null,
+  };
+}
+
+export type OnboardingLoadResult =
+  | { tenantless: true; referenceData: ReferenceData }
+  | {
+      tenantless: false;
+      data: Awaited<ReturnType<typeof loadOnboardingData>>;
+      referenceData: ReferenceData;
+    };
+
+export async function loadOnboardingPageData(
+  deps: LoaderDeps = {},
+): Promise<OnboardingLoadResult> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  if (!ctx.tenantId || !ctx.memberId) {
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const referenceData = await runPrivileged(({ db }) =>
+      listReferenceData(db),
+    );
+    return { tenantless: true, referenceData };
+  }
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    const data = await loadOnboardingData(tenantCtx);
+    const referenceData = await listReferenceData(tenantCtx.db);
+    return { tenantless: false as const, data, referenceData };
+  });
+}
+
+export interface ServiceOption {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  priceMinorUnits: number;
+}
+
+async function listServiceOptions(
+  db: import('@/lib/domain/tenancy/context').Tx,
+  tenantId: string,
+): Promise<ServiceOption[]> {
+  const rows = (await db.execute(sql`
+    select id::text as id, name, duration_minutes, price_minor
+      from public.services
+     where tenant_id = ${tenantId} and archived_at is null
+     order by position asc, created_at asc
+  `)) as unknown as Array<{
+    id: string;
+    name: string;
+    duration_minutes: number;
+    price_minor: number;
+  }>;
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    durationMinutes: row.duration_minutes,
+    priceMinorUnits: row.price_minor,
+  }));
+}
+
+export async function loadTeamData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    members: await listMembers(tenantCtx),
+    services: await listServiceOptions(tenantCtx.db, tenantCtx.tenantId),
+  }));
+}
+
+export async function loadMemberData(deps: LoaderDeps, memberId: string) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    member: await loadMember(tenantCtx, memberId),
+    services: await listServiceOptions(tenantCtx.db, tenantCtx.tenantId),
+    ownerCount: await countActiveOwners(tenantCtx),
+    actorMemberId: tenantCtx.memberId ?? '',
+  }));
+}
+
+export async function loadBusinessSettingsPageData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    settings: await loadBusinessSettings(tenantCtx),
+    referenceData: await listReferenceData(tenantCtx.db),
+  }));
+}
+
+export async function loadLocationsPageData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    locations: await listLocations(tenantCtx),
+    timeZones: await listTimeZones(tenantCtx.db),
+  }));
+}
+
+export interface AccountMember {
+  displayName: string;
+  email: string;
+  timezone: string | null;
+  locale: string | null;
+  theme: string;
+  density: string;
+  timeFormat: string;
+  role: string | null;
+}
+
+export async function loadAccountPageData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  // Factors load over the port; a throwing (unconfigured) port is an
+  // honest card state, not a page failure.
+  let factors: MfaFactor[] = [];
+  let twoFactorUnconfigured = false;
+  try {
+    const port = deps.port ?? createSupabaseAuthPort();
+    const result = await listTotpFactorsFlow(port);
+    if (result.ok) {
+      factors = result.data;
+    } else {
+      twoFactorUnconfigured = true;
+    }
+  } catch {
+    twoFactorUnconfigured = true;
+  }
+
+  if (!ctx.tenantId || !ctx.memberId) {
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const timeZones = await runPrivileged(({ db }) => listTimeZones(db));
+    return {
+      member: null as AccountMember | null,
+      timeZones,
+      factors,
+      twoFactorUnconfigured,
+    };
+  }
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  const loaded = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    const rows = (await tenantCtx.db.execute(sql`
+      select display_name, email::text as email, timezone, locale,
+             theme, density, time_format, role::text as role
+        from public.members
+       where id = ${ctx.memberId} and tenant_id = ${ctx.tenantId}
+       limit 1
+    `)) as unknown as Array<{
+      display_name: string;
+      email: string;
+      timezone: string | null;
+      locale: string | null;
+      theme: string;
+      density: string;
+      time_format: string;
+      role: string | null;
+    }>;
+    const row = rows[0];
+    return {
+      member: row
+        ? ({
+            displayName: row.display_name,
+            email: row.email,
+            timezone: row.timezone,
+            locale: row.locale,
+            theme: row.theme,
+            density: row.density,
+            timeFormat: row.time_format,
+            role: row.role,
+          } satisfies AccountMember)
+        : null,
+      timeZones: await listTimeZones(tenantCtx.db),
+    };
+  });
+  return { ...loaded, factors, twoFactorUnconfigured };
 }

@@ -74,7 +74,7 @@ export const TabsContent = forwardRef<
   return (
     <TabsPrimitive.Content
       ref={ref}
-      className={cn('pt-4 outline-none', className)}
+      className={cn('pt-4 text-text-primary outline-none', className)}
       {...props}
     />
   );

@@ -17,7 +17,10 @@ import { focusRing } from './focus';
 // Content is caller-supplied (children = menu items incl. sign-out)
 // — this component imports no auth code; the shell composes it.
 // `variant="rail"` renders the avatar-only trigger for the 64px
-// rail; labels stay available via aria-label.
+// rail, with an sr-only "Account menu for …" name. No aria-label on
+// the trigger in either variant: the accessible name must contain
+// all visible text (SC 2.5.3), so expanded takes its name from the
+// visible name/email content instead.
 
 export interface AccountMenuProps {
   name: string;
@@ -41,13 +44,15 @@ export function AccountMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Account menu for ${name}`}
           className={cn(
             `flex w-full items-center gap-2 rounded-md px-2 py-1.5 transition-colors duration-120 ease-out hover:bg-bg-hover ${focusRing}`,
             rail && 'justify-center px-1',
             className,
           )}
         >
+          {rail ? (
+            <span className="sr-only">Account menu for {name}</span>
+          ) : null}
           <Avatar name={name} size={32} />
           {rail ? null : (
             <>

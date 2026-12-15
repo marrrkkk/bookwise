@@ -14,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof Card>;
 
 function Shell({ children }: { children: ReactNode }) {
-  return <div className="w-80 bg-bg-canvas p-4">{children}</div>;
+  return <div className="w-full max-w-80 bg-bg-canvas p-4">{children}</div>;
 }
 
 export const Default: Story = {
