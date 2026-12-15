@@ -58,7 +58,10 @@ export function readStoryEntries(): StoryIndexResult {
 }
 
 export function storyUrl(id: string, theme: string, density: string): string {
-  return `${STORYBOOK_BASE_URL}/iframe.html?id=${id}&viewMode=story&globals=theme:${theme},density:${density}`;
+  // Storybook 11 separates multiple globals with ';' (a comma becomes
+  // part of the first global's value and silently falls back to the
+  // toolbar default — dark checks then time out or run light).
+  return `${STORYBOOK_BASE_URL}/iframe.html?id=${id}&viewMode=story&globals=theme:${theme};density:${density}`;
 }
 
 export async function gotoStory(
