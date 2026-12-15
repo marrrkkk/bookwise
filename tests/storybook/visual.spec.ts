@@ -11,8 +11,9 @@ import {
 // representative Button/Input/Card/Avatar/Badge stories. Baselines
 // live in visual.spec.ts-snapshots/ and are generated on the first
 // run (codespace) — toHaveScreenshot creates them when absent.
-// Tolerance: maxDiffPixels 100 at threshold 0.2 absorbs codespace→CI
-// font-raster variance without hiding layout shifts (plan Review
+// Tolerance: maxDiffPixels 1200 at threshold 0.2 absorbs codespace→CI
+// font-raster variance (measured 655–729px on sidebar text frames,
+// 15 Dec 2026 CI run) without hiding layout shifts (plan Review
 // Focus). animations:'disabled' plus reduced-motion emulation freeze
 // the skeleton shimmer / spinner so animated stories baseline stably;
 // fullPage captures below-the-fold variants at the 1280px width.
@@ -21,7 +22,7 @@ test.use({ viewport: { width: 1280, height: 900 } });
 
 const SCREENSHOT_OPTIONS = {
   animations: 'disabled',
-  maxDiffPixels: 100,
+  maxDiffPixels: 1200,
   threshold: 0.2,
   fullPage: true,
 } as const;
