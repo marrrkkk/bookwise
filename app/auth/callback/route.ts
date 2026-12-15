@@ -15,9 +15,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(loginError);
   }
 
-  const { error } = await createSupabaseAuthPort().exchangeCodeForSession(
-    code,
-  );
+  // The port factory throws when Supabase env is unconfigured (G3),
+  // and the exchange can throw on network/provider failure — every
+  // throw lands on the same error redirect as a returned error.
+  let error: string | null;
+  try {
+    ({ error } = await createSupabaseAuthPort().exchangeCodeForSession(
+      code,
+    ));
+  } catch {
+    return NextResponse.redirect(loginError);
+  }
   if (error) {
     return NextResponse.redirect(loginError);
   }
