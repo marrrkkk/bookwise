@@ -29,7 +29,7 @@ distributed component is a new way to be wrong about both.
                            └──────────┼──────────────┼────────────────┘
                                       │              │
                         ┌─────────────▼───┐   ┌──────▼──────────────┐
-                        │  Postgres 17+   │   │  Job runner          │
+                        │  Postgres 19+   │   │  Job runner          │
                         │  RLS · exclusion│   │  (separate process,  │
                         │  constraints    │   │   same codebase)     │
                         └─────────────────┘   └──────┬──────────────┘
@@ -243,7 +243,7 @@ job sync.pull(memberId)
 
 | Environment | App | Database | Purpose |
 |---|---|---|---|
-| Codespace | `next dev` + Postgres 17 in the container (2-core) | The container's Postgres | Development — the only development environment (`09-delivery/04-codespaces.md`) |
+| Codespace | `next dev` + Postgres 19 in the container (2-core) | The container's Postgres | Development — the only development environment (`09-delivery/04-codespaces.md`) |
 | Preview (per PR) | Vercel preview or a container | Branch database or a schema-per-preview | Review, E2E |
 | Staging | Production image | Separate DB, Stripe test mode, sandbox email/SMS | Release rehearsal, manual QA |
 | Production | Production image, ≥ 2 instances | Managed Postgres with PITR | Live |

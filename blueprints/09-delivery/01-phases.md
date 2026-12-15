@@ -51,10 +51,10 @@ govern; building it first produces a rules engine with no callers and no test da
 
 | Deliverable | Exit criterion |
 |---|---|
-| Repository, Next.js 15 + TS, Tailwind v4, ESLint flat config, Prettier, husky | `npm run verify` runs lint + typecheck |
+| Repository, Next.js 16 + TS, Tailwind v4, ESLint flat config, Prettier, husky | `npm run verify` runs lint + typecheck |
 | `styles/tokens.css` with every token from `03-design/02-tokens-color.md`, `03-typography.md`, `04-spacing-layout-grid.md` | `scripts/verify-contrast.ts` passes; the committed contrast matrix matches its output |
 | `next.config.js` with the image, font, and CSP configuration | A build succeeds |
-| Postgres 17 in the container (`scripts/db-init.sh`), with `btree_gist` | `npm run db:reset` applies migration 0001, and it survives a codespace stop |
+| Postgres 19 in the container (`scripts/db-init.sh`), with `btree_gist` | `npm run db:reset` applies migration 0001, and it survives a codespace stop |
 | Drizzle configured; the migration runner; the `schema.sql` snapshot check | `found-03`, `found-04` pass |
 | CI: lint, typecheck, unit, db, build, bundle size, contrast | A red PR on `main` is impossible |
 | Lint rules: no arbitrary values, no literal colours, no `Date`, no money maths, `lib/db` allow-list, service-role guard | The lint fixtures `found-08` … `found-13` pass |

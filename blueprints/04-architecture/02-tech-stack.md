@@ -11,31 +11,40 @@ the same pull request. "I prefer X" is not a reason; a measured limitation is.
 
 | Layer | Choice | Version floor | Why this, and not the alternative |
 |---|---|---|---|
-| Language | **TypeScript** | 5.6 | One language across the boundary; the domain model is shared between server and client without a schema-translation layer |
-| Runtime | **Node.js** | 22 LTS | Native `fetch`, stable test runner, `Temporal` available via polyfill, no cold-start penalty |
-| Framework | **Next.js (App Router)** | 15 | Server Components let the availability query and the HTML be produced in one round trip; Server Actions remove the duplicated REST layer for our own UI; route groups and intercepting routes give us the drawer routing the calendar needs `[S-5]` |
-| UI library | **React** | 19 (via Next) | — |
-| Styling | **Tailwind CSS v4** with `@theme` tokens | 4.0 | Tokens compile to CSS variables, so the design system is the source of truth for both utilities and inline values `[S-20]` |
+| Language | **TypeScript** | 7.0 | One language across the boundary; the domain model is shared between server and client without a schema-translation layer |
+| Runtime | **Node.js** | 26 LTS | Native `fetch`, stable test runner, `Temporal` available via polyfill, no cold-start penalty |
+| Framework | **Next.js (App Router)** | 16 | Server Components let the availability query and the HTML be produced in one round trip; Server Actions remove the duplicated REST layer for our own UI; route groups and intercepting routes give us the drawer routing the calendar needs `[S-5]` |
+| UI library | **React** | 19.3 (via Next) | — |
+| Styling | **Tailwind CSS v4** with `@theme` tokens | 4.3 | Tokens compile to CSS variables, so the design system is the source of truth for both utilities and inline values `[S-20]` |
 | Components | **shadcn/ui** (open code) + **Radix primitives** | current | We own the component source; Radix supplies correct ARIA behaviour for dialogs, menus, popovers, comboboxes `[S-6]` |
 | Forms | **react-hook-form** + **zod** | current | Uncontrolled inputs keep the dense forms fast; one schema validates client and server |
-| Database | **PostgreSQL** | 17 (19 preferred) | Range types + `EXCLUDE USING GIST` give a real double-booking guarantee `[S-2]`; `btree_gist` allows equality-plus-overlap `[S-3]`; RLS gives per-tenant isolation in the database `[S-4]` |
+| Database | **PostgreSQL** | 19 | Range types + `EXCLUDE USING GIST` give a real double-booking guarantee `[S-2]`; `btree_gist` allows equality-plus-overlap `[S-3]`; RLS gives per-tenant isolation in the database `[S-4]` |
 | Migrations | **Drizzle Kit** (SQL-first, checked-in `.sql`) | current | Migrations are reviewed as SQL. The ORM is a typing convenience, never the schema's owner |
 | Query layer | **Drizzle ORM** for typed queries + raw SQL for the scheduling and reporting queries | current | Hand-written SQL wherever the query planner matters; no abstraction over the availability query |
 | Validation | **zod** | current | — |
 | Auth | **Supabase Auth** (email+password, Google OAuth, magic link) with server-side session verification | current | Managed, and — decisively — its JWT is what RLS policies read `[S-4]`. Rolling our own auth would mean either bypassing RLS or duplicating identity |
 | Hosting | **Vercel** (app) + **Supabase** (Postgres, auth, storage, realtime) | — | Managed Postgres with PITR and a pooler; no infrastructure to operate |
-| Payments | **Stripe Connect** (Express accounts) + Payment Intents, Setup Intents, Checkout/Elements | API `2026-*` | The tenant is the merchant of record; Bookwise never holds funds `[S-18]` |
+| Payments | **Stripe Connect** (Express accounts) + Payment Intents, Setup Intents, Checkout/Elements | API `2026-11-18.endive` | The tenant is the merchant of record; Bookwise never holds funds `[S-18]` |
 | Email | **Amazon SES** behind an adapter (`lib/comms/email`) | — | Cheap at volume, and the adapter means a swap to Resend costs one file |
 | SMS | **Twilio** behind an adapter (`lib/comms/sms`) | — | Widest country coverage for the target markets |
 | Files | **Supabase Storage** (S3-compatible) | — | Service images, logos, form attachments |
 | Jobs | **Postgres-backed queue** (`jobs` table + `SELECT … FOR UPDATE SKIP LOCKED`), run by a separate process | — | Transactional with the booking, no extra infrastructure (ADR-0007) |
-| Date/time | **`Temporal`** (native, or `temporal-polyfill` where absent) | polyfill 0.3+ | DST-correct, zone-aware, now standard in ECMAScript 2026 `[S-12]`; `Date` arithmetic is banned in domain code |
+| Date/time | **`Temporal`** (native, or `temporal-polyfill` where absent) | polyfill 1.0 | DST-correct, zone-aware, now standard in ECMAScript 2026 `[S-12]`; `Date` arithmetic is banned in domain code |
 | Testing | **Vitest** (unit), **Testcontainers + pgTAP-style SQL assertions** or **Supabase local** (database), **Playwright** (E2E), **Storybook + test-runner** (components) | current | Each layer tests what only it can test |
 | Lint/format | **ESLint** (flat config) + **Prettier** + `eslint-plugin-jsx-a11y` + custom rules | — | The design system and a11y are enforced by the build, not by review |
 | Observability | **OpenTelemetry** traces → provider of record; structured JSON logs; Sentry for errors | — | — |
 | Charts | **Recharts** (composable primitives) | current | We need direct labels and accessible table fallbacks, not a chart DSL |
 | Icons | **Lucide** | current | One family, tree-shaken |
 | Email templates | **React Email** | current | Real components, previewable, and the same token file feeds them |
+
+**Versions checked 15 December 2026** (npm registry `latest`, nodejs.org, postgresql.org, Stripe docs; ADR-0021):
+Node 26.15 LTS · PostgreSQL 19.0 · Stripe API `2026-11-18.endive` (stripe-node 23.3.0) · Drizzle ORM 0.45.4 / Drizzle Kit 0.31.11 ·
+zod 4.6.7 · react-hook-form 7.93.0 · `@supabase/supabase-js` 2.120.0 · temporal-polyfill 1.0.9 · Vitest 5.1.2 ·
+Playwright 1.66.0 · Storybook 11.0.5 · ESLint 10.17.0 · Prettier 3.10.3 · `eslint-plugin-jsx-a11y` 6.10.2 ·
+Recharts 3.11.3 · `lucide-react` 1.91.0 · React Email 6.11.20 (`@react-email/components` 1.0.12) ·
+`@sentry/nextjs` 11.27.0 · `@opentelemetry/api` 1.10.0 · Radix primitives at their latest per-package versions
+(e.g. dialog/popover 1.3.4, dropdown-menu 2.2.4, select 2.4.4). shadcn/ui is open code copied into the repo, so it has no
+pinned version. These are the floors above, not the pins: exact versions live in `package.json`/`package-lock.json` (§3).
 
 ---
 
@@ -69,6 +78,9 @@ Each of these is a decision, and a reviewer should ask about it rather than assu
 4. **Postgres minor** upgrades are applied by the provider; major upgrades are planned with a read
    replica promotion and a migration rehearsal on staging.
 5. **Stripe API version** is pinned in the SDK initialisation; upgrading it is a task, not an accident.
+6. **Floors are re-checked** against registry `latest` at the Phase 0 scaffold and with each quarterly Node upgrade.
+   If a hosted provider (Supabase, Vercel) does not yet offer a floor's major version, the phase report records the
+   deviation and uses the provider's latest offered major — the floor is never silently downgraded in code.
 
 ---
 

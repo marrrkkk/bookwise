@@ -8,8 +8,8 @@
 
 | Environment | URL | App | Database | Providers | Purpose |
 |---|---|---|---|---|---|
-| **Codespace** (`standardLinux32gb`, 2-core) | `*.app.github.dev:3000` (public port) | `next dev` | Postgres 17 in the container | Stripe test, sandbox email/SMS with a console adapter | **The only development environment.** See `04-codespaces.md` |
-| **CI** (GitHub Actions) | — | A production build | A Postgres 17 service container | Stripe test (fixtures) | Lint, all tests, the build, axe, budgets |
+| **Codespace** (`standardLinux32gb`, 2-core) | `*.app.github.dev:3000` (public port) | `next dev` | Postgres 19 in the container | Stripe test, sandbox email/SMS with a console adapter | **The only development environment.** See `04-codespaces.md` |
+| **CI** (GitHub Actions) | — | A production build | A Postgres 19 service container | Stripe test (fixtures) | Lint, all tests, the build, axe, budgets |
 | **Preview** | `pr-{n}.preview.bookwise.app` | The production image built from the PR | A dedicated database per PR (created in CI, dropped when the PR closes) | Stripe test, sandbox | Review, E2E, a11y run |
 | **Staging** | `staging.bookwise.app` | The production image | A separate database with a seeded copy of a sanitised production snapshot | Stripe test, real email/SMS to a test list | Release rehearsal, load, manual QA |
 | **Production** | `app.bookwise.app` | The production image, ≥ 2 instances, plus the job runner | Managed Postgres with PITR | Stripe live, real email/SMS | Live |
@@ -18,7 +18,7 @@
 
 | Rule | Reason |
 |---|---|
-| **There is no local development environment** | Every phase is built in a Codespace and every automated check runs in Actions (`04-codespaces.md` §1) |
+| **There is no local development environment (runtime)** | Nothing is installed or run on a laptop — a low-resource laptop may only create/edit text files in a lightweight editor and sync by git (`04-codespaces.md` §2.1); every run and automated check is in a Codespace or Actions |
 | Preview databases are created and destroyed by CI, never shared | A shared preview database makes E2E tests interfere with each other and with reviewers |
 | Staging uses production-shaped data, sanitised | A schema that works on empty data is not tested |
 | Production data never leaves production except as a sanitised snapshot | Health-adjacent data |

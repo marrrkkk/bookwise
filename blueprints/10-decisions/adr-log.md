@@ -335,7 +335,7 @@ actually restore the state.
 
 ## ADR-0019 · GitHub Codespaces on the 2-core machine, and no local development
 
-**Status:** Accepted · **Date:** Phase 0 · **Evidence:** `[S-23]`, `[S-24]`, `[S-25]`
+**Status:** Accepted, superseded **in part** by ADR-0021 · **Date:** Phase 0 · **Evidence:** `[S-23]`, `[S-24]`, `[S-25]`
 
 **Context.** The build runs from a phone. There is no laptop to install Node, Postgres or Docker on, and no
 continuous connection. A GitHub Free personal account includes 120 core-hours and 15 GB-month of Codespaces
@@ -393,6 +393,45 @@ reference is committed, and no more than ten consecutive words of a reference's 
 - A design system of our own invention with no reference: it produces the mediocre screens that this decision
   exists to avoid, and it has no way to tell whether it is right.
 - Screenshots as the design record: they stale within a release and cannot be re-verified.
+
+---
+
+## ADR-0021 · Editor-only low-resource laptop, and stack floors at the latest versions
+
+**Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** npm registry `latest`, nodejs.org, postgresql.org,
+Stripe docs (checked 15 December 2026); `[S-23]`, `[S-24]`
+
+**Context.** ADR-0019 assumed the build runs from a phone with no laptop at all. The working machine is now a
+laptop with limited resources: running Node, Postgres, Docker or a dev server locally can slow it or crash it,
+while creating/editing text files costs almost nothing. Separately, the floors in `02-tech-stack.md` had gone stale
+(TypeScript 5.6, Node 22, Next.js 15, PostgreSQL 17) while newer majors are current.
+
+**Decision.**
+- **Runtime unchanged, editing split (supersedes ADR-0019 in part).** The laptop is editor+git only: a clone and a
+  lightweight editor create/edit files locally, committed and pushed in small commits; the Codespace pulls
+  (`git pull --ff-only`) before every run. Nothing is installed or run locally (`09-delivery/04-codespaces.md` §2.1).
+  Work needing many feedback rounds is edited inside the Codespace (`github.dev`) instead of round-tripping.
+- **Version floors are the latest checked 15 December 2026** (`04-architecture/02-tech-stack.md` §1): Node 26 LTS,
+  PostgreSQL 19, TypeScript 7.0, Next.js 16, React 19.3, Tailwind CSS 4.3, zod 4, Drizzle ORM 0.45 / Kit 0.31,
+  Stripe API `2026-11-18.endive`, temporal-polyfill 1.0, Vitest 5, Playwright 1.66, Storybook 11, ESLint 10,
+  Prettier 3.10, Recharts 3, `lucide-react` 1.91, React Email 6, Sentry 11. Exact pins remain in
+  `package.json`/`package-lock.json` (`02-tech-stack.md` §3).
+
+**Consequences.**
+- The laptop never carries the stack's resource load, and editing with the Codespace stopped spends none of the
+  60-hour budget (`04-codespaces.md` §1).
+- Sync discipline is now load-bearing: pull before editing, push before running, LF discipline on Windows. A stale
+  or unpushed run is the new failure mode the phone-only loop did not have.
+- The major-version jumps (TypeScript 7, Next.js 16, zod 4, Vitest 5, Storybook 11, ESLint 10) must be verified
+  together at the Phase 0 scaffold; the floors do not guarantee the template defaults compose.
+- If a hosted provider does not yet offer PostgreSQL 19, the deviation is recorded in the phase report
+  (`02-tech-stack.md` §3 rule 6), not silently coded around.
+
+**Rejected.**
+- A full local development install: the resource problem that prompted this ADR.
+- Editing only inside the Codespace, always: it spends compute hours on text work; kept for many-round debugging.
+- Staying on the old floors (Node 22 / Next.js 15 / PostgreSQL 17): stale at scaffold time for no measured reason.
+- Node 27 (Current/alpha): not an LTS line; the latest LTS is the floor.
 
 ---
 

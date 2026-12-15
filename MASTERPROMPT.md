@@ -168,7 +168,7 @@ the build. Read them twice.
 
 | Rule | Enforcement |
 |---|---|
-| **Everything runs in GitHub Codespaces. There is no local install of anything.** | Review; `04-codespaces.md` §1 |
+| **Everything runs in GitHub Codespaces. There is no local install of anything.** A low-resource laptop may hold a clone and a lightweight editor to create/edit files; nothing is installed or run locally — run/test/build only in Codespaces or CI | Review; `04-codespaces.md` §1, §2.1 |
 | The machine is the **2-core** tier (`standardLinux32gb`): 60 active hours a month from the free 120 core-hours | `hostRequirements` in `devcontainer.json` |
 | Automated checks run in **GitHub Actions**, not in the codespace | Review; a PR that runs the full suite in a codespace is rejected |
 | Postgres runs **in the container**, never Docker-in-Docker | Review |

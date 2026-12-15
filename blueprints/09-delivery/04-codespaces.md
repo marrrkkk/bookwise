@@ -3,8 +3,10 @@
 **Status:** Normative · **Owner:** `09-delivery` · **Evidence:** `[S-23]`, `[S-24]` (GitHub Codespaces billing
 and dev containers, read December 2026)
 
-**There is no local install. Every phase is built, tested and previewed inside a GitHub Codespace, driven from a
-phone.** No Node on a laptop, no Postgres on a laptop, no Docker Desktop, no "it works on my machine".
+**There is no local install and nothing runs locally. Every phase is run, tested and previewed inside a GitHub
+Codespace.** A low-resource laptop may be used only as a lightweight text editor plus git — files are created and
+edited locally, committed and pushed, then pulled and run in the Codespace (§2.1). No Node on a laptop, no Postgres
+on a laptop, no Docker Desktop, no dev server or test run on a laptop, no "it works on my machine".
 
 This is a constraint with a cost — 120 core-hours a month on a free account — and this document is the plan for
 living inside it.
@@ -68,7 +70,8 @@ possible (§4.1).
 
 | Work | Runs in | Why |
 |---|---|---|
-| Editing, the dev server, a visual check, Postgres, a single Playwright test | **The codespace** | Needs an interactive session |
+| Creating/editing files (text only, lightweight editor) | **The laptop, or `github.dev` in the codespace** | §2.1 — the laptop has limited resources and must never run the stack |
+| The dev server, a visual check, Postgres, a single Playwright test | **The codespace** | Needs an interactive session |
 | `next build`, the full test suite, ESLint over everything, Storybook build, axe over every route, visual regression, the bundle budget | **GitHub Actions** | Free on a public repository, and it does not spend codespace hours |
 | The preview the user looks at | **The forwarded port, in this app's in-app browser** | The code runs in the cloud; the screen is on the phone |
 | Anything that needs 30+ minutes of compute | **GitHub Actions** | A codespace cannot afford it |
@@ -76,6 +79,29 @@ possible (§4.1).
 The repository is **public**, so GitHub Actions is free for it (`[S-25]`): standard runners on a public repository
 do not consume the included Actions minutes. That is the reason the repository is public, and it is a product
 decision recorded here.
+
+### 2.1 Editing on a low-resource laptop (editor only, nothing installed)
+
+The laptop is too small to run this stack — a local Node/Postgres/Docker/dev-server load can slow it or crash it —
+so it never runs the stack. It only creates text:
+
+| On the laptop | In the Codespace |
+|---|---|
+| Clone, lightweight editor, `git add/commit/push` | `git pull --ff-only`, dev server, Postgres, tests, builds |
+
+1. **Nothing is installed locally** — no Node, no npm packages, no Postgres, no Docker, no Playwright. Only git and
+   an editor.
+2. **Sync by git, in small commits** (AGENTS.md §5): pull before an edit batch, commit and push after it. The
+   Codespace pulls before every run — running tests against unpushed local files tests nothing, and running against
+   stale pushed code is the same failure.
+3. **Stop the Codespace while editing locally** — editing with it stopped costs no compute hours; start it to run.
+4. **Many feedback rounds → edit inside the Codespace instead** (`github.dev`/browser VS Code — still only a
+   browser tab on the laptop). A push/pull round-trip per fix is the slow path; one or two runs per batch is not.
+5. **Line endings:** commit LF only (local `core.eol=lf`, and a checked-in `.gitattributes` from Phase 0) — CRLF
+   churn from Windows in a diff is rejected in review.
+
+This amends ADR-0019 in part (ADR-0021): the *runtime* is still Codespaces-only; only text editing may happen on
+the laptop.
 
 ---
 
@@ -116,7 +142,7 @@ the phone without a GitHub login.
 | Profile | Where | Storage cost | When |
 |---|---|---|---|
 | **`default`** — the GitHub default image plus a `postCreateCommand` | `.devcontainer/devcontainer.json` | **None for the container** (`[S-24]`: containers based on the default image are not counted) | The default choice for this project |
-| **`pinned`** — a published devcontainer image, Node 22 | `.devcontainer/pinned/devcontainer.json` | The image's storage is added | Only if the default image's Node version breaks a build |
+| **`pinned`** — a published devcontainer image, Node 26 LTS | `.devcontainer/pinned/devcontainer.json` | The image's storage is added | Only if the default image's Node version breaks a build |
 
 The default image tracks current runtimes, which is a reproducibility risk. It is accepted here because the Node
 version is **pinned in `package.json` (`engines`) and in `.nvmrc`**, and `postCreateCommand` installs that version
@@ -175,17 +201,17 @@ tier**, so the budget in §1 holds without anyone remembering to choose it.
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 1. Node 22, exactly, from the repository's .nvmrc
+# 1. Node 26 LTS, exactly, from the repository's .nvmrc
 source /usr/local/share/nvm/nvm.sh
 nvm install "$(cat .nvmrc)"
 nvm use "$(cat .nvmrc)"
 
-# 2. Postgres 17 in the container — not Docker-in-Docker (§5)
+# 2. Postgres 19 in the container — not Docker-in-Docker (§5)
 sudo install -d -o "$USER" /usr/share/postgresql-common
 sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
 curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
 sudo apt-get update -qq
-sudo apt-get install -y -qq postgresql-17 postgresql-contrib-17
+sudo apt-get install -y -qq postgresql-19 postgresql-contrib-19
 
 # 3. Dependencies, from the lockfile only
 npm ci
@@ -237,8 +263,8 @@ codespace), and it is the single most common way a 2-core environment becomes to
 
 | Option | Memory | Time to first query | Verdict |
 |---|---|---|---|
-| **`postgresql-17` from apt, in the container** | ~120 MB | 15 s on create, 2 s on start | **Chosen** |
-| Docker-in-Docker + `postgres:17` | ~450 MB | 60–120 s (image pull, daemon start) | Rejected |
+| **`postgresql-19` from apt, in the container** | ~120 MB | 15 s on create, 2 s on start | **Chosen** |
+| Docker-in-Docker + `postgres:19` | ~450 MB | 60–120 s (image pull, daemon start) | Rejected |
 | A hosted database | 0 | 2 s | Allowed as a fallback if the container cannot run one (`09-delivery/02` §1) |
 
 `scripts/db-init.sh`:
@@ -293,11 +319,11 @@ runs eleven minutes. Running it in the codespace is for the phase gate, not for 
 
 ```
 # .nvmrc
-22
+26
 ```
 
 ```json
-"engines": { "node": ">=22 <23", "npm": ">=10" }
+"engines": { "node": ">=26 <27", "npm": ">=10" }
 ```
 
 ### 6.2 `next.config.js` — the dev-server memory cap
@@ -350,7 +376,7 @@ comfortable, and it is comfortable only because CI carries the heavy work.**
 
 | Temptation | Cost | Instead |
 |---|---|---|
-| Leaving the codespace open while reading the blueprints | 1 hour of the 60 for an hour of reading | Read on the phone; start the codespace to work |
+| Leaving the codespace open while reading or editing text | 1 hour of the 60 for an hour of reading | Read/edit on the laptop or phone with the codespace stopped (§2.1); start it to run |
 | A `next build` to see whether it compiles | 3–5 minutes, and a chance of `SIGKILL` | Push; read the CI result |
 | Running the full test suite after each small change | 6–9 minutes | `verify:fast`, and let CI run the rest |
 | A second codespace "because the first is slow" | Double the hourly cost | Stop the first; it is the machine, not the codespace |
@@ -404,10 +430,11 @@ to the phone's sleep, not only to closing the tab.
 ## 10. The daily loop
 
 ```
-BEFORE (on the phone, 5 minutes, no compute)
-  read the phase's documents; write the list of files to change in the scratchpad
+BEFORE (on the laptop/phone, no codespace compute)
+  read the phase's documents; write the list of files to change; create/edit the files locally
+  in a lightweight editor with the codespace stopped (§2.1), then commit and push
   ├─ open the codespace
-  └─ one command: npm run db:up
+  └─ two commands: git pull --ff-only, then npm run db:up
 
 WORK (in two batches, 90 minutes total)
   ├─ a batch: migration → domain → action, then `verify:fast` once
@@ -460,7 +487,7 @@ is a reason. "It felt slow" is not.
 | Run a 30-minute job | GitHub Actions |
 | Keep a preview server alive for days | The preview is the forwarded port, started when needed |
 | Hold a secret in the repository | Codespaces secrets (§8) |
-| Be replaced by a local machine | The rule at the top of this document |
+| Be replaced by a local runtime | The laptop is editor+git only (§2.1); every run and test is in the Codespace or CI |
 
 ---
 
