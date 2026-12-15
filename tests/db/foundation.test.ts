@@ -41,11 +41,7 @@ function run(command: string, args: string[]): Promise<CommandResult> {
       { cwd: root, maxBuffer: 10 * 1024 * 1024 },
       (error, stdout, stderr) => {
         resolve({
-          code: error
-            ? typeof error.code === 'number'
-              ? error.code
-              : 1
-            : 0,
+          code: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
           stdout,
           output: `${stdout}\n${stderr}`,
         });
