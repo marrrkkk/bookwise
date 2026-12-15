@@ -24,7 +24,14 @@ export function supabasePublicConfig(): SupabasePublicConfig | null {
     url = env.NEXT_PUBLIC_SUPABASE_URL;
     anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   } catch {
-    return null;
+    // Present-but-invalid (M5): the env schema rejected a value that was
+    // actually set (in practice NEXT_PUBLIC_SUPABASE_URL failing URL
+    // validation). That is a deployment misconfiguration, distinct from
+    // the absent-unconfigured branch below — fail loud at factory time
+    // with the variable named, never the value echoed.
+    throw new Error(
+      'Invalid supabase public env: NEXT_PUBLIC_SUPABASE_URL must be a valid URL',
+    );
   }
   if (!url || !anonKey) {
     return null;

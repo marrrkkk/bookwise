@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   resolveActiveTenant,
+  shouldPersistTenantCookie,
   type Membership,
 } from '../../lib/auth/tenant-resolution';
 
@@ -68,6 +69,55 @@ describe('resolveActiveTenant', () => {
       cookieTenantId: '',
     });
     expect(resolved?.source).toBe('first');
+  });
+
+  it('shouldPersistTenantCookie: param switch always persists, unchanged cookie does not', () => {
+    // Explicit ?tenant= switch persists even when it matches the cookie.
+    expect(
+      shouldPersistTenantCookie({
+        tenantId: TENANT_B,
+        source: 'param',
+        currentCookie: TENANT_B,
+      }),
+    ).toBe(true);
+    // Cookie/first resolutions matching the sent cookie do not rewrite.
+    expect(
+      shouldPersistTenantCookie({
+        tenantId: TENANT_B,
+        source: 'cookie',
+        currentCookie: TENANT_B,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPersistTenantCookie({
+        tenantId: TENANT_A,
+        source: 'first',
+        currentCookie: TENANT_A,
+      }),
+    ).toBe(false);
+    // A changed resolution (stale cookie, first visit) persists.
+    expect(
+      shouldPersistTenantCookie({
+        tenantId: TENANT_A,
+        source: 'first',
+        currentCookie: TENANT_C,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPersistTenantCookie({
+        tenantId: TENANT_A,
+        source: 'first',
+        currentCookie: null,
+      }),
+    ).toBe(true);
+    // No tenant resolved: never persist (proxy clears instead).
+    expect(
+      shouldPersistTenantCookie({
+        tenantId: null,
+        source: null,
+        currentCookie: TENANT_A,
+      }),
+    ).toBe(false);
   });
 
   it('returns null for zero memberships', () => {

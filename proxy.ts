@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { mergeSetCookiesIntoHeader } from './lib/auth/cookies';
 import { isEmbedPath, securityHeaders } from './lib/auth/csp';
 import { listMembershipsForUser } from './lib/auth/memberships';
 import { resolveSessionContext } from './lib/auth/session';
@@ -6,6 +7,7 @@ import { updateSession } from './lib/auth/supabase/middleware';
 import {
   TENANT_COOKIE_MAX_AGE_SECONDS,
   TENANT_COOKIE_NAME,
+  shouldPersistTenantCookie,
 } from './lib/auth/tenant-resolution';
 
 // Next 16 renamed middleware to proxy (plan Ruling 7); this root file is
@@ -13,18 +15,22 @@ import {
 //   1. strip inbound trusted headers, set x-nonce (P2)
 //   2. updateSession: verify + refresh the supabase session (getUser)
 //   3. unauthenticated on a protected path -> redirect /login?next=…
-//   4. tenant resolution (authenticated only): memberships from the DB
-//      -> active tenant -> trusted x-* headers + bw-tenant cookie
-//   5. final NextResponse.next carrying the mutated request headers,
+//   4. tenant resolution (authenticated, non-public-auth paths only):
+//      memberships from the DB -> active tenant -> trusted x-* headers
+//      + bw-tenant cookie (public auth paths skip this, M4)
+//   5. final NextResponse.next carrying the mutated request headers
+//      (rotated session cookies merged into its cookie header, I3),
 //      the session response's rotated cookies, and the CSP headers.
 //
-// Matcher (G1): excludes static assets by extension-at-end (never any
+// Matcher (G1/M4): excludes static assets by extension-at-end (never any
 // dotted path — slugs with dots inside a segment must still match) plus
-// _next internals and favicon.ico. /auth/callback, /api/* and
+// _next internals and favicon.ico. The lookahead sits at path start, so
+// the _next/favicon alternatives are anchored to the first segments as
+// far as matcher syntax allows. /auth/callback, /api/* and
 // /.well-known/* always match (the well-known carve-out keeps
 // /.well-known/*.txt|json routed through the proxy).
 export const PROXY_MATCHER_SOURCE =
-  '/((?!_next/static|_next/image|favicon.ico|(?!\\.well-known/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|txt|xml|json|map)$).*)';
+  '/((?!_next/static|_next/image|favicon\\.ico|(?!\\.well-known/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?|txt|xml|json|map|js|css|pdf)$).*)';
 
 export const PROXY_MATCHER: string[] = [PROXY_MATCHER_SOURCE];
 
@@ -39,8 +45,39 @@ const TRUSTED_HEADERS = [
   'x-actor-type',
 ] as const;
 
+// Pure (I4b): clone incoming headers with every trusted x-* removed;
+// unrelated headers pass through untouched, the input is not mutated.
+export function stripTrustedHeaders(headers: Headers): Headers {
+  const stripped = new Headers(headers);
+  for (const header of TRUSTED_HEADERS) {
+    stripped.delete(header);
+  }
+  return stripped;
+}
+
 function isProtectedPath(pathname: string): boolean {
   return pathname === '/app' || pathname.startsWith('/app/');
+}
+
+// Public auth paths (M4): strip + nonce + session refresh + CSP still
+// run, but DB tenant resolution is skipped — a DB outage must never 500
+// /login for an already signed-in user, and no tenant headers are set.
+// Exact matches for the listed pages; prefix matches for
+// /invite/<token> and /auth/* (callback). /login-evil is NOT public.
+export const PUBLIC_AUTH_PATHS = [
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+] as const;
+
+export function isPublicAuthPath(pathname: string): boolean {
+  return (
+    (PUBLIC_AUTH_PATHS as readonly string[]).includes(pathname) ||
+    pathname.startsWith('/invite/') ||
+    pathname.startsWith('/auth/')
+  );
 }
 
 function applySecurityHeaders(
@@ -70,10 +107,7 @@ function copySessionCookies(from: NextResponse, to: NextResponse): void {
 
 export async function proxy(request: NextRequest) {
   const nonce = crypto.randomUUID();
-  const requestHeaders = new Headers(request.headers);
-  for (const header of TRUSTED_HEADERS) {
-    requestHeaders.delete(header);
-  }
+  const requestHeaders = stripTrustedHeaders(request.headers);
   requestHeaders.set('x-nonce', nonce);
 
   const { user, response: sessionResponse } = await updateSession(request);
@@ -90,7 +124,10 @@ export async function proxy(request: NextRequest) {
   }
 
   let tenantCookieValue: string | null = null;
-  if (user) {
+  let clearTenantCookie = false;
+  // Public auth paths skip DB tenant resolution entirely (M4): no tenant
+  // headers, no bw-tenant writes — strip/nonce/refresh/CSP already done.
+  if (user && !isPublicAuthPath(request.nextUrl.pathname)) {
     const currentCookie =
       request.cookies.get(TENANT_COOKIE_NAME)?.value ?? null;
     const ctx = await resolveSessionContext(
@@ -121,11 +158,34 @@ export async function proxy(request: NextRequest) {
     // Persist the choice only on an explicit ?tenant= switch or a change
     // from the cookie the browser already sent (G6).
     if (
-      ctx.tenantId &&
-      (ctx.tenantSource === 'param' || ctx.tenantId !== currentCookie)
+      shouldPersistTenantCookie({
+        tenantId: ctx.tenantId,
+        source: ctx.tenantSource,
+        currentCookie,
+      })
     ) {
       tenantCookieValue = ctx.tenantId;
     }
+    // Signed in but no active tenant resolved (deactivated everywhere,
+    // tenant deleted, sign-out of all memberships): clear any stale
+    // bw-tenant cookie so the next request does not resurrect it (M2).
+    if (!ctx.tenantId) {
+      clearTenantCookie = true;
+    }
+  }
+
+  // Same-request propagation (I3): merge the session response's rotated
+  // Set-Cookie pairs into the downstream request cookie header (new
+  // values win) so downstream code reads the fresh tokens in THIS
+  // request. Together with copying the same cookies onto the response
+  // for the browser (below), this closes the stale-token window;
+  // full runtime proof remains the hosted milestone.
+  const sessionCookies = sessionResponse.headers.getSetCookie();
+  if (sessionCookies.length > 0) {
+    requestHeaders.set(
+      'cookie',
+      mergeSetCookiesIntoHeader(requestHeaders.get('cookie'), sessionCookies),
+    );
   }
 
   const response = NextResponse.next({
@@ -138,6 +198,14 @@ export async function proxy(request: NextRequest) {
       sameSite: 'lax',
       path: '/',
       maxAge: TENANT_COOKIE_MAX_AGE_SECONDS,
+      secure: process.env.NODE_ENV === 'production',
+    });
+  } else if (clearTenantCookie) {
+    response.cookies.set(TENANT_COOKIE_NAME, '', {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
       secure: process.env.NODE_ENV === 'production',
     });
   }
@@ -153,6 +221,6 @@ export default proxy;
 // the two together against drift.
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|(?!\\.well-known/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|txt|xml|json|map)$).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico|(?!\\.well-known/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?|txt|xml|json|map|js|css|pdf)$).*)',
   ],
 };

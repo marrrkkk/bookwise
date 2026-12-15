@@ -14,6 +14,15 @@ import type { SessionContext } from './session';
 // these headers server-side may therefore trust them; anything else
 // (client-supplied) never reaches here. Enforcement points 1+2 of §2.3
 // — RLS (point 3) backstops a missing guard.
+//
+// TRUST BOUNDARY (I5): these headers are valid ONLY on routes the proxy
+// matched (proxy.ts matcher). There — and only there — the proxy has
+// stripped inbound copies and set its own from the verified session.
+// On unmatched paths (static assets the matcher excludes) no proxy ran,
+// nothing stripped or set these headers, and resolveContext must NEVER
+// be called: a client-supplied x-user-id there would be
+// attacker-controlled. Code reachable only via matched routes (pages,
+// server actions, route handlers) may rely on this contract.
 type HeaderGetter = Pick<Headers, 'get'>;
 
 // Pure core (unit-testable without next/headers): missing x-user-id
@@ -34,16 +43,37 @@ export function resolveContextFromHeaders(
       ? (roleValue as Role)
       : null;
   const actorValue = headers.get('x-actor-type');
-  const actorType: ActorType =
+  const actorType: ActorType | null =
     actorValue && (ACTOR_TYPES as readonly string[]).includes(actorValue)
       ? (actorValue as ActorType)
-      : 'anon';
+      : null;
+  const tenantId = headers.get('x-tenant-id');
+  const memberId = headers.get('x-member-id');
+
+  // Consistency (M3): the proxy sets the tenant triple
+  // (x-tenant-id + x-member-id + x-role) together with
+  // x-actor-type=member, or none of them (user-only context awaiting a
+  // first tenant). Any partial or mismatched combination can only come
+  // from hand-crafted headers — treat it as unauthenticated rather
+  // than guessing which half to trust.
+  const tenantFields = [tenantId, memberId, role];
+  const presentCount = tenantFields.filter((value) => value !== null).length;
+  if (presentCount !== 0 && presentCount !== tenantFields.length) {
+    throw new UnauthenticatedError();
+  }
+  if (presentCount === tenantFields.length && actorType !== 'member') {
+    throw new UnauthenticatedError();
+  }
+  if (presentCount === 0 && actorType === 'member') {
+    throw new UnauthenticatedError();
+  }
+
   return {
     userId,
-    tenantId: headers.get('x-tenant-id'),
-    memberId: headers.get('x-member-id'),
+    tenantId,
+    memberId,
     role,
-    actorType,
+    actorType: actorType ?? 'anon',
   };
 }
 
@@ -74,16 +104,27 @@ function forbiddenMessage(capabilities: readonly string[]): string {
   return 'You do not have permission to do that';
 }
 
+// ANY semantics (I1): the guard passes when the role holds AT LEAST ONE
+// listed capability — the canonical blueprint call passes alternatives,
+// e.g. ('appointment:write:all', 'appointment:write:own') for staff
+// (own) and front_desk (all) alike. It throws only when none match; the
+// human message is then picked from the listed capabilities. An empty
+// list is a programming error and fails loud. A context without tenant
+// identity (partial/hand-crafted headers that slipped past validation)
+// is unauthenticated for tenant-scoped capabilities (M3).
 export function requireCapability(
   ctx: SessionContext,
   ...capabilities: string[]
 ): void {
-  if (!ctx.role) {
-    throw new ForbiddenError(forbiddenMessage(capabilities), capabilities[0]);
+  if (capabilities.length === 0) {
+    throw new Error('requireCapability: at least one capability is required');
   }
-  for (const capability of capabilities) {
-    if (!can(ctx.role, capability)) {
-      throw new ForbiddenError(forbiddenMessage(capabilities), capability);
-    }
+  if (!ctx.tenantId || !ctx.memberId) {
+    throw new UnauthenticatedError();
   }
+  const role = ctx.role;
+  if (role && capabilities.some((capability) => can(role, capability))) {
+    return;
+  }
+  throw new ForbiddenError(forbiddenMessage(capabilities), capabilities[0]);
 }

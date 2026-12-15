@@ -37,16 +37,30 @@ export interface SupabaseAuthPort {
     redirectTo: string,
   ): Promise<AuthOutcome<null>>;
   updatePassword(newPassword: string): Promise<AuthOutcome<null>>;
+  signInWithOAuth(
+    provider: 'google',
+    redirectTo: string,
+  ): Promise<{ url: string | null; error: string | null }>;
+  exchangeCodeForSession(code: string): Promise<{ error: string | null }>;
 }
+
+export type SupabaseServerClient = Awaited<
+  ReturnType<typeof createSupabaseServerClient>
+>;
 
 function toAuthUser(user: User | null | undefined): AuthPortUser | null {
   return user ? { id: user.id, email: user.email ?? null } : null;
 }
 
-export function createSupabaseAuthPort(): SupabaseAuthPort {
+// The client factory is injectable (default: the ssr server client) so
+// unit tests can drive the adapter over a stubbed client; production
+// callers pass nothing.
+export function createSupabaseAuthPort(
+  getClient: () => Promise<SupabaseServerClient> = createSupabaseServerClient,
+): SupabaseAuthPort {
   return {
     async signInWithPassword(email, password) {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -55,7 +69,7 @@ export function createSupabaseAuthPort(): SupabaseAuthPort {
     },
 
     async signUp(email, password, redirectTo) {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -65,7 +79,7 @@ export function createSupabaseAuthPort(): SupabaseAuthPort {
     },
 
     async signInWithOtpMagicLink(email, redirectTo) {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: { emailRedirectTo: redirectTo },
@@ -74,7 +88,7 @@ export function createSupabaseAuthPort(): SupabaseAuthPort {
     },
 
     async signOut(scope) {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { error } = await supabase.auth.signOut(
         scope ? { scope } : undefined,
       );
@@ -82,13 +96,13 @@ export function createSupabaseAuthPort(): SupabaseAuthPort {
     },
 
     async getUser() {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { data } = await supabase.auth.getUser();
       return toAuthUser(data.user);
     },
 
     async requestPasswordReset(email, redirectTo) {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo,
       });
@@ -96,11 +110,26 @@ export function createSupabaseAuthPort(): SupabaseAuthPort {
     },
 
     async updatePassword(newPassword) {
-      const supabase = await createSupabaseServerClient();
+      const supabase = await getClient();
       const { error } = await supabase.auth.updateUser({
         password: newPassword,
       });
       return { data: null, error: error?.message ?? null };
+    },
+
+    async signInWithOAuth(provider, redirectTo) {
+      const supabase = await getClient();
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo },
+      });
+      return { url: data.url ?? null, error: error?.message ?? null };
+    },
+
+    async exchangeCodeForSession(code) {
+      const supabase = await getClient();
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      return { error: error?.message ?? null };
     },
   };
 }

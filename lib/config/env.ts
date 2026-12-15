@@ -62,7 +62,9 @@ const serverEnvSchema = publicEnvSchema.extend({
   // URL-validated (G3): a malformed DATABASE_URL fails at boot with the
   // field name only, never the value. Empty still means unset (default).
   DATABASE_URL: urlValue('must be a valid URL').default(DEFAULT_DATABASE_URL),
-  DATABASE_URL_DIRECT: z.string().min(1).optional(),
+  // URL-validated when present (M5); absent still falls back to
+  // DATABASE_URL in parseServerEnv below.
+  DATABASE_URL_DIRECT: urlValue('must be a valid URL').optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   APP_URL: urlValue('must be a valid URL').default(DEFAULT_APP_URL),
 });

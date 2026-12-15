@@ -56,3 +56,18 @@ export function resolveActiveTenant(
   const first = memberships[0];
   return first ? { ...first, source: 'first' } : null;
 }
+
+// Whether the proxy should (re)persist the active tenant into the
+// bw-tenant cookie: only on an explicit ?tenant= switch or when the
+// resolved tenant differs from the cookie the browser sent. An
+// unchanged cookie choice is left alone (no Set-Cookie churn).
+export function shouldPersistTenantCookie(input: {
+  tenantId: string | null;
+  source: TenantSource | null;
+  currentCookie: string | null;
+}): boolean {
+  if (!input.tenantId) {
+    return false;
+  }
+  return input.source === 'param' || input.tenantId !== input.currentCookie;
+}

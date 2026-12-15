@@ -90,6 +90,19 @@ describe('env error messages', () => {
     expect(message).not.toContain(canary);
   });
 
+  it('names DATABASE_URL_DIRECT but never echoes its value (M5 URL validation)', async () => {
+    const canary = 'canary-direct-not-a-url';
+    const env = await loadEnv({ DATABASE_URL_DIRECT: canary });
+    let message = '';
+    try {
+      env.getServerEnv();
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('DATABASE_URL_DIRECT');
+    expect(message).not.toContain(canary);
+  });
+
   it('names NEXT_PUBLIC_SUPABASE_URL but never echoes its value', async () => {
     const canary = 'canary-supabase-url-value';
     const env = await loadEnv({ NEXT_PUBLIC_SUPABASE_URL: canary });
