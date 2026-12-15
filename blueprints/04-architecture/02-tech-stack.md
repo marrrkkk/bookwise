@@ -40,7 +40,7 @@ the same pull request. "I prefer X" is not a reason; a measured limitation is.
 **Versions checked 15 December 2026** (npm registry `latest`, nodejs.org, postgresql.org, Stripe docs; ADR-0021):
 Node 26.15 LTS · PostgreSQL 19.0 · Stripe API `2026-11-18.endive` (stripe-node 23.3.0) · Drizzle ORM 0.45.4 / Drizzle Kit 0.31.11 ·
 zod 4.6.7 · react-hook-form 7.93.0 · `@supabase/supabase-js` 2.120.0 · temporal-polyfill 1.0.9 · Vitest 5.1.2 ·
-Playwright 1.66.0 · Storybook 11.0.5 · ESLint 10.17.0 · Prettier 3.10.3 · `eslint-plugin-jsx-a11y` 6.10.2 ·
+Playwright 1.66.0 · Storybook 11.0.5 · ESLint 9.39.5 (latest 9.x — ADR-0023) · Prettier 3.10.3 · `eslint-plugin-jsx-a11y` 6.10.2 ·
 Recharts 3.11.3 · `lucide-react` 1.91.0 · React Email 6.11.20 (`@react-email/components` 1.0.12) ·
 `@sentry/nextjs` 11.27.0 · `@opentelemetry/api` 1.10.0 · Radix primitives at their latest per-package versions
 (e.g. dialog/popover 1.3.4, dropdown-menu 2.2.4, select 2.4.4). shadcn/ui is open code copied into the repo, so it has no

@@ -462,6 +462,29 @@ as Node majors.
 
 ---
 
+## ADR-0023 · ESLint pinned at 9.39.5 until jsx-a11y supports ESLint 10
+
+**Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** npm registry + Codespace `npm install` ERESOLVE log (15 December 2026)
+
+**Context.** ADR-0021 set ESLint at the then-latest 10.17.0. In the Phase 0 codespace, `npm install` failed peer
+resolution: `eslint-plugin-jsx-a11y` 6.10.2 — a named part of the locked lint row (`02-tech-stack.md` §1) —
+peers `eslint ^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9`. Registry check the same day: jsx-a11y's `latest` is
+still 6.10.2; no ESLint-10-compatible release exists.
+
+**Decision.** ESLint is pinned at **9.39.5** (latest 9.x). `typescript-eslint` 8.76.0 peers `eslint ^9`, so the
+ADR-0022 toolchain is unaffected. Revisit at each quarterly floor re-check: move to ESLint 10.x when jsx-a11y
+(or its successor) supports it.
+
+**Consequences.** ESLint 10-only features are unavailable until the revisit; the flat config used is native to
+both majors, so the upgrade later is a pin change plus a fixture re-run.
+
+**Rejected.**
+- Dropping `eslint-plugin-jsx-a11y` to keep ESLint 10: it is named in the locked stack; removing it to chase a
+  major number inverts the priority ADR-0021 set (locked choices first, latest within them).
+- `--legacy-peer-deps`: same reproducibility break rejected in ADR-0022.
+
+---
+
 ## The log's rules
 
 | Rule | Detail |
