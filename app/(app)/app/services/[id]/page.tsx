@@ -59,6 +59,7 @@ export default async function ServiceEditorPage({
   }
 
   const loaded = (await loadServiceEditorData(
+    {},
     id,
   )) as unknown as Partial<ServiceEditorData>;
   const data: ServiceEditorData = {

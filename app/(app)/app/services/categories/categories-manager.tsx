@@ -34,7 +34,7 @@ export interface CategoriesManagerProps {
   ) => Promise<ActionResult<{ categoryId: string }>>;
   reorderCategoriesAction: (
     raw: unknown,
-  ) => Promise<ActionResult<{ categoryIds?: string[] }>>;
+  ) => Promise<ActionResult<{ orderedIds: string[] }>>;
 }
 
 export function CategoriesManager({
@@ -88,7 +88,7 @@ export function CategoriesManager({
     run(
       () =>
         reorderCategoriesAction({
-          categoryIds: next.map((c) => c.id),
+          orderedIds: next.map((c) => c.id),
         }),
       'Category order saved.',
     );

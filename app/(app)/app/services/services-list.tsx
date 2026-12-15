@@ -40,7 +40,7 @@ export interface ServicesListProps {
   canWrite: boolean;
   reorderServicesAction: (
     raw: unknown,
-  ) => Promise<ActionResult<{ serviceIds?: string[] }>>;
+  ) => Promise<ActionResult<{ orderedIds: string[] }>>;
   archiveServiceAction: (
     raw: unknown,
   ) => Promise<ActionResult<{ serviceId: string }>>;
@@ -145,7 +145,7 @@ export function ServicesList({
     setError(null);
     startTransition(async () => {
       const result = await reorderServicesAction({
-        serviceIds: nextActive.map((s) => s.id),
+        orderedIds: nextActive.map((s) => s.id),
       });
       setLocalOrder(null);
       if (!result.ok) {
