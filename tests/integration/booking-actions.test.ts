@@ -245,7 +245,9 @@ function submitRaw(
   startAt: string,
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   return {
     slug: world.slug,
     serviceId: world.serviceId,
@@ -355,7 +357,9 @@ describe('submitBookingHandler (public, real slug resolution)', () => {
             startAt: slot,
             firstName: 'First',
             email: `${uniq('winner')}@example.test`,
-            phone: `+1555${randomUUID().replace(/[^0-9]/g, '').slice(0, 7)}`,
+            phone: `+1555${randomUUID()
+              .replace(/[^0-9]/g, '')
+              .slice(0, 7)}`,
             idempotencyKey: randomUUID(),
           },
         ),
@@ -477,7 +481,9 @@ describe('availability editor handlers', () => {
             startAt: slot,
             firstName: 'Casey',
             email: `${uniq('preview')}@example.test`,
-            phone: `+1555${randomUUID().replace(/[^0-9]/g, '').slice(0, 7)}`,
+            phone: `+1555${randomUUID()
+              .replace(/[^0-9]/g, '')
+              .slice(0, 7)}`,
             idempotencyKey: randomUUID(),
           },
         ),

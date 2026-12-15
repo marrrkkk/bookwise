@@ -14,10 +14,28 @@ import { formatMoney } from '@/lib/format/money';
 // and minimal — booked, reference, check your email — because the
 // committed row is only reachable with that token server-side.
 const MONTH_SHORT = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ] as const;
-const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const WEEKDAY_SHORT = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+] as const;
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
@@ -38,7 +56,11 @@ function formatDate(instantISO: string, timeZone: string): string {
   return `${WEEKDAY_SHORT[zoned.dayOfWeek - 1]} ${zoned.day} ${MONTH_SHORT[zoned.month - 1]} ${zoned.year}`;
 }
 
-function formatRange(startISO: string, endISO: string, timeZone: string): string {
+function formatRange(
+  startISO: string,
+  endISO: string,
+  timeZone: string,
+): string {
   const start = Temporal.Instant.from(startISO).toZonedDateTimeISO(timeZone);
   const end = Temporal.Instant.from(endISO).toZonedDateTimeISO(timeZone);
   return `${wall12(start.hour, start.minute)} – ${wall12(end.hour, end.minute)} (${timeZone})`;
@@ -166,8 +188,7 @@ export function ConfirmationClient({
                   {formatMoney(view.priceMinor, currency)} at the visit
                   {view.addonsTotalMinor > 0 ? (
                     <span className="block text-sm text-text-secondary">
-                      Add-ons{' '}
-                      {formatMoney(view.addonsTotalMinor, currency)}
+                      Add-ons {formatMoney(view.addonsTotalMinor, currency)}
                     </span>
                   ) : null}
                 </p>

@@ -51,9 +51,7 @@ export default async function BookingPage({
         (candidate.id === serviceParam || candidate.slug === serviceParam),
     ) ?? firstService;
 
-  const deliverers = service
-    ? (data.staffByService[service.id] ?? [])
-    : [];
+  const deliverers = service ? (data.staffByService[service.id] ?? []) : [];
   const staffByParam = staffParam
     ? deliverers.find(
         (member) =>
@@ -77,14 +75,17 @@ export default async function BookingPage({
 
   let initialDays: AvailableDay[] = [];
   if (service && location) {
-    const availability = await getPublicAvailabilityHandler({}, {
-      slug,
-      serviceId: service.id,
-      locationId: location.id,
-      staffId: initialStaffId,
-      dateFrom,
-      dateTo,
-    });
+    const availability = await getPublicAvailabilityHandler(
+      {},
+      {
+        slug,
+        serviceId: service.id,
+        locationId: location.id,
+        staffId: initialStaffId,
+        dateFrom,
+        dateTo,
+      },
+    );
     if (availability.ok) {
       initialDays = availability.data.days;
     }

@@ -55,7 +55,15 @@ interface Banner {
   alternatives: string[];
 }
 
-const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const WEEKDAY_SHORT = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+] as const;
 const WEEKDAY_LONG = [
   'Monday',
   'Tuesday',
@@ -327,13 +335,9 @@ export function StepsClient({
   const firstStepRender = useRef(true);
 
   const service =
-    data.services.find((candidate) => candidate.id === flow.serviceId) ??
-    null;
-  const deliverers = service
-    ? (data.staffByService[service.id] ?? [])
-    : [];
-  const showAny =
-    data.tenant.allowAnyStaff && deliverers.length >= 2;
+    data.services.find((candidate) => candidate.id === flow.serviceId) ?? null;
+  const deliverers = service ? (data.staffByService[service.id] ?? []) : [];
+  const showAny = data.tenant.allowAnyStaff && deliverers.length >= 2;
   const isClass = service?.kind === 'class';
 
   // --- URL mirror -----------------------------------------------------
@@ -389,8 +393,7 @@ export function StepsClient({
       ? members.find(
           (member) =>
             member.staffProfileId === staffParam ||
-            slugify(member.displayName) ===
-              slugify(staffParam),
+            slugify(member.displayName) === slugify(staffParam),
         )
       : undefined;
     const staffId =
@@ -805,9 +808,7 @@ export function StepsClient({
       serviceId: service.id,
       locationId: location.id,
       staffId: flow.staffId,
-      ...(flow.classSessionId
-        ? { classSessionId: flow.classSessionId }
-        : {}),
+      ...(flow.classSessionId ? { classSessionId: flow.classSessionId } : {}),
       startAt: flow.slotStartAt,
       firstName: firstName.trim(),
       email: email.trim(),
@@ -837,9 +838,7 @@ export function StepsClient({
       idempotencyRef.current = null;
       setBanner({
         message: 'That time was just taken.',
-        alternatives: (result.alternatives ?? []).map(
-          (alt) => alt.startAt,
-        ),
+        alternatives: (result.alternatives ?? []).map((alt) => alt.startAt),
       });
       return;
     }
@@ -893,10 +892,11 @@ export function StepsClient({
   const nextAvailableDate =
     stripDates.find(
       (date) =>
-        date > flow.date &&
-        (dayByDate.get(date)?.candidates.length ?? 0) > 0,
+        date > flow.date && (dayByDate.get(date)?.candidates.length ?? 0) > 0,
     ) ??
-    stripDates.find((date) => (dayByDate.get(date)?.candidates.length ?? 0) > 0);
+    stripDates.find(
+      (date) => (dayByDate.get(date)?.candidates.length ?? 0) > 0,
+    );
 
   function nextWordFor(staffId: string): string | null {
     if (daysFor !== `${service?.id ?? ''}|${staffId}|${sessionKey ?? ''}`) {
@@ -929,7 +929,10 @@ export function StepsClient({
       </div>
 
       {/* Step 1 — choose a service */}
-      <section hidden={flow.step !== 1} aria-label="Step 1 of 4 · Choose a service">
+      <section
+        hidden={flow.step !== 1}
+        aria-label="Step 1 of 4 · Choose a service"
+      >
         {location ? (
           <p className="pb-3">
             <span className="inline-flex rounded-full border border-border-subtle px-2 py-0.5 text-xs text-text-secondary">
@@ -1077,10 +1080,15 @@ export function StepsClient({
       </section>
 
       {/* Step 3 — choose a date and time */}
-      <section hidden={flow.step !== 3} aria-label="Step 3 of 4 · Choose a time">
+      <section
+        hidden={flow.step !== 3}
+        aria-label="Step 3 of 4 · Choose a time"
+      >
         <button
           type="button"
-          onClick={() => update({ step: showAny || deliverers.length !== 1 ? 2 : 1 }, true)}
+          onClick={() =>
+            update({ step: showAny || deliverers.length !== 1 ? 2 : 1 }, true)
+          }
           className="pb-3 text-sm text-text-secondary underline"
         >
           Back
@@ -1091,7 +1099,11 @@ export function StepsClient({
               ? `Times shown in ${timeZone} (${gmtLabel(timeZone)})`
               : ''}
           </p>
-          <span className="flex shrink-0 items-center gap-1" role="group" aria-label="Time format">
+          <span
+            className="flex shrink-0 items-center gap-1"
+            role="group"
+            aria-label="Time format"
+          >
             <button
               type="button"
               data-testid="time-format-12h"
@@ -1113,11 +1125,13 @@ export function StepsClient({
           </span>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-4" aria-label="Choose a date">
+        <div
+          className="flex gap-2 overflow-x-auto pb-4"
+          aria-label="Choose a date"
+        >
           {stripDates.map((date) => {
             const plain = Temporal.PlainDate.from(date);
-            const hasSlots =
-              (dayByDate.get(date)?.candidates.length ?? 0) > 0;
+            const hasSlots = (dayByDate.get(date)?.candidates.length ?? 0) > 0;
             const selected = date === flow.date;
             return (
               <button
@@ -1151,7 +1165,10 @@ export function StepsClient({
         </div>
 
         {banner ? (
-          <div role="alert" className="mb-4 flex flex-col gap-2 rounded-md border border-border-danger bg-danger-subtle p-3">
+          <div
+            role="alert"
+            className="mb-4 flex flex-col gap-2 rounded-md border border-border-danger bg-danger-subtle p-3"
+          >
             <p className="text-sm text-text-primary">{banner.message}</p>
             {banner.alternatives.length > 0 ? (
               <div className="flex flex-wrap gap-2">
@@ -1179,7 +1196,10 @@ export function StepsClient({
               {phone ? (
                 <p className="text-sm text-text-secondary">
                   Call us on{' '}
-                  <a className="text-text-brand underline" href={`tel:${phone}`}>
+                  <a
+                    className="text-text-brand underline"
+                    href={`tel:${phone}`}
+                  >
                     {phone}
                   </a>
                 </p>
@@ -1194,8 +1214,12 @@ export function StepsClient({
                 >
                   <span className="flex min-w-0 flex-col">
                     <span className="text-base text-text-primary">
-                      {formatDateShort(zoned(session.startAt, timeZone).toPlainDate().toString())} ·{' '}
-                      {formatTime(session.startAt, timeZone, timeFormat)}
+                      {formatDateShort(
+                        zoned(session.startAt, timeZone)
+                          .toPlainDate()
+                          .toString(),
+                      )}{' '}
+                      · {formatTime(session.startAt, timeZone, timeFormat)}
                     </span>
                     <span className="text-sm text-text-secondary">
                       {session.placesLeft === 1
@@ -1271,7 +1295,11 @@ export function StepsClient({
                         data-testid="slot-chip"
                         data-start-at={candidate.startAt}
                         aria-pressed={selected}
-                        aria-label={formatTime(candidate.startAt, timeZone, timeFormat)}
+                        aria-label={formatTime(
+                          candidate.startAt,
+                          timeZone,
+                          timeFormat,
+                        )}
                         onClick={() => selectSlot(candidate)}
                         className={`h-12 rounded-md border px-2 font-numeric text-base ${
                           selected
@@ -1300,7 +1328,10 @@ export function StepsClient({
         </button>
 
         {banner ? (
-          <div role="alert" className="mb-4 flex flex-col gap-2 rounded-md border border-border-danger bg-danger-subtle p-3">
+          <div
+            role="alert"
+            className="mb-4 flex flex-col gap-2 rounded-md border border-border-danger bg-danger-subtle p-3"
+          >
             <p className="text-sm text-text-primary">{banner.message}</p>
             {banner.alternatives.length > 0 ? (
               <div className="flex flex-wrap gap-2">
@@ -1336,7 +1367,9 @@ export function StepsClient({
                     href={`#${FIELD_IDS[name]}`}
                     onClick={(event) => {
                       event.preventDefault();
-                      document.getElementById(FIELD_IDS[name] as string)?.focus();
+                      document
+                        .getElementById(FIELD_IDS[name] as string)
+                        ?.focus();
                     }}
                     className="text-sm text-text-brand underline"
                   >
@@ -1381,7 +1414,10 @@ export function StepsClient({
               htmlFor="bk-phone"
               className="text-sm font-medium text-text-primary"
             >
-              Phone <span aria-hidden="true" className="text-text-danger">*</span>
+              Phone{' '}
+              <span aria-hidden="true" className="text-text-danger">
+                *
+              </span>
             </label>
             <span className="flex items-stretch gap-2">
               <span className="w-32 shrink-0">

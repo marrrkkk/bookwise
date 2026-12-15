@@ -21,10 +21,8 @@ export default async function ConfirmationPage({
       staffNameById[member.staffProfileId] = member.displayName;
     }
   }
-  const locationById: Record<
-    string,
-    { name: string; address: string | null }
-  > = {};
+  const locationById: Record<string, { name: string; address: string | null }> =
+    {};
   for (const location of data.locations) {
     locationById[location.id] = {
       name: location.name,

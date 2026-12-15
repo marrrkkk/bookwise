@@ -17,14 +17,11 @@ export default async function ManagePage({
     previewManageHandler({}, { token }).catch(() => null),
     loadPublicBookingData({}, slug).catch(() => null),
   ]);
-  const initial =
-    preview && preview.ok ? preview.data : null;
+  const initial = preview && preview.ok ? preview.data : null;
 
   const staffNameById: Record<string, string> = {};
-  const locationById: Record<
-    string,
-    { name: string; address: string | null }
-  > = {};
+  const locationById: Record<string, { name: string; address: string | null }> =
+    {};
   if (data) {
     for (const members of Object.values(data.staffByService)) {
       for (const member of members) {

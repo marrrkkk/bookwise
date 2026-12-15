@@ -275,7 +275,9 @@ export async function decideTimeOff(
   `)) as unknown as Array<{ status: string }>;
   const row = rows[0];
   if (!row) {
-    throw new NotFoundError('That time off request was not found in this workspace.');
+    throw new NotFoundError(
+      'That time off request was not found in this workspace.',
+    );
   }
   if (row.status !== 'requested') {
     throw new ConflictError('This time off request has already been decided.');
@@ -324,10 +326,7 @@ export async function countAppointmentsOutsideHours(
         proposedByWeekday: 'Choose valid weekdays',
       });
     }
-    proposedByWeekday.set(
-      weekday,
-      validateRanges(ranges, 'proposedByWeekday'),
-    );
+    proposedByWeekday.set(weekday, validateRanges(ranges, 'proposedByWeekday'));
   }
 
   const rows = (await ctx.db.execute(sql`
