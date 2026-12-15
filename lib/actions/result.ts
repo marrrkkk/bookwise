@@ -1,6 +1,9 @@
 import { ZodError } from 'zod';
 import {
+  EmailTakenError,
   ForbiddenError,
+  InvitationInvalidError,
+  SlugTakenError,
   UnauthenticatedError,
 } from '@/lib/domain/tenancy/errors';
 
@@ -76,6 +79,28 @@ export async function runAction<T>(
     }
     if (error instanceof ZodError) {
       return validationFailure(error);
+    }
+    // P7 domain conflicts (§5.2: 409 'conflict' is the generic
+    // state-conflict code; the field error names the colliding input).
+    if (error instanceof SlugTakenError) {
+      return {
+        ok: false,
+        code: 'conflict',
+        message: error.message,
+        fieldErrors: { slug: error.message },
+      };
+    }
+    if (error instanceof EmailTakenError) {
+      return {
+        ok: false,
+        code: 'conflict',
+        message: error.message,
+        fieldErrors: { email: error.message },
+      };
+    }
+    if (error instanceof InvitationInvalidError) {
+      // 410 'gone': the link existed (or not) — one answer either way.
+      return { ok: false, code: 'gone', message: error.message };
     }
     const requestId = crypto.randomUUID();
     // Error name + truncated message only. Messages can embed values

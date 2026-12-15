@@ -1,0 +1,116 @@
+import type {
+  AuthSignOutScope,
+  SupabaseAuthPort,
+} from '@/lib/auth/supabase/auth-port';
+import type { SignInInput, SignUpInput } from './schema';
+
+// Auth flows over the SupabaseAuthPort (P6 boundary): domain code
+// depends on the port, never on supabase-js. Every flow returns a
+// discriminated result — actions map it to ActionResult. Provider
+// error strings never cross: sign-in/sign-up failures are generic so
+// responses cannot be used to enumerate accounts.
+export type AuthFlowResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; message: string };
+
+function fail<T>(message: string): AuthFlowResult<T> {
+  return { ok: false, message };
+}
+
+// Password-reset budget (06-api/01-conventions §7 names the same
+// 3/15min for magic links; resets share it here).
+const PASSWORD_RESET_LIMIT = 3;
+const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
+
+// Structural shape of the lib/auth/rate-limit.ts limiter, declared
+// here so domain does not import lib/auth at runtime (type-only port
+// import above is erased; this interface keeps the same boundary).
+export interface PasswordResetLimiter {
+  allow(
+    key: string,
+    options: { limit: number; windowMs: number },
+    nowMs: number,
+  ): boolean;
+}
+
+export async function signIn(
+  port: SupabaseAuthPort,
+  input: SignInInput,
+): Promise<AuthFlowResult<{ userId: string; email: string | null }>> {
+  const { data, error } = await port.signInWithPassword(
+    input.email,
+    input.password,
+  );
+  if (error || !data) {
+    return fail('Invalid email or password');
+  }
+  return { ok: true, data: { userId: data.id, email: data.email } };
+}
+
+export async function signUp(
+  port: SupabaseAuthPort,
+  input: SignUpInput,
+): Promise<AuthFlowResult<{ userId: string | null }>> {
+  const { data, error } = await port.signUp(input.email, input.password, {
+    data: { display_name: input.displayName },
+  });
+  if (error) {
+    // Includes 'already registered': one generic answer either way, so
+    // the response reveals nothing about whether the email exists.
+    return fail('We could not create your account with those details. If you already have an account, try signing in.');
+  }
+  // userId is null only when the provider returns no user yet (email
+  // confirmation pending) — verification never blocks the workspace
+  // flow (07-workflows/05 §1.7), and callers handle the null.
+  return { ok: true, data: { userId: data?.id ?? null } };
+}
+
+// Rate-limited BEFORE any port call, and always the same ok shape —
+// neither a limited caller nor an unknown email can be told apart.
+export async function requestPasswordReset(
+  port: SupabaseAuthPort,
+  limiter: PasswordResetLimiter,
+  email: string,
+  nowMs: number,
+  redirectTo: string,
+): Promise<AuthFlowResult<null>> {
+  const key = `reset:${email.trim().toLowerCase()}`;
+  const allowed = limiter.allow(
+    key,
+    { limit: PASSWORD_RESET_LIMIT, windowMs: PASSWORD_RESET_WINDOW_MS },
+    nowMs,
+  );
+  if (allowed) {
+    await port.requestPasswordReset(email, redirectTo);
+  }
+  return { ok: true, data: null };
+}
+
+export async function signOut(
+  port: SupabaseAuthPort,
+  scope: AuthSignOutScope,
+): Promise<AuthFlowResult<null>> {
+  const { error } = await port.signOut(scope);
+  if (error) {
+    return fail('Could not sign you out. Try again.');
+  }
+  return { ok: true, data: null };
+}
+
+export async function signOutOtherDevices(
+  port: SupabaseAuthPort,
+): Promise<AuthFlowResult<null>> {
+  // scope 'others': revoke every other session, keep this browser's.
+  return signOut(port, 'others');
+}
+
+export async function updatePassword(
+  port: SupabaseAuthPort,
+  newPassword: string,
+): Promise<AuthFlowResult<null>> {
+  const { error } = await port.updatePassword(newPassword);
+  if (error) {
+    return fail('We could not update your password. Use at least 8 characters and try again.');
+  }
+  return { ok: true, data: null };
+}

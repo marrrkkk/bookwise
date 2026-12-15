@@ -117,6 +117,7 @@ describe('SupabaseAuthPort adapter (stubbed client)', () => {
     await expect(port.getUser()).resolves.toEqual({
       id: 'user-1',
       email: 'owner@example.test',
+      displayName: null,
     });
   });
 });

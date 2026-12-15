@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   config,
   isPublicAuthPath,
+  setVerifiedUserHeader,
   stripTrustedHeaders,
   PROXY_MATCHER,
   PROXY_MATCHER_SOURCE,
@@ -131,5 +132,29 @@ describe('stripTrustedHeaders (I4b)', () => {
     expect(stripped.get('x-custom')).toBe('keep-me');
     // Input not mutated (pure clone semantics).
     expect(input.get('x-user-id')).toBe('attacker');
+  });
+});
+
+describe('setVerifiedUserHeader (N1)', () => {
+  it('sets x-user-id for a verified user and leaves other headers alone', () => {
+    const headers = new Headers({ 'x-nonce': 'nonce-1' });
+    const returned = setVerifiedUserHeader(headers, 'user-123');
+    expect(returned).toBe(headers);
+    expect(headers.get('x-user-id')).toBe('user-123');
+    expect(headers.get('x-nonce')).toBe('nonce-1');
+    // Tenant headers are NOT set here — public-auth paths skip tenant
+    // resolution, so only the identity header crosses (asserted again
+    // by the isPublicAuthPath classification above: /login & co. never
+    // reach the tenant-resolution block in proxy()).
+    expect(headers.get('x-tenant-id')).toBeNull();
+    expect(headers.get('x-member-id')).toBeNull();
+    expect(headers.get('x-role')).toBeNull();
+  });
+
+  it('is a no-op without a verified user', () => {
+    const headers = new Headers({ 'x-nonce': 'nonce-1' });
+    setVerifiedUserHeader(headers, null);
+    expect(headers.get('x-user-id')).toBeNull();
+    expect(headers.get('x-nonce')).toBe('nonce-1');
   });
 });

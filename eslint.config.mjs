@@ -37,6 +37,17 @@ const privilegedDbImportPatterns = [
   { regex: '^\\./lib/db(/(?!(withTenant|privileged)$).*)?$' },
 ];
 
+// lib/domain may import the pure id leaf (lib/db/ids: no client, no
+// connection — the mirror of the tenancy/context leaf below) for
+// UUIDv7 generation in tenant bootstrap; every other lib/db subpath
+// (raw client, withTenant, privileged) stays banned in domain.
+const domainDbImportPatterns = [
+  { regex: '^(@/)?lib/db(/(?!ids$).*)?$' },
+  { regex: '^(\\.\\./)+lib/db(/(?!ids$).*)?$' },
+  { regex: '^\\.\\./db(/(?!ids$).*)?$' },
+  { regex: '^\\./lib/db(/(?!ids$).*)?$' },
+];
+
 export default [
   {
     ignores: [
@@ -185,8 +196,11 @@ export default [
     },
   },
   {
-    // Tenant creation + invitation-token lookup ONLY (Ruling 6).
-    files: ['lib/actions/tenancy.ts'],
+    // Tenant creation + invitation-token lookup/acceptance + the
+    // allow-listed self-profile update ONLY (Ruling 6; P7 — auth.ts
+    // updateProfileAction cannot use withTenant because the members
+    // UPDATE policy requires team:write).
+    files: ['lib/actions/tenancy.ts', 'lib/actions/auth.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -214,7 +228,7 @@ export default [
         'error',
         {
           patterns: [
-            ...dbImportPatterns,
+            ...domainDbImportPatterns,
             { regex: '^(next|react|react-dom)(/.*)?$' },
             { regex: '^(@/)?(components|app)(/.*)?$' },
             { regex: '^(\\.\\./)+(components|app)(/.*)?$' },

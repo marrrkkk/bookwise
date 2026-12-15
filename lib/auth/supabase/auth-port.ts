@@ -10,11 +10,21 @@ import { createSupabaseServerClient } from './server';
 export interface AuthPortUser {
   id: string;
   email: string | null;
+  // display_name set at sign-up (P7): createTenant reads it from the
+  // verified user instead of trusting a client-supplied name.
+  displayName: string | null;
 }
 
 export type AuthOutcome<T> = { data: T; error: string | null };
 
 export type AuthSignOutScope = 'global' | 'local' | 'others';
+
+// signUp options (P7): `data` lands in the new user's metadata
+// (user_metadata.display_name), `redirectTo` is the email-confirm link.
+export interface AuthSignUpOptions {
+  redirectTo?: string;
+  data?: Record<string, unknown>;
+}
 
 export interface SupabaseAuthPort {
   signInWithPassword(
@@ -24,7 +34,7 @@ export interface SupabaseAuthPort {
   signUp(
     email: string,
     password: string,
-    redirectTo?: string,
+    options?: AuthSignUpOptions,
   ): Promise<AuthOutcome<AuthPortUser | null>>;
   signInWithOtpMagicLink(
     email: string,
@@ -49,7 +59,21 @@ export type SupabaseServerClient = Awaited<
 >;
 
 function toAuthUser(user: User | null | undefined): AuthPortUser | null {
-  return user ? { id: user.id, email: user.email ?? null } : null;
+  if (!user) {
+    return null;
+  }
+  const metadata = user.user_metadata as Record<string, unknown> | undefined;
+  const displayName =
+    typeof metadata?.display_name === 'string'
+      ? metadata.display_name
+      : typeof metadata?.displayName === 'string'
+        ? metadata.displayName
+        : null;
+  return {
+    id: user.id,
+    email: user.email ?? null,
+    displayName,
+  };
 }
 
 // The client factory is injectable (default: the ssr server client) so
@@ -68,12 +92,18 @@ export function createSupabaseAuthPort(
       return { data: toAuthUser(data.user), error: error?.message ?? null };
     },
 
-    async signUp(email, password, redirectTo) {
+    async signUp(email, password, options) {
       const supabase = await getClient();
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: redirectTo ? { emailRedirectTo: redirectTo } : undefined,
+        options:
+          options?.redirectTo || options?.data
+            ? {
+                emailRedirectTo: options.redirectTo,
+                data: options.data,
+              }
+            : undefined,
       });
       return { data: toAuthUser(data.user), error: error?.message ?? null };
     },

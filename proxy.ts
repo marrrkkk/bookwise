@@ -17,7 +17,8 @@ import {
 //   3. unauthenticated on a protected path -> redirect /login?next=…
 //   4. tenant resolution (authenticated, non-public-auth paths only):
 //      memberships from the DB -> active tenant -> trusted x-* headers
-//      + bw-tenant cookie (public auth paths skip this, M4)
+//      + bw-tenant cookie (public auth paths skip this, M4; x-user-id is
+//      still set for a verified user there — N1)
 //   5. final NextResponse.next carrying the mutated request headers
 //      (rotated session cookies merged into its cookie header, I3),
 //      the session response's rotated cookies, and the CSP headers.
@@ -53,6 +54,22 @@ export function stripTrustedHeaders(headers: Headers): Headers {
     stripped.delete(header);
   }
   return stripped;
+}
+
+// N1 (P7): a verified user gets x-user-id on EVERY matched path —
+// including public-auth paths where tenant resolution is skipped — so
+// guards.resolveContext() can identify the user there (e.g. /reset-password
+// after the recovery-link session). Tenant/member/role headers stay
+// skipped on those paths. No user => no header (any inbound copy was
+// already stripped above).
+export function setVerifiedUserHeader(
+  headers: Headers,
+  userId: string | null,
+): Headers {
+  if (userId) {
+    headers.set('x-user-id', userId);
+  }
+  return headers;
 }
 
 function isProtectedPath(pathname: string): boolean {
@@ -125,6 +142,9 @@ export async function proxy(request: NextRequest) {
 
   let tenantCookieValue: string | null = null;
   let clearTenantCookie = false;
+  // N1: verified-user identity is set before the tenant-resolution skip,
+  // so guards can authenticate the user on public-auth paths too.
+  setVerifiedUserHeader(requestHeaders, user?.id ?? null);
   // Public auth paths skip DB tenant resolution entirely (M4): no tenant
   // headers, no bw-tenant writes — strip/nonce/refresh/CSP already done.
   if (user && !isPublicAuthPath(request.nextUrl.pathname)) {
@@ -140,9 +160,6 @@ export async function proxy(request: NextRequest) {
         cookieTenantId: currentCookie,
       },
     );
-    if (ctx.userId) {
-      requestHeaders.set('x-user-id', ctx.userId);
-    }
     if (ctx.tenantId) {
       requestHeaders.set('x-tenant-id', ctx.tenantId);
     }
