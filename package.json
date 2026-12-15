@@ -13,7 +13,7 @@
     "db:up": "bash scripts/db-up.sh",
     "db:reset": "bash scripts/db-reset.sh",
     "db:seed": "node scripts/seed.ts",
-    "lint": "eslint app components lib styles tools scripts eslint.config.mjs vitest.config.ts --max-warnings 0",
+    "lint": "eslint app components lib tools scripts eslint.config.mjs vitest.config.ts --max-warnings 0 --no-error-on-unmatched-pattern",
     "lint:fixtures": "node scripts/lint-fixtures.mjs",
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check app components lib styles tools scripts tests eslint.config.mjs vitest.config.ts package.json tsconfig.json .prettierrc postcss.config.mjs",

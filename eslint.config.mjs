@@ -60,7 +60,8 @@ export default [
   {
     // found-08 arbitrary values, found-09 literal/palette colours,
     // inline style colour, <img>, service-role key (10-frontend-architecture §4.3, §1).
-    // Literal className strings only; template-literal classNames are a known gap.
+    // Literal classNames via selectors below; template classNames via the
+    // bookwise/no-literal-template-class rule (joined raw quasis).
     files: uiFiles,
     rules: {
       'no-restricted-syntax': [
@@ -97,6 +98,7 @@ export default [
         },
       ],
       'bookwise/icon-only-button-aria-label': 'error',
+      'bookwise/no-literal-template-class': 'error',
       'bookwise/require-autocomplete': 'error',
     },
   },
@@ -144,15 +146,15 @@ export default [
     },
   },
   {
-    // lib/**: lib/db allow-list only (found-13); domain block below is a superset.
+    // lib/**: lib/db allow-list only (found-13); domain/format block below is a superset.
     files: ['lib/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: dbImportPatterns }],
     },
   },
   {
-    // Domain: framework-free (10-frontend-architecture §1) + lib/db allow-list.
-    files: ['lib/domain/**/*.{ts,tsx}'],
+    // Domain + format: framework-free (10-frontend-architecture §1) + lib/db allow-list.
+    files: ['lib/domain/**/*.{ts,tsx}', 'lib/format/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -170,14 +172,33 @@ export default [
     },
   },
   {
-    // lib/db allow-list: lib/db and lib/jobs may import lib/db.
-    files: ['lib/db/**/*.{ts,tsx}', 'lib/jobs/**/*.{ts,tsx}'],
+    // lib/db imports nothing above its layer (§1); external packages unrestricted.
+    files: ['lib/db/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: '^(@/)?(app|components)(/.*)?$' },
+            { regex: '^(\\.\\./)+(app|components)(/.*)?$' },
+            { regex: '^(@/)?lib/(actions|domain|format)(/.*)?$' },
+            { regex: '^(\\.\\./)+lib/(actions|domain|format)(/.*)?$' },
+            { regex: '^\\.\\./(actions|domain|format)(/.*)?$' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // lib/db allow-list: lib/jobs may import lib/db (unchanged).
+    files: ['lib/jobs/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': 'off',
     },
   },
   {
-    // Money maths on *_minor values only inside lib/domain/money (T6).
+    // Money maths on *_minor/amount/price/total/cost values only inside
+    // lib/domain/money (T6).
     files: [
       'app/**/*.{ts,tsx}',
       'components/**/*.{ts,tsx}',

@@ -83,17 +83,20 @@ const requireAutocomplete = {
   },
 };
 
+const moneyName =
+  /(_minor$|^(amount|price|total|cost)(_minor)?$|^minor_(amount|price|total|cost)$)/;
+
 const noMoneyMath = {
   meta: {
     type: 'problem',
     schema: [],
     docs: {
       description:
-        'Arithmetic on *_minor values lives only in lib/domain/money (T6).',
+        'Arithmetic on money values lives only in lib/domain/money (T6).',
     },
     messages: {
       moneyMath:
-        'Money maths on a *_minor value belongs in lib/domain/money, not here.',
+        'Money maths belongs in lib/domain/money, not here.',
     },
   },
   create(context) {
@@ -101,10 +104,49 @@ const noMoneyMath = {
       BinaryExpression(node) {
         if (!['/', '*', '%'].includes(node.operator)) return;
         if (
-          /_minor$/.test(memberName(node.left)) ||
-          /_minor$/.test(memberName(node.right))
+          moneyName.test(memberName(node.left)) ||
+          moneyName.test(memberName(node.right))
         ) {
           context.report({ node, messageId: 'moneyMath' });
+        }
+      },
+    };
+  },
+};
+
+const noLiteralTemplateClass = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    docs: {
+      description:
+        'Literal colours/arbitrary values in template classNames (found-08, found-09).',
+    },
+    messages: {
+      arbitrary:
+        'Arbitrary Tailwind values in a template className escape the token scale (found-08).',
+      hex: 'Literal hex colours in a template className escape the tokens (found-09).',
+      palette:
+        'Palette colours in a template className escape the semantic tokens (found-09).',
+    },
+  },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (node.name.name !== 'className') return;
+        const value = node.value;
+        if (!value || value.type !== 'TemplateLiteral') return;
+        const raw = value.quasis.map((q) => q.value.raw).join('');
+        if (/-\[/.test(raw)) {
+          context.report({ node, messageId: 'arbitrary' });
+        } else if (/#[0-9a-fA-F]{3,8}/.test(raw)) {
+          context.report({ node, messageId: 'hex' });
+        } else if (
+          /(bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|accent|divide|placeholder|caret)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand)-\d{1,3}/.test(
+            raw,
+          )
+        ) {
+          context.report({ node, messageId: 'palette' });
         }
       },
     };
@@ -114,6 +156,7 @@ const noMoneyMath = {
 export default {
   rules: {
     'icon-only-button-aria-label': iconOnlyButton,
+    'no-literal-template-class': noLiteralTemplateClass,
     'no-money-math-outside-domain': noMoneyMath,
     'require-autocomplete': requireAutocomplete,
   },

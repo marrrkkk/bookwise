@@ -10,6 +10,7 @@ const bad = [
   'tests/lint/found-12.ts',
   'tests/lint/found-13.ts',
   'tests/lint/money-outside-domain.ts',
+  'tests/lint/money-amount.ts',
 ];
 
 const eslint = new ESLint({ cwd: process.cwd() });
