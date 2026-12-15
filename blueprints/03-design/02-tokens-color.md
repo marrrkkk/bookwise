@@ -131,7 +131,7 @@ needs are exposed. Full step definitions live in `tokens.css`; the exposed set i
 | success | 152 | `oklch(58.0% 0.135 152)` | `oklch(45.0% 0.115 152)` | `oklch(65.0% 0.145 152)` | `oklch(78.0% 0.135 152)` |
 | warning | 78 | `oklch(74.0% 0.150 78)` | `oklch(48.0% 0.105 70)` | `oklch(78.0% 0.145 78)` | `oklch(84.0% 0.135 82)` |
 | danger | 27 | `oklch(56.0% 0.190 27)` | `oklch(47.0% 0.180 27)` | `oklch(64.0% 0.185 27)` | `oklch(78.0% 0.140 27)` |
-| info | 232 | `oklch(56.0% 0.140 232)` | `oklch(45.0% 0.120 232)` | `oklch(66.0% 0.130 232)` | `oklch(79.0% 0.110 232)` |
+| info | 232 | `oklch(52.0% 0.140 232)` | `oklch(45.0% 0.120 232)` | `oklch(66.0% 0.130 232)` | `oklch(79.0% 0.110 232)` |
 
 Subtle backgrounds are the same hue at ≈ 96% / 24% lightness with ≤ 0.030 chroma; borders at ≈ 86% /
 35% with ≤ 0.060 chroma. Exact values are in `tokens.css` and verified by the contrast test in §8.
