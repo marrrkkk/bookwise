@@ -24,7 +24,9 @@ export function getPublicEnv(): PublicEnv {
       new URL(url);
     } catch {
       // Field name only, never the value (same contract as lib/config/env).
-      throw new Error('Invalid environment variables: NEXT_PUBLIC_SUPABASE_URL');
+      throw new Error(
+        'Invalid environment variables: NEXT_PUBLIC_SUPABASE_URL',
+      );
     }
   }
   cachedPublicEnv = {
