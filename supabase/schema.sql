@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict uJVQUzHdb1thrmvbMawBvwB4kfIuOQ1bLG27KE48gciKD0KucLe3uc5hUbQ9LRG
+\restrict ZvAXOtuQ7p5ugGyQmoTFzr01asC6ndpCUmuEZaFivlBWTeA8W2gr6J1bL1idsSJ
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -90,6 +90,34 @@ COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 --
+-- Name: appointment_source; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.appointment_source AS ENUM (
+    'public',
+    'admin',
+    'walk_in',
+    'api',
+    'waitlist_offer'
+);
+
+
+--
+-- Name: appointment_status; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.appointment_status AS ENUM (
+    'pending',
+    'confirmed',
+    'in_progress',
+    'completed',
+    'no_show',
+    'cancelled',
+    'rescheduled'
+);
+
+
+--
 -- Name: deposit_mode; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -123,6 +151,16 @@ CREATE TYPE public.member_role AS ENUM (
     'staff',
     'front_desk',
     'readonly'
+);
+
+
+--
+-- Name: override_kind; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.override_kind AS ENUM (
+    'closed',
+    'custom'
 );
 
 
@@ -166,6 +204,40 @@ CREATE TYPE public.tenant_plan AS ENUM (
     'starter',
     'growth',
     'scale'
+);
+
+
+--
+-- Name: time_off_status; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.time_off_status AS ENUM (
+    'requested',
+    'approved',
+    'declined',
+    'cancelled'
+);
+
+
+--
+-- Name: time_subtype_diff(time without time zone, time without time zone); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.time_subtype_diff(x time without time zone, y time without time zone) RETURNS double precision
+    LANGUAGE sql IMMUTABLE STRICT
+    AS $$
+    select extract(epoch from (x - y))::float8
+  $$;
+
+
+--
+-- Name: timerange; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.timerange AS RANGE (
+    subtype = time without time zone,
+    multirange_type_name = public.timemultirange,
+    subtype_diff = private.time_subtype_diff
 );
 
 
@@ -280,6 +352,18 @@ $$;
 
 
 --
+-- Name: authz_client_ids(uuid); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.authz_client_ids(p_tenant uuid) RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select '{}'::uuid[]
+$$;
+
+
+--
 -- Name: authz_member_id(uuid); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -369,6 +453,227 @@ $$;
 
 
 --
+-- Name: tg_appointment_resources_sync(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_appointment_resources_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_start timestamptz;
+  v_end   timestamptz;
+  v_status public.appointment_status;
+  v_class_session_id uuid;
+begin
+  if tg_op = 'DELETE' then
+    delete from public.resource_occupancy
+     where appointment_id = old.appointment_id and resource_id = old.resource_id;
+    return old;
+  end if;
+
+  select a.occupied_start_at, a.occupied_end_at, a.status, a.class_session_id
+    into v_start, v_end, v_status, v_class_session_id
+    from public.appointments a
+   where a.id = new.appointment_id;
+
+  -- C1: same exemption as the staff row above — per-seat resource rows
+  -- would refuse every seat after the first.
+  if v_class_session_id is not null then
+    delete from public.resource_occupancy
+     where appointment_id = new.appointment_id and resource_id = new.resource_id;
+    return new;
+  end if;
+
+  if v_status not in ('pending','confirmed','in_progress') then
+    return new;
+  end if;
+
+  insert into public.resource_occupancy (appointment_id, resource_id, tenant_id, occupancy)
+  values (new.appointment_id, new.resource_id, new.tenant_id,
+          tstzrange(v_start, v_end, '[)'))
+  on conflict (appointment_id, resource_id) do update
+    set occupancy = excluded.occupancy;
+
+  return new;
+end $$;
+
+
+--
+-- Name: tg_appointments_immutable_snapshot(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_appointments_immutable_snapshot() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+  if new.duration_minutes    <> old.duration_minutes
+     or new.service_price_minor <> old.service_price_minor
+     or new.addons_total_minor  <> old.addons_total_minor
+     or new.buffer_before_minutes <> old.buffer_before_minutes
+     or new.buffer_after_minutes  <> old.buffer_after_minutes
+     or new.service_name        <> old.service_name then
+    raise exception
+      'an appointment''s price, duration and buffers are frozen at creation'
+      using errcode = '23514';
+  end if;
+  return new;
+end $$;
+
+
+--
+-- Name: tg_appointments_set_occupied(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_appointments_set_occupied() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+  new.occupied_start_at := new.start_at - new.buffer_before_minutes * interval '1 minute';
+  new.occupied_end_at   := new.end_at   + new.buffer_after_minutes  * interval '1 minute';
+  return new;
+end $$;
+
+
+--
+-- Name: tg_appointments_sync_occupancy(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_appointments_sync_occupancy() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_interval tstzrange;
+  v_live     boolean;
+begin
+  if tg_op = 'DELETE' then
+    return old;  -- on delete cascade removes the row
+  end if;
+
+  -- C1: a class attendee's appointment never occupies the instructor;
+  -- the session row does (one row per session, any number of seats).
+  if new.class_session_id is not null then
+    delete from public.occupancy where appointment_id = new.id;
+    delete from public.resource_occupancy where appointment_id = new.id;
+    return new;
+  end if;
+
+  v_live     := new.status in ('pending','confirmed','in_progress');
+  v_interval := tstzrange(new.occupied_start_at, new.occupied_end_at, '[)');
+
+  if not v_live then
+    -- A cancelled, completed, no-show or rescheduled booking frees its slot.
+    delete from public.occupancy where appointment_id = new.id;
+    delete from public.resource_occupancy where appointment_id = new.id;
+    return new;
+  end if;
+
+  insert into public.occupancy
+    (tenant_id, staff_profile_id, location_id, appointment_id, occupancy)
+  values
+    (new.tenant_id, new.staff_profile_id, new.location_id, new.id, v_interval)
+  on conflict (appointment_id) do update
+    set staff_profile_id = excluded.staff_profile_id,
+        location_id      = excluded.location_id,
+        occupancy        = excluded.occupancy;
+
+  update public.resource_occupancy
+     set occupancy = v_interval
+   where appointment_id = new.id
+     and occupancy <> v_interval;
+
+  return new;
+end $$;
+
+
+--
+-- Name: tg_appointments_transition_guard(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_appointments_transition_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+declare
+  v_allowed text[] := array[
+    'pending->confirmed','pending->cancelled','pending->rescheduled',
+    'confirmed->in_progress','confirmed->completed','confirmed->no_show',
+    'confirmed->cancelled','confirmed->rescheduled',
+    'in_progress->completed','in_progress->cancelled',
+    'completed->no_show','completed->in_progress',
+    'no_show->completed'
+  ];
+begin
+  if new.status <> old.status
+     and not ((old.status::text || '->' || new.status::text) = any (v_allowed)) then
+    raise exception 'illegal appointment transition % -> %', old.status, new.status
+      using errcode = '23514';
+  end if;
+  return new;
+end $$;
+
+
+--
+-- Name: tg_class_attendees_capacity(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_class_attendees_capacity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+declare
+  v_capacity smallint;
+  v_taken    int;
+begin
+  if new.status = 'cancelled' then
+    return new;
+  end if;
+  select capacity into v_capacity
+    from public.class_sessions where id = new.class_session_id for update;
+  select count(*) into v_taken
+    from public.class_attendees a
+    where a.class_session_id = new.class_session_id
+      and a.status <> 'cancelled'
+      and a.id <> coalesce(new.id, gen_random_uuid());
+  if v_taken >= v_capacity then
+    raise exception 'class session is full' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+
+
+--
+-- Name: tg_class_sessions_sync_occupancy(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_class_sessions_sync_occupancy() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+
+  if new.status not in ('pending','confirmed','in_progress') then
+    delete from public.occupancy where class_session_id = new.id;
+    return new;
+  end if;
+
+  insert into public.occupancy
+    (tenant_id, staff_profile_id, location_id, class_session_id, occupancy)
+  values
+    (new.tenant_id, new.staff_profile_id, new.location_id, new.id,
+     tstzrange(new.start_at, new.end_at, '[)'))
+  on conflict (class_session_id) do update
+    set staff_profile_id = excluded.staff_profile_id,
+        location_id      = excluded.location_id,
+        occupancy        = excluded.occupancy;
+
+  return new;
+end $$;
+
+
+--
 -- Name: tg_members_ensure_owner(); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -410,6 +715,24 @@ begin
     select 1 from public.visits v where v.tenant_id = old.id limit 1
   ) then
     raise exception 'tenants.currency is immutable after the first visit'
+      using errcode = '23514';
+  end if;
+  return new;
+end $$;
+
+
+--
+-- Name: tg_tenants_lock_slug(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_tenants_lock_slug() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+  if new.slug <> old.slug and exists (
+    select 1 from public.appointments a where a.tenant_id = old.id limit 1
+  ) then
+    raise exception 'tenants.slug is immutable after the first appointment'
       using errcode = '23514';
   end if;
   return new;
@@ -474,6 +797,149 @@ CREATE TABLE public.addons (
 
 
 --
+-- Name: appointment_manage_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.appointment_manage_tokens (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    appointment_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone
+);
+
+
+--
+-- Name: appointment_resources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.appointment_resources (
+    appointment_id uuid NOT NULL,
+    resource_id uuid NOT NULL,
+    tenant_id uuid NOT NULL
+);
+
+
+--
+-- Name: appointments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.appointments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    location_id uuid NOT NULL,
+    service_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    class_session_id uuid,
+    start_at timestamp with time zone NOT NULL,
+    end_at timestamp with time zone NOT NULL,
+    timezone text NOT NULL,
+    buffer_before_minutes smallint DEFAULT 0 NOT NULL,
+    buffer_after_minutes smallint DEFAULT 0 NOT NULL,
+    occupied_start_at timestamp with time zone NOT NULL,
+    occupied_end_at timestamp with time zone NOT NULL,
+    duration_minutes smallint NOT NULL,
+    service_name text NOT NULL,
+    service_price_minor bigint NOT NULL,
+    addons_total_minor bigint DEFAULT 0 NOT NULL,
+    status public.appointment_status DEFAULT 'pending'::public.appointment_status NOT NULL,
+    source public.appointment_source DEFAULT 'public'::public.appointment_source NOT NULL,
+    policy_version_id uuid,
+    policy_agreement jsonb,
+    idempotency_key uuid,
+    client_note text,
+    internal_note text,
+    cancelled_at timestamp with time zone,
+    cancelled_by text,
+    cancellation_reason text,
+    rescheduled_to_id uuid,
+    rescheduled_from_id uuid,
+    series_id uuid,
+    dst_ambiguous boolean DEFAULT false NOT NULL,
+    is_override boolean DEFAULT false NOT NULL,
+    override_reason text,
+    confirmed_at timestamp with time zone,
+    checked_in_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    no_show_at timestamp with time zone,
+    auto_completed boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT appointments_addons_total_minor_check CHECK ((addons_total_minor >= 0)),
+    CONSTRAINT appointments_buffer_after_minutes_check CHECK (((buffer_after_minutes >= 0) AND (buffer_after_minutes <= 240))),
+    CONSTRAINT appointments_buffer_before_minutes_check CHECK (((buffer_before_minutes >= 0) AND (buffer_before_minutes <= 240))),
+    CONSTRAINT appointments_cancelled_by_check CHECK ((cancelled_by = ANY (ARRAY['client'::text, 'business'::text, 'system'::text]))),
+    CONSTRAINT appointments_client_note_check CHECK ((length(client_note) <= 2000)),
+    CONSTRAINT appointments_duration_minutes_check CHECK (((duration_minutes >= 5) AND (duration_minutes <= 1440))),
+    CONSTRAINT appointments_internal_note_check CHECK ((length(internal_note) <= 4000)),
+    CONSTRAINT appointments_service_price_minor_check CHECK ((service_price_minor >= 0)),
+    CONSTRAINT ck_appointments__agreement CHECK (((source <> 'public'::public.appointment_source) OR ((policy_version_id IS NOT NULL) AND (policy_agreement IS NOT NULL)))),
+    CONSTRAINT ck_appointments__order CHECK ((start_at < end_at))
+);
+
+
+--
+-- Name: availability_overrides; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.availability_overrides (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    location_id uuid,
+    on_date date NOT NULL,
+    kind public.override_kind NOT NULL,
+    blocks jsonb DEFAULT '[]'::jsonb NOT NULL,
+    note text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_availability_overrides__blocks CHECK ((((kind = 'closed'::public.override_kind) AND (blocks = '[]'::jsonb)) OR ((kind = 'custom'::public.override_kind) AND (jsonb_array_length(blocks) > 0))))
+);
+
+
+--
+-- Name: availability_rules; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.availability_rules (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    location_id uuid NOT NULL,
+    weekday smallint NOT NULL,
+    start_time time without time zone NOT NULL,
+    end_time time without time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT availability_rules_weekday_check CHECK (((weekday >= 0) AND (weekday <= 6))),
+    CONSTRAINT ck_availability_rules__order CHECK ((start_time < end_time))
+);
+
+
+--
+-- Name: calendar_blocks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_blocks (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    location_id uuid,
+    start_at timestamp with time zone NOT NULL,
+    end_at timestamp with time zone NOT NULL,
+    title text DEFAULT 'Blocked'::text NOT NULL,
+    note text,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_calendar_blocks__order CHECK ((start_at < end_at))
+);
+
+
+--
 -- Name: cancellation_policies; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -504,6 +970,86 @@ CREATE TABLE public.cancellation_policies (
     CONSTRAINT cancellation_policies_reschedule_min_hours_check CHECK ((reschedule_min_hours >= 0)),
     CONSTRAINT ck_cancellation_policies__late_fee CHECK (((late_fee_type = ANY (ARRAY['none'::public.fee_type, 'full'::public.fee_type])) OR ((late_fee_type = 'percent'::public.fee_type) AND (late_fee_value_bps IS NOT NULL)) OR ((late_fee_type = 'fixed'::public.fee_type) AND (late_fee_value_minor IS NOT NULL)))),
     CONSTRAINT ck_cancellation_policies__noshow_fee CHECK (((no_show_fee_type = ANY (ARRAY['none'::public.fee_type, 'full'::public.fee_type])) OR ((no_show_fee_type = 'percent'::public.fee_type) AND (no_show_fee_value_bps IS NOT NULL)) OR ((no_show_fee_type = 'fixed'::public.fee_type) AND (no_show_fee_value_minor IS NOT NULL))))
+);
+
+
+--
+-- Name: class_attendees; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.class_attendees (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    class_session_id uuid NOT NULL,
+    appointment_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    status text DEFAULT 'booked'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT class_attendees_status_check CHECK ((status = ANY (ARRAY['booked'::text, 'attended'::text, 'no_show'::text, 'cancelled'::text])))
+);
+
+
+--
+-- Name: class_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.class_sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    service_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    location_id uuid NOT NULL,
+    start_at timestamp with time zone NOT NULL,
+    end_at timestamp with time zone NOT NULL,
+    timezone text NOT NULL,
+    capacity smallint NOT NULL,
+    occupied_start_at timestamp with time zone GENERATED ALWAYS AS (start_at) STORED,
+    occupied_end_at timestamp with time zone GENERATED ALWAYS AS (end_at) STORED,
+    status public.appointment_status DEFAULT 'confirmed'::public.appointment_status NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_class_sessions__order CHECK ((start_at < end_at)),
+    CONSTRAINT class_sessions_capacity_check CHECK ((capacity >= 1))
+);
+
+
+--
+-- Name: clients; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.clients (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    first_name text NOT NULL,
+    last_name text,
+    email public.citext,
+    phone text,
+    birth_date date,
+    address_line1 text,
+    address_line2 text,
+    city text,
+    region text,
+    postal_code text,
+    country_code character(2),
+    notes text,
+    tags text[] DEFAULT '{}'::text[] NOT NULL,
+    marketing_email_opt_in boolean DEFAULT false NOT NULL,
+    marketing_sms_opt_in boolean DEFAULT false NOT NULL,
+    consent_source text,
+    consent_at timestamp with time zone,
+    no_show_count integer DEFAULT 0 NOT NULL,
+    is_blocked boolean DEFAULT false NOT NULL,
+    blocked_reason text,
+    requires_deposit boolean DEFAULT false NOT NULL,
+    preferred_staff_profile_id uuid,
+    anonymised_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_clients__consent CHECK ((((marketing_email_opt_in = false) AND (marketing_sms_opt_in = false)) OR (consent_at IS NOT NULL))),
+    CONSTRAINT ck_clients__contact CHECK (((email IS NOT NULL) OR (phone IS NOT NULL))),
+    CONSTRAINT clients_first_name_check CHECK (((length(btrim(first_name)) >= 1) AND (length(btrim(first_name)) <= 80))),
+    CONSTRAINT clients_no_show_count_check CHECK ((no_show_count >= 0)),
+    CONSTRAINT clients_notes_check CHECK ((length(notes) <= 4000))
 );
 
 
@@ -598,6 +1144,110 @@ CREATE TABLE public.members (
 
 
 --
+-- Name: occupancy; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occupancy (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    location_id uuid,
+    appointment_id uuid,
+    class_session_id uuid,
+    occupancy tstzrange NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_occupancy__owner CHECK ((num_nonnulls(appointment_id, class_session_id) = 1))
+);
+
+
+--
+-- Name: services; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.services (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    category_id uuid,
+    kind public.service_kind DEFAULT 'appointment'::public.service_kind NOT NULL,
+    name text NOT NULL,
+    slug public.citext NOT NULL,
+    description text,
+    image_url text,
+    color text,
+    duration_minutes smallint NOT NULL,
+    buffer_before_minutes smallint DEFAULT 0 NOT NULL,
+    buffer_after_minutes smallint DEFAULT 0 NOT NULL,
+    price_minor bigint DEFAULT 0 NOT NULL,
+    tax_rate_bps integer,
+    tax_inclusive boolean DEFAULT false NOT NULL,
+    visibility public.service_visibility DEFAULT 'public'::public.service_visibility NOT NULL,
+    min_notice_minutes integer,
+    max_advance_days smallint,
+    max_per_client_per_day smallint,
+    requires_approval boolean DEFAULT false NOT NULL,
+    deposit_mode public.deposit_mode DEFAULT 'none'::public.deposit_mode NOT NULL,
+    deposit_value_minor bigint,
+    deposit_percent_bps integer,
+    intake_form_id uuid,
+    capacity smallint DEFAULT 1 NOT NULL,
+    "position" smallint DEFAULT 0 NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_services__appointment_capacity CHECK (((kind <> 'appointment'::public.service_kind) OR (capacity = 1))),
+    CONSTRAINT ck_services__class_capacity CHECK (((kind <> 'class'::public.service_kind) OR (capacity >= 2))),
+    CONSTRAINT ck_services__deposit_consistent CHECK ((((deposit_mode = 'none'::public.deposit_mode) AND (deposit_value_minor IS NULL) AND (deposit_percent_bps IS NULL)) OR ((deposit_mode = 'fixed'::public.deposit_mode) AND (deposit_value_minor IS NOT NULL) AND (deposit_value_minor > 0)) OR ((deposit_mode = 'percent'::public.deposit_mode) AND (deposit_percent_bps IS NOT NULL) AND (deposit_percent_bps > 0)) OR (deposit_mode = 'full'::public.deposit_mode))),
+    CONSTRAINT services_buffer_after_minutes_check CHECK (((buffer_after_minutes >= 0) AND (buffer_after_minutes <= 240))),
+    CONSTRAINT services_buffer_before_minutes_check CHECK (((buffer_before_minutes >= 0) AND (buffer_before_minutes <= 240))),
+    CONSTRAINT services_capacity_check CHECK ((capacity >= 1)),
+    CONSTRAINT services_color_check CHECK ((color ~ '^data-[1-8]$'::text)),
+    CONSTRAINT services_deposit_percent_bps_check CHECK (((deposit_percent_bps >= 0) AND (deposit_percent_bps <= 10000))),
+    CONSTRAINT services_deposit_value_minor_check CHECK ((deposit_value_minor >= 0)),
+    CONSTRAINT services_description_check CHECK ((length(description) <= 2000)),
+    CONSTRAINT services_duration_minutes_check CHECK ((((duration_minutes >= 5) AND (duration_minutes <= 1440)) AND (((duration_minutes)::integer % 5) = 0))),
+    CONSTRAINT services_max_advance_days_check CHECK (((max_advance_days >= 1) AND (max_advance_days <= 730))),
+    CONSTRAINT services_max_per_client_per_day_check CHECK ((max_per_client_per_day > 0)),
+    CONSTRAINT services_min_notice_minutes_check CHECK ((min_notice_minutes >= 0)),
+    CONSTRAINT services_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 120))),
+    CONSTRAINT services_price_minor_check CHECK ((price_minor >= 0)),
+    CONSTRAINT services_tax_rate_bps_check CHECK (((tax_rate_bps >= 0) AND (tax_rate_bps <= 10000)))
+);
+
+
+--
+-- Name: public_services; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.public_services WITH (security_invoker='true') AS
+ SELECT id,
+    tenant_id,
+    category_id,
+    name,
+    slug,
+    description,
+    image_url,
+    duration_minutes,
+    price_minor,
+    kind,
+    capacity,
+    "position"
+   FROM public.services s
+  WHERE ((archived_at IS NULL) AND (visibility = 'public'::public.service_visibility));
+
+
+--
+-- Name: resource_occupancy; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resource_occupancy (
+    appointment_id uuid NOT NULL,
+    resource_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    occupancy tstzrange NOT NULL
+);
+
+
+--
 -- Name: resources; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -657,56 +1307,18 @@ CREATE TABLE public.service_resources (
 
 
 --
--- Name: services; Type: TABLE; Schema: public; Owner: -
+-- Name: slot_holds; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.services (
+CREATE TABLE public.slot_holds (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     tenant_id uuid NOT NULL,
-    category_id uuid,
-    kind public.service_kind DEFAULT 'appointment'::public.service_kind NOT NULL,
-    name text NOT NULL,
-    slug public.citext NOT NULL,
-    description text,
-    image_url text,
-    color text,
-    duration_minutes smallint NOT NULL,
-    buffer_before_minutes smallint DEFAULT 0 NOT NULL,
-    buffer_after_minutes smallint DEFAULT 0 NOT NULL,
-    price_minor bigint DEFAULT 0 NOT NULL,
-    tax_rate_bps integer,
-    tax_inclusive boolean DEFAULT false NOT NULL,
-    visibility public.service_visibility DEFAULT 'public'::public.service_visibility NOT NULL,
-    min_notice_minutes integer,
-    max_advance_days smallint,
-    max_per_client_per_day smallint,
-    requires_approval boolean DEFAULT false NOT NULL,
-    deposit_mode public.deposit_mode DEFAULT 'none'::public.deposit_mode NOT NULL,
-    deposit_value_minor bigint,
-    deposit_percent_bps integer,
-    intake_form_id uuid,
-    capacity smallint DEFAULT 1 NOT NULL,
-    "position" smallint DEFAULT 0 NOT NULL,
-    archived_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_services__appointment_capacity CHECK (((kind <> 'appointment'::public.service_kind) OR (capacity = 1))),
-    CONSTRAINT ck_services__class_capacity CHECK (((kind <> 'class'::public.service_kind) OR (capacity >= 2))),
-    CONSTRAINT ck_services__deposit_consistent CHECK ((((deposit_mode = 'none'::public.deposit_mode) AND (deposit_value_minor IS NULL) AND (deposit_percent_bps IS NULL)) OR ((deposit_mode = 'fixed'::public.deposit_mode) AND (deposit_value_minor IS NOT NULL) AND (deposit_value_minor > 0)) OR ((deposit_mode = 'percent'::public.deposit_mode) AND (deposit_percent_bps IS NOT NULL) AND (deposit_percent_bps > 0)) OR (deposit_mode = 'full'::public.deposit_mode))),
-    CONSTRAINT services_buffer_after_minutes_check CHECK (((buffer_after_minutes >= 0) AND (buffer_after_minutes <= 240))),
-    CONSTRAINT services_buffer_before_minutes_check CHECK (((buffer_before_minutes >= 0) AND (buffer_before_minutes <= 240))),
-    CONSTRAINT services_capacity_check CHECK ((capacity >= 1)),
-    CONSTRAINT services_color_check CHECK ((color ~ '^data-[1-8]$'::text)),
-    CONSTRAINT services_deposit_percent_bps_check CHECK (((deposit_percent_bps >= 0) AND (deposit_percent_bps <= 10000))),
-    CONSTRAINT services_deposit_value_minor_check CHECK ((deposit_value_minor >= 0)),
-    CONSTRAINT services_description_check CHECK ((length(description) <= 2000)),
-    CONSTRAINT services_duration_minutes_check CHECK ((((duration_minutes >= 5) AND (duration_minutes <= 1440)) AND (((duration_minutes)::integer % 5) = 0))),
-    CONSTRAINT services_max_advance_days_check CHECK (((max_advance_days >= 1) AND (max_advance_days <= 730))),
-    CONSTRAINT services_max_per_client_per_day_check CHECK ((max_per_client_per_day > 0)),
-    CONSTRAINT services_min_notice_minutes_check CHECK ((min_notice_minutes >= 0)),
-    CONSTRAINT services_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 120))),
-    CONSTRAINT services_price_minor_check CHECK ((price_minor >= 0)),
-    CONSTRAINT services_tax_rate_bps_check CHECK (((tax_rate_bps >= 0) AND (tax_rate_bps <= 10000)))
+    staff_profile_id uuid NOT NULL,
+    service_id uuid NOT NULL,
+    session_key text NOT NULL,
+    occupancy tstzrange NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -793,6 +1405,52 @@ CREATE TABLE public.tenants (
 
 
 --
+-- Name: tenants_public; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.tenants_public WITH (security_invoker='true') AS
+ SELECT id,
+    slug,
+    name,
+    timezone,
+    currency,
+    locale,
+    logo_url,
+    cover_url,
+    brand_color,
+    display_font,
+    phone,
+    email,
+    website,
+    about,
+    slot_granularity_minutes,
+    show_unavailable_slots
+   FROM public.tenants
+  WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: time_off; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.time_off (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    start_at timestamp with time zone NOT NULL,
+    end_at timestamp with time zone NOT NULL,
+    reason text,
+    status public.time_off_status DEFAULT 'requested'::public.time_off_status NOT NULL,
+    requested_by uuid,
+    decided_by uuid,
+    decided_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_time_off__order CHECK ((start_at < end_at))
+);
+
+
+--
 -- Name: time_zones; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -828,11 +1486,107 @@ ALTER TABLE ONLY public.addons
 
 
 --
+-- Name: appointment_manage_tokens appointment_manage_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_manage_tokens
+    ADD CONSTRAINT appointment_manage_tokens_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: appointment_manage_tokens appointment_manage_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_manage_tokens
+    ADD CONSTRAINT appointment_manage_tokens_token_hash_key UNIQUE (token_hash);
+
+
+--
+-- Name: appointment_resources appointment_resources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_resources
+    ADD CONSTRAINT appointment_resources_pkey PRIMARY KEY (appointment_id, resource_id);
+
+
+--
+-- Name: appointments appointments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: availability_overrides availability_overrides_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_overrides
+    ADD CONSTRAINT availability_overrides_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: availability_rules availability_rules_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_rules
+    ADD CONSTRAINT availability_rules_no_overlap EXCLUDE USING gist (staff_profile_id WITH =, weekday WITH =, public.timerange(start_time, end_time) WITH &&);
+
+
+--
+-- Name: availability_rules availability_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_rules
+    ADD CONSTRAINT availability_rules_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: calendar_blocks calendar_blocks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_blocks
+    ADD CONSTRAINT calendar_blocks_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: cancellation_policies cancellation_policies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cancellation_policies
     ADD CONSTRAINT cancellation_policies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: class_attendees class_attendees_class_session_id_client_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_attendees
+    ADD CONSTRAINT class_attendees_class_session_id_client_id_key UNIQUE (class_session_id, client_id);
+
+
+--
+-- Name: class_attendees class_attendees_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_attendees
+    ADD CONSTRAINT class_attendees_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: class_sessions class_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_sessions
+    ADD CONSTRAINT class_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: clients clients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.clients
+    ADD CONSTRAINT clients_pkey PRIMARY KEY (id);
 
 
 --
@@ -865,6 +1619,54 @@ ALTER TABLE ONLY public.locations
 
 ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: occupancy occupancy_appointment_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_appointment_id_key UNIQUE (appointment_id);
+
+
+--
+-- Name: occupancy occupancy_class_session_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_class_session_id_key UNIQUE (class_session_id);
+
+
+--
+-- Name: occupancy occupancy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: occupancy occupancy_staff_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_staff_no_overlap EXCLUDE USING gist (staff_profile_id WITH =, occupancy WITH &&);
+
+
+--
+-- Name: resource_occupancy resource_occupancy_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resource_occupancy
+    ADD CONSTRAINT resource_occupancy_no_overlap EXCLUDE USING gist (resource_id WITH =, occupancy WITH &&);
+
+
+--
+-- Name: resource_occupancy resource_occupancy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resource_occupancy
+    ADD CONSTRAINT resource_occupancy_pkey PRIMARY KEY (appointment_id, resource_id);
 
 
 --
@@ -908,6 +1710,14 @@ ALTER TABLE ONLY public.services
 
 
 --
+-- Name: slot_holds slot_holds_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.slot_holds
+    ADD CONSTRAINT slot_holds_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: staff_profiles staff_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -932,6 +1742,14 @@ ALTER TABLE ONLY public.tenants
 
 
 --
+-- Name: time_off time_off_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.time_off
+    ADD CONSTRAINT time_off_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: time_zones time_zones_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -947,10 +1765,122 @@ CREATE INDEX idx_addons__tenant ON public.addons USING btree (tenant_id) WHERE (
 
 
 --
+-- Name: idx_appointment_manage_tokens__appointment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointment_manage_tokens__appointment ON public.appointment_manage_tokens USING btree (appointment_id);
+
+
+--
+-- Name: idx_appointment_resources__resource; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointment_resources__resource ON public.appointment_resources USING btree (resource_id);
+
+
+--
+-- Name: idx_appointments__client; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__client ON public.appointments USING btree (client_id, start_at DESC);
+
+
+--
+-- Name: idx_appointments__open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__open ON public.appointments USING btree (tenant_id, start_at) WHERE (status = ANY (ARRAY['pending'::public.appointment_status, 'confirmed'::public.appointment_status]));
+
+
+--
+-- Name: idx_appointments__series; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__series ON public.appointments USING btree (series_id) WHERE (series_id IS NOT NULL);
+
+
+--
+-- Name: idx_appointments__staff_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__staff_start ON public.appointments USING btree (staff_profile_id, start_at);
+
+
+--
+-- Name: idx_appointments__tenant_location_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__tenant_location_start ON public.appointments USING btree (tenant_id, location_id, start_at);
+
+
+--
+-- Name: idx_appointments__tenant_staff_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__tenant_staff_start ON public.appointments USING btree (tenant_id, staff_profile_id, start_at);
+
+
+--
+-- Name: idx_appointments__tenant_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointments__tenant_start ON public.appointments USING btree (tenant_id, start_at DESC);
+
+
+--
+-- Name: idx_availability_rules__staff; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_availability_rules__staff ON public.availability_rules USING btree (staff_profile_id, weekday, start_time);
+
+
+--
+-- Name: idx_calendar_blocks__staff_range; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_calendar_blocks__staff_range ON public.calendar_blocks USING gist (staff_profile_id, tstzrange(start_at, end_at, '[)'::text));
+
+
+--
 -- Name: idx_cancellation_policies__tenant_effective; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_cancellation_policies__tenant_effective ON public.cancellation_policies USING btree (tenant_id, effective_from DESC);
+
+
+--
+-- Name: idx_class_attendees__session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_class_attendees__session ON public.class_attendees USING btree (class_session_id);
+
+
+--
+-- Name: idx_class_sessions__service_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_class_sessions__service_start ON public.class_sessions USING btree (service_id, start_at);
+
+
+--
+-- Name: idx_class_sessions__tenant_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_class_sessions__tenant_start ON public.class_sessions USING btree (tenant_id, start_at);
+
+
+--
+-- Name: idx_clients__tenant_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_clients__tenant_created ON public.clients USING btree (tenant_id, created_at DESC);
+
+
+--
+-- Name: idx_clients__tenant_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_clients__tenant_name ON public.clients USING gin ((((COALESCE(first_name, ''::text) || ' '::text) || COALESCE(last_name, ''::text))) public.gin_trgm_ops) WHERE (anonymised_at IS NULL);
 
 
 --
@@ -982,6 +1912,27 @@ CREATE INDEX idx_members__user ON public.members USING btree (user_id) WHERE (us
 
 
 --
+-- Name: idx_occupancy__staff; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_occupancy__staff ON public.occupancy USING gist (staff_profile_id, occupancy);
+
+
+--
+-- Name: idx_occupancy__tenant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_occupancy__tenant ON public.occupancy USING btree (tenant_id, lower(occupancy));
+
+
+--
+-- Name: idx_resource_occupancy__resource; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_resource_occupancy__resource ON public.resource_occupancy USING gist (resource_id, occupancy);
+
+
+--
 -- Name: idx_resources__tenant_location; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1010,6 +1961,20 @@ CREATE INDEX idx_services__tenant_active ON public.services USING btree (tenant_
 
 
 --
+-- Name: idx_slot_holds__expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_slot_holds__expiry ON public.slot_holds USING btree (expires_at);
+
+
+--
+-- Name: idx_slot_holds__staff_range; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_slot_holds__staff_range ON public.slot_holds USING gist (staff_profile_id, occupancy);
+
+
+--
 -- Name: idx_staff_profiles__tenant; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1024,10 +1989,45 @@ CREATE INDEX idx_staff_services__service ON public.staff_services USING btree (s
 
 
 --
+-- Name: idx_time_off__staff_range; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_time_off__staff_range ON public.time_off USING gist (staff_profile_id, tstzrange(start_at, end_at, '[)'::text)) WHERE (status = 'approved'::public.time_off_status);
+
+
+--
+-- Name: uq_appointments__tenant_idempotency; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_appointments__tenant_idempotency ON public.appointments USING btree (tenant_id, idempotency_key) WHERE (idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_availability_overrides__staff_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_availability_overrides__staff_date ON public.availability_overrides USING btree (staff_profile_id, on_date);
+
+
+--
 -- Name: uq_cancellation_policies__tenant_version; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_cancellation_policies__tenant_version ON public.cancellation_policies USING btree (tenant_id, version);
+
+
+--
+-- Name: uq_clients__tenant_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_clients__tenant_email ON public.clients USING btree (tenant_id, email) WHERE ((email IS NOT NULL) AND (anonymised_at IS NULL));
+
+
+--
+-- Name: uq_clients__tenant_phone; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_clients__tenant_phone ON public.clients USING btree (tenant_id, phone) WHERE ((phone IS NOT NULL) AND (anonymised_at IS NULL));
 
 
 --
@@ -1080,6 +2080,90 @@ CREATE TRIGGER tg_addons__touch_updated_at BEFORE UPDATE ON public.addons FOR EA
 
 
 --
+-- Name: appointment_resources tg_appointment_resources__sync_occupancy; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_appointment_resources__sync_occupancy AFTER INSERT OR DELETE ON public.appointment_resources FOR EACH ROW EXECUTE FUNCTION private.tg_appointment_resources_sync();
+
+
+--
+-- Name: appointments tg_appointments__immutable_snapshot; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_appointments__immutable_snapshot BEFORE UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION private.tg_appointments_immutable_snapshot();
+
+
+--
+-- Name: appointments tg_appointments__set_occupied; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_appointments__set_occupied BEFORE INSERT OR UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION private.tg_appointments_set_occupied();
+
+
+--
+-- Name: appointments tg_appointments__sync_occupancy; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_appointments__sync_occupancy AFTER INSERT OR UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION private.tg_appointments_sync_occupancy();
+
+
+--
+-- Name: appointments tg_appointments__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_appointments__touch_updated_at BEFORE UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: appointments tg_appointments__transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_appointments__transition_guard BEFORE UPDATE OF status ON public.appointments FOR EACH ROW EXECUTE FUNCTION private.tg_appointments_transition_guard();
+
+
+--
+-- Name: availability_overrides tg_availability_overrides__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_availability_overrides__touch_updated_at BEFORE UPDATE ON public.availability_overrides FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: calendar_blocks tg_calendar_blocks__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_calendar_blocks__touch_updated_at BEFORE UPDATE ON public.calendar_blocks FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: class_attendees tg_class_attendees__capacity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_class_attendees__capacity BEFORE INSERT OR UPDATE ON public.class_attendees FOR EACH ROW EXECUTE FUNCTION private.tg_class_attendees_capacity();
+
+
+--
+-- Name: class_sessions tg_class_sessions__sync_occupancy; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_class_sessions__sync_occupancy AFTER INSERT OR UPDATE OF status, start_at, end_at, staff_profile_id ON public.class_sessions FOR EACH ROW EXECUTE FUNCTION private.tg_class_sessions_sync_occupancy();
+
+
+--
+-- Name: class_sessions tg_class_sessions__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_class_sessions__touch_updated_at BEFORE UPDATE ON public.class_sessions FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: clients tg_clients__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_clients__touch_updated_at BEFORE UPDATE ON public.clients FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
 -- Name: locations tg_locations__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -1129,10 +2213,24 @@ CREATE TRIGGER tg_staff_profiles__touch_updated_at BEFORE UPDATE ON public.staff
 
 
 --
+-- Name: tenants tg_tenants__lock_slug; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_tenants__lock_slug BEFORE UPDATE OF slug ON public.tenants FOR EACH ROW WHEN ((new.slug IS DISTINCT FROM old.slug)) EXECUTE FUNCTION private.tg_tenants_lock_slug();
+
+
+--
 -- Name: tenants tg_tenants__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER tg_tenants__touch_updated_at BEFORE UPDATE ON public.tenants FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: time_off tg_time_off__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_time_off__touch_updated_at BEFORE UPDATE ON public.time_off FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
 
 
 --
@@ -1151,6 +2249,182 @@ ALTER TABLE ONLY public.addons
 
 
 --
+-- Name: appointment_manage_tokens appointment_manage_tokens_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_manage_tokens
+    ADD CONSTRAINT appointment_manage_tokens_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointment_manage_tokens appointment_manage_tokens_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_manage_tokens
+    ADD CONSTRAINT appointment_manage_tokens_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointment_resources appointment_resources_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_resources
+    ADD CONSTRAINT appointment_resources_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointment_resources appointment_resources_resource_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_resources
+    ADD CONSTRAINT appointment_resources_resource_id_fkey FOREIGN KEY (resource_id) REFERENCES public.resources(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: appointment_resources appointment_resources_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_resources
+    ADD CONSTRAINT appointment_resources_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointments appointments_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: appointments appointments_rescheduled_from_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_rescheduled_from_id_fkey FOREIGN KEY (rescheduled_from_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: appointments appointments_rescheduled_to_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_rescheduled_to_id_fkey FOREIGN KEY (rescheduled_to_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: appointments appointments_service_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_service_id_fkey FOREIGN KEY (service_id) REFERENCES public.services(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: appointments appointments_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: appointments appointments_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointments appointments_timezone_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_timezone_fkey FOREIGN KEY (timezone) REFERENCES public.time_zones(name);
+
+
+--
+-- Name: availability_overrides availability_overrides_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_overrides
+    ADD CONSTRAINT availability_overrides_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE CASCADE;
+
+
+--
+-- Name: availability_overrides availability_overrides_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_overrides
+    ADD CONSTRAINT availability_overrides_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: availability_overrides availability_overrides_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_overrides
+    ADD CONSTRAINT availability_overrides_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: availability_rules availability_rules_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_rules
+    ADD CONSTRAINT availability_rules_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE CASCADE;
+
+
+--
+-- Name: availability_rules availability_rules_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_rules
+    ADD CONSTRAINT availability_rules_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: availability_rules availability_rules_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.availability_rules
+    ADD CONSTRAINT availability_rules_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: calendar_blocks calendar_blocks_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_blocks
+    ADD CONSTRAINT calendar_blocks_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.members(id);
+
+
+--
+-- Name: calendar_blocks calendar_blocks_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_blocks
+    ADD CONSTRAINT calendar_blocks_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE SET NULL;
+
+
+--
+-- Name: calendar_blocks calendar_blocks_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_blocks
+    ADD CONSTRAINT calendar_blocks_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: calendar_blocks calendar_blocks_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_blocks
+    ADD CONSTRAINT calendar_blocks_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: cancellation_policies cancellation_policies_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1164,6 +2438,126 @@ ALTER TABLE ONLY public.cancellation_policies
 
 ALTER TABLE ONLY public.cancellation_policies
     ADD CONSTRAINT cancellation_policies_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: class_attendees class_attendees_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_attendees
+    ADD CONSTRAINT class_attendees_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: class_attendees class_attendees_class_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_attendees
+    ADD CONSTRAINT class_attendees_class_session_id_fkey FOREIGN KEY (class_session_id) REFERENCES public.class_sessions(id) ON DELETE CASCADE;
+
+
+--
+-- Name: class_attendees class_attendees_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_attendees
+    ADD CONSTRAINT class_attendees_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: class_sessions class_sessions_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_sessions
+    ADD CONSTRAINT class_sessions_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: class_sessions class_sessions_service_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_sessions
+    ADD CONSTRAINT class_sessions_service_id_fkey FOREIGN KEY (service_id) REFERENCES public.services(id) ON DELETE CASCADE;
+
+
+--
+-- Name: class_sessions class_sessions_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_sessions
+    ADD CONSTRAINT class_sessions_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: class_sessions class_sessions_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_sessions
+    ADD CONSTRAINT class_sessions_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: class_sessions class_sessions_timezone_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_sessions
+    ADD CONSTRAINT class_sessions_timezone_fkey FOREIGN KEY (timezone) REFERENCES public.time_zones(name);
+
+
+--
+-- Name: clients clients_preferred_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.clients
+    ADD CONSTRAINT clients_preferred_staff_profile_id_fkey FOREIGN KEY (preferred_staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE SET NULL;
+
+
+--
+-- Name: clients clients_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.clients
+    ADD CONSTRAINT clients_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointments fk_appointments__class_session; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT fk_appointments__class_session FOREIGN KEY (class_session_id) REFERENCES public.class_sessions(id) ON DELETE SET NULL;
+
+
+--
+-- Name: appointments fk_appointments__client; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT fk_appointments__client FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: appointments fk_appointments__policy; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT fk_appointments__policy FOREIGN KEY (policy_version_id) REFERENCES public.cancellation_policies(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: class_attendees fk_class_attendees__client; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.class_attendees
+    ADD CONSTRAINT fk_class_attendees__client FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: occupancy fk_occupancy__class_session; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT fk_occupancy__class_session FOREIGN KEY (class_session_id) REFERENCES public.class_sessions(id) ON DELETE CASCADE;
 
 
 --
@@ -1220,6 +2614,62 @@ ALTER TABLE ONLY public.members
 
 ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_timezone_fkey FOREIGN KEY (timezone) REFERENCES public.time_zones(name);
+
+
+--
+-- Name: occupancy occupancy_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: occupancy occupancy_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE SET NULL;
+
+
+--
+-- Name: occupancy occupancy_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: occupancy occupancy_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occupancy
+    ADD CONSTRAINT occupancy_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: resource_occupancy resource_occupancy_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resource_occupancy
+    ADD CONSTRAINT resource_occupancy_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: resource_occupancy resource_occupancy_resource_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resource_occupancy
+    ADD CONSTRAINT resource_occupancy_resource_id_fkey FOREIGN KEY (resource_id) REFERENCES public.resources(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: resource_occupancy resource_occupancy_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resource_occupancy
+    ADD CONSTRAINT resource_occupancy_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -1295,6 +2745,30 @@ ALTER TABLE ONLY public.services
 
 
 --
+-- Name: slot_holds slot_holds_service_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.slot_holds
+    ADD CONSTRAINT slot_holds_service_id_fkey FOREIGN KEY (service_id) REFERENCES public.services(id) ON DELETE CASCADE;
+
+
+--
+-- Name: slot_holds slot_holds_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.slot_holds
+    ADD CONSTRAINT slot_holds_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: slot_holds slot_holds_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.slot_holds
+    ADD CONSTRAINT slot_holds_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: staff_profiles staff_profiles_default_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1359,6 +2833,38 @@ ALTER TABLE ONLY public.tenants
 
 
 --
+-- Name: time_off time_off_decided_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.time_off
+    ADD CONSTRAINT time_off_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES public.members(id);
+
+
+--
+-- Name: time_off time_off_requested_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.time_off
+    ADD CONSTRAINT time_off_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.members(id);
+
+
+--
+-- Name: time_off time_off_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.time_off
+    ADD CONSTRAINT time_off_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: time_off time_off_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.time_off
+    ADD CONSTRAINT time_off_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: addons; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1386,6 +2892,177 @@ CREATE POLICY addons_update ON public.addons FOR UPDATE TO authenticated USING (
 
 
 --
+-- Name: appointment_manage_tokens; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.appointment_manage_tokens ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: appointment_resources; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.appointment_resources ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: appointment_resources appointment_resources_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_resources_delete ON public.appointment_resources FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: appointment_resources appointment_resources_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_resources_insert ON public.appointment_resources FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: appointment_resources appointment_resources_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_resources_select ON public.appointment_resources FOR SELECT TO authenticated USING ((private.authz_can(tenant_id, 'appointment:read:all'::text) OR (EXISTS ( SELECT 1
+   FROM public.appointments a
+  WHERE ((a.id = appointment_resources.appointment_id) AND ((a.staff_profile_id = private.authz_staff_profile_id(a.tenant_id)) OR (a.client_id = ANY (private.authz_client_ids(a.tenant_id)))))))));
+
+
+--
+-- Name: appointment_resources appointment_resources_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_resources_update ON public.appointment_resources FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: appointments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: appointments appointments_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointments_insert ON public.appointments FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: appointments appointments_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointments_select ON public.appointments FOR SELECT TO authenticated USING ((private.authz_can(tenant_id, 'appointment:read:all'::text) OR ((staff_profile_id = private.authz_staff_profile_id(tenant_id)) AND private.authz_can(tenant_id, 'appointment:read:own'::text)) OR (client_id = ANY (private.authz_client_ids(tenant_id)))));
+
+
+--
+-- Name: appointments appointments_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointments_update ON public.appointments FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: availability_overrides; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.availability_overrides ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: availability_overrides availability_overrides_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_overrides_delete ON public.availability_overrides FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: availability_overrides availability_overrides_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_overrides_insert ON public.availability_overrides FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: availability_overrides availability_overrides_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_overrides_select ON public.availability_overrides FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: availability_overrides availability_overrides_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_overrides_update ON public.availability_overrides FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: availability_rules; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.availability_rules ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: availability_rules availability_rules_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_rules_delete ON public.availability_rules FOR DELETE TO authenticated USING ((private.authz_can(tenant_id, 'availability:write:all'::text) OR ((staff_profile_id = private.authz_staff_profile_id(tenant_id)) AND private.authz_can(tenant_id, 'availability:write:own'::text))));
+
+
+--
+-- Name: availability_rules availability_rules_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_rules_insert ON public.availability_rules FOR INSERT TO authenticated WITH CHECK ((private.authz_can(tenant_id, 'availability:write:all'::text) OR ((staff_profile_id = private.authz_staff_profile_id(tenant_id)) AND private.authz_can(tenant_id, 'availability:write:own'::text))));
+
+
+--
+-- Name: availability_rules availability_rules_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_rules_select ON public.availability_rules FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: availability_rules availability_rules_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY availability_rules_update ON public.availability_rules FOR UPDATE TO authenticated USING ((private.authz_can(tenant_id, 'availability:write:all'::text) OR (staff_profile_id = private.authz_staff_profile_id(tenant_id)))) WITH CHECK ((private.authz_can(tenant_id, 'availability:write:all'::text) OR ((staff_profile_id = private.authz_staff_profile_id(tenant_id)) AND private.authz_can(tenant_id, 'availability:write:own'::text))));
+
+
+--
+-- Name: calendar_blocks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.calendar_blocks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: calendar_blocks calendar_blocks_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_blocks_delete ON public.calendar_blocks FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:own'::text));
+
+
+--
+-- Name: calendar_blocks calendar_blocks_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_blocks_insert ON public.calendar_blocks FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:own'::text));
+
+
+--
+-- Name: calendar_blocks calendar_blocks_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_blocks_select ON public.calendar_blocks FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: calendar_blocks calendar_blocks_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_blocks_update ON public.calendar_blocks FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:own'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:own'::text));
+
+
+--
 -- Name: cancellation_policies; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1403,6 +3080,97 @@ CREATE POLICY cancellation_policies_insert ON public.cancellation_policies FOR I
 --
 
 CREATE POLICY cancellation_policies_select ON public.cancellation_policies FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: class_attendees; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.class_attendees ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: class_attendees class_attendees_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_attendees_delete ON public.class_attendees FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: class_attendees class_attendees_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_attendees_insert ON public.class_attendees FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: class_attendees class_attendees_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_attendees_select ON public.class_attendees FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: class_attendees class_attendees_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_attendees_update ON public.class_attendees FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: class_sessions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.class_sessions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: class_sessions class_sessions_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_sessions_insert ON public.class_sessions FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: class_sessions class_sessions_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_sessions_select ON public.class_sessions FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: class_sessions class_sessions_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY class_sessions_update ON public.class_sessions FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: clients; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: clients clients_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY clients_insert ON public.clients FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: clients clients_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY clients_select ON public.clients FOR SELECT TO authenticated USING ((private.authz_can(tenant_id, 'client:read:all'::text) OR (id = ANY (private.authz_client_ids(tenant_id))) OR (private.authz_can(tenant_id, 'client:read:own'::text) AND (EXISTS ( SELECT 1
+   FROM public.appointments a
+  WHERE ((a.client_id = clients.id) AND (a.staff_profile_id = private.authz_staff_profile_id(clients.tenant_id)))
+ LIMIT 1)))));
+
+
+--
+-- Name: clients clients_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY clients_update ON public.clients FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'client:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
 
 
 --
@@ -1504,6 +3272,32 @@ CREATE POLICY members_select ON public.members FOR SELECT TO authenticated USING
 --
 
 CREATE POLICY members_update ON public.members FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'team:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'team:write'::text));
+
+
+--
+-- Name: occupancy; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.occupancy ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: occupancy occupancy_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY occupancy_select ON public.occupancy FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: resource_occupancy; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.resource_occupancy ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: resource_occupancy resource_occupancy_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY resource_occupancy_select ON public.resource_occupancy FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
 
 
 --
@@ -1683,6 +3477,40 @@ CREATE POLICY services_update ON public.services FOR UPDATE TO authenticated USI
 
 
 --
+-- Name: slot_holds; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.slot_holds ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: slot_holds slot_holds_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY slot_holds_delete ON public.slot_holds FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: slot_holds slot_holds_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY slot_holds_insert ON public.slot_holds FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
+-- Name: slot_holds slot_holds_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY slot_holds_select ON public.slot_holds FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: slot_holds slot_holds_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY slot_holds_update ON public.slot_holds FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'appointment:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'appointment:write:all'::text));
+
+
+--
 -- Name: staff_profiles; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1780,6 +3608,40 @@ CREATE POLICY tenants_update ON public.tenants FOR UPDATE TO authenticated USING
 
 
 --
+-- Name: time_off; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.time_off ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: time_off time_off_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY time_off_delete ON public.time_off FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: time_off time_off_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY time_off_insert ON public.time_off FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: time_off time_off_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY time_off_select ON public.time_off FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: time_off time_off_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY time_off_update ON public.time_off FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
 -- Name: time_zones; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1796,5 +3658,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict uJVQUzHdb1thrmvbMawBvwB4kfIuOQ1bLG27KE48gciKD0KucLe3uc5hUbQ9LRG
+\unrestrict ZvAXOtuQ7p5ugGyQmoTFzr01asC6ndpCUmuEZaFivlBWTeA8W2gr6J1bL1idsSJ
 
