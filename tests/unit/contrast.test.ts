@@ -114,5 +114,20 @@ describe('found-06 contrast verification', () => {
     expect(resolveVar('--text-on-accent', tokens.dark)).toBe(
       'oklch(16.5% 0.005 262)',
     );
+    for (const selector of [
+      '[data-theme="dark"]',
+      "[data-theme='dark']",
+      '[data-theme=dark]',
+    ]) {
+      const css = [
+        ':root { --test-tone: oklch(10% 0 0); }',
+        `${selector} { --dark-only: oklch(90% 0 0); }`,
+      ].join('\n');
+      const synthetic = parseTokens(css);
+      expect(resolveVar('--dark-only', synthetic.dark)).toBe(
+        'oklch(90% 0 0)',
+      );
+      expect(synthetic.light.has('--dark-only')).toBe(false);
+    }
   });
 });

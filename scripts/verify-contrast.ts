@@ -98,7 +98,7 @@ export function parseTokens(css: string): TokenMaps {
   const light = parseVarBlock(extractBlock(clean, /:root\s*\{/, ':root'));
   const dark = new Map(light);
   // Prettier rewrites the selector quoting, so accept every quoting form.
-  const darkPattern = /\[data-theme=(?:"dark"|'dark'|dark)\s*\{/;
+  const darkPattern = /\[data-theme=(?:"dark"|'dark'|dark)\]\s*\{/;
   for (const [name, value] of parseVarBlock(
     extractBlock(clean, darkPattern, '[data-theme="dark"]'),
   )) {
