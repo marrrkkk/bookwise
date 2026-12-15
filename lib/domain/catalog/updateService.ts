@@ -32,8 +32,7 @@ export async function updateService(
     capacity: mergedCapacity,
     bufferBeforeMinutes:
       patch.bufferBeforeMinutes ?? current.bufferBeforeMinutes,
-    bufferAfterMinutes:
-      patch.bufferAfterMinutes ?? current.bufferAfterMinutes,
+    bufferAfterMinutes: patch.bufferAfterMinutes ?? current.bufferAfterMinutes,
     deposit: {
       depositMode: mergedDepositMode,
       // Switching to 'none' clears stored amounts the patch did
@@ -132,7 +131,10 @@ export async function updateService(
     set('visibility', sql`visibility = ${patch.visibility}`);
   }
   if (patch.minNoticeMinutes !== undefined) {
-    set('minNoticeMinutes', sql`min_notice_minutes = ${patch.minNoticeMinutes}`);
+    set(
+      'minNoticeMinutes',
+      sql`min_notice_minutes = ${patch.minNoticeMinutes}`,
+    );
   }
   if (patch.maxAdvanceDays !== undefined) {
     set('maxAdvanceDays', sql`max_advance_days = ${patch.maxAdvanceDays}`);

@@ -13,13 +13,55 @@ import {
 
 // Inventory §3.1 destination×role table, verbatim expectations.
 const EXPECTED: Record<string, Record<Role, DestinationVisibility>> = {
-  calendar: { owner: 'full', manager: 'full', staff: 'full', front_desk: 'full', readonly: 'readonly' },
-  sales: { owner: 'full', manager: 'full', staff: 'full', front_desk: 'full', readonly: 'readonly' },
-  clients: { owner: 'full', manager: 'full', staff: 'full', front_desk: 'full', readonly: 'readonly' },
-  services: { owner: 'full', manager: 'full', staff: 'readonly', front_desk: 'readonly', readonly: 'readonly' },
-  team: { owner: 'full', manager: 'full', staff: 'hidden', front_desk: 'hidden', readonly: 'readonly' },
-  insights: { owner: 'full', manager: 'full', staff: 'hidden', front_desk: 'hidden', readonly: 'readonly' },
-  settings: { owner: 'full', manager: 'full', staff: 'own-account', front_desk: 'own-account', readonly: 'own-account' },
+  calendar: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'full',
+    front_desk: 'full',
+    readonly: 'readonly',
+  },
+  sales: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'full',
+    front_desk: 'full',
+    readonly: 'readonly',
+  },
+  clients: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'full',
+    front_desk: 'full',
+    readonly: 'readonly',
+  },
+  services: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'readonly',
+    front_desk: 'readonly',
+    readonly: 'readonly',
+  },
+  team: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'hidden',
+    front_desk: 'hidden',
+    readonly: 'readonly',
+  },
+  insights: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'hidden',
+    front_desk: 'hidden',
+    readonly: 'readonly',
+  },
+  settings: {
+    owner: 'full',
+    manager: 'full',
+    staff: 'own-account',
+    front_desk: 'own-account',
+    readonly: 'own-account',
+  },
 };
 
 describe('nav §3.1 matrix', () => {
@@ -32,7 +74,9 @@ describe('nav §3.1 matrix', () => {
 
   it('visibleDestinations hides only hidden roles', () => {
     expect(visibleDestinations('staff').map((d) => d.id)).not.toContain('team');
-    expect(visibleDestinations('staff').map((d) => d.id)).not.toContain('insights');
+    expect(visibleDestinations('staff').map((d) => d.id)).not.toContain(
+      'insights',
+    );
     expect(visibleDestinations('readonly').map((d) => d.id)).toContain('team');
     expect(visibleDestinations('owner')).toHaveLength(7);
   });
@@ -62,7 +106,13 @@ describe('nav §3.1 matrix', () => {
   });
 
   it('Phase 4 available set adds services (no dead links)', () => {
-    for (const role of ['owner', 'manager', 'staff', 'front_desk', 'readonly'] as Role[]) {
+    for (const role of [
+      'owner',
+      'manager',
+      'staff',
+      'front_desk',
+      'readonly',
+    ] as Role[]) {
       const ids = availableDestinations(role).map((d) => d.id);
       expect(ids).not.toContain('calendar');
       expect(ids).not.toContain('clients');

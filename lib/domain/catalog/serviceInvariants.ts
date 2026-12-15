@@ -44,8 +44,7 @@ export function assertServiceValues(values: {
   if (values.kind === 'appointment' && values.capacity !== 1) {
     fieldErrors.capacity = 'An appointment has capacity 1';
   }
-  const { depositMode, depositValueMinor, depositPercentBps } =
-    values.deposit;
+  const { depositMode, depositValueMinor, depositPercentBps } = values.deposit;
   if (depositMode === 'none') {
     if (depositValueMinor != null) {
       fieldErrors.depositValueMinor =

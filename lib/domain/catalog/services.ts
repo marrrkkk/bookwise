@@ -108,9 +108,7 @@ export function toServiceRecord(row: ServiceRow): ServiceRecord {
     requiresApproval: row.requires_approval,
     depositMode: row.deposit_mode,
     depositValueMinor:
-      row.deposit_value_text === null
-        ? null
-        : Number(row.deposit_value_text),
+      row.deposit_value_text === null ? null : Number(row.deposit_value_text),
     depositPercentBps: row.deposit_percent_bps,
     capacity: row.capacity,
     position: row.position,
@@ -154,8 +152,7 @@ export async function createService(
   input: CreateServiceCatalogInput,
 ): Promise<{ serviceId: string }> {
   const kind = input.kind ?? 'appointment';
-  const capacity =
-    input.capacity ?? (kind === 'class' ? 2 : 1);
+  const capacity = input.capacity ?? (kind === 'class' ? 2 : 1);
   const depositMode = input.depositMode ?? 'none';
   assertServiceValues({
     kind,
