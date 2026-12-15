@@ -28,11 +28,11 @@ import {
   type PaymentChoice,
 } from '@/lib/domain/onboarding/progress';
 import type { SegmentTemplate } from '@/lib/domain/onboarding/templates';
+import { ROLES } from '@/lib/domain/tenancy/permissions';
 import {
   createServiceInput,
   createTenantInput,
   inviteMemberInput,
-  ROLES,
   slugify,
   type CreateServiceInput,
   type CreateTenantInput,
