@@ -47,3 +47,29 @@ export class InvitationInvalidError extends Error {
     this.name = 'InvitationInvalidError';
   }
 }
+
+// The user already has a workspace (duplicate tenant-create, incl. the
+// concurrent race the advisory lock serializes). runAction maps it to
+// code 'conflict'.
+export class TenantExistsError extends Error {
+  constructor(
+    message = 'You already have a workspace. Open it instead of creating another.',
+  ) {
+    super(message);
+    this.name = 'TenantExistsError';
+  }
+}
+
+// A supplied reference value (timezone, currency) does not exist in
+// seeded reference data. Carries fieldErrors so runAction can render
+// it exactly like a schema validation failure (code
+// 'validation_failed') instead of leaking a raw FK violation.
+export class InvalidReferenceError extends Error {
+  readonly fieldErrors: Record<string, string>;
+
+  constructor(fieldErrors: Record<string, string>) {
+    super(Object.values(fieldErrors)[0] ?? 'Choose a value from the list');
+    this.name = 'InvalidReferenceError';
+    this.fieldErrors = fieldErrors;
+  }
+}

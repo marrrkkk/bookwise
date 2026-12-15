@@ -2,8 +2,10 @@ import { ZodError } from 'zod';
 import {
   EmailTakenError,
   ForbiddenError,
+  InvalidReferenceError,
   InvitationInvalidError,
   SlugTakenError,
+  TenantExistsError,
   UnauthenticatedError,
 } from '@/lib/domain/tenancy/errors';
 
@@ -101,6 +103,19 @@ export async function runAction<T>(
     if (error instanceof InvitationInvalidError) {
       // 410 'gone': the link existed (or not) — one answer either way.
       return { ok: false, code: 'gone', message: error.message };
+    }
+    if (error instanceof TenantExistsError) {
+      return { ok: false, code: 'conflict', message: error.message };
+    }
+    if (error instanceof InvalidReferenceError) {
+      // Seeded-reference miss (timezone/currency): present it exactly
+      // like a schema failure so the form highlights the field.
+      return {
+        ok: false,
+        code: 'validation_failed',
+        message: error.message,
+        fieldErrors: error.fieldErrors,
+      };
     }
     const requestId = crypto.randomUUID();
     // Error name + truncated message only. Messages can embed values

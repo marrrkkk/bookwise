@@ -189,7 +189,7 @@ export default [
   {
     // lib/actions: withTenant is the sanctioned connection path
     // (exact subpath only); the raw client and privileged stay banned
-    // here — tenancy.ts below is the sole privileged importer.
+    // here — the privileged carve-out below names the exact files.
     files: ['lib/actions/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: actionsDbImportPatterns }],
@@ -197,10 +197,14 @@ export default [
   },
   {
     // Tenant creation + invitation-token lookup/acceptance + the
-    // allow-listed self-profile update ONLY (Ruling 6; P7 — auth.ts
-    // updateProfileAction cannot use withTenant because the members
-    // UPDATE policy requires team:write).
-    files: ['lib/actions/tenancy.ts', 'lib/actions/auth.ts'],
+    // allow-listed self-profile update ONLY (Ruling 6; P7 — the
+    // handlers.ts cores behind the tenancy/auth wrappers; wrappers
+    // themselves import nothing from lib/db). Do not widen.
+    files: [
+      'lib/actions/tenancy.ts',
+      'lib/actions/auth.ts',
+      'lib/actions/handlers.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

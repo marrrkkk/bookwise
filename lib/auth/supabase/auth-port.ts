@@ -13,6 +13,13 @@ export interface AuthPortUser {
   // display_name set at sign-up (P7): createTenant reads it from the
   // verified user instead of trusting a client-supplied name.
   displayName: string | null;
+  // Hosted-signup obfuscation signal (fix round 1): when email
+  // confirmation is enabled, signing up an ALREADY-registered email
+  // returns a success-shaped fake user whose identities array is
+  // empty. identitiesCount === 0 therefore means "this response does
+  // not prove a new account was created" — callers must not trust
+  // that id (e.g. invitation acceptance falls back to sign-in).
+  identitiesCount: number;
 }
 
 export type AuthOutcome<T> = { data: T; error: string | null };
@@ -73,6 +80,7 @@ function toAuthUser(user: User | null | undefined): AuthPortUser | null {
     id: user.id,
     email: user.email ?? null,
     displayName,
+    identitiesCount: user.identities?.length ?? 0,
   };
 }
 

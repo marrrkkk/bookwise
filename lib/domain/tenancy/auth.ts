@@ -49,7 +49,7 @@ export async function signIn(
 export async function signUp(
   port: SupabaseAuthPort,
   input: SignUpInput,
-): Promise<AuthFlowResult<{ userId: string | null }>> {
+): Promise<AuthFlowResult<{ userId: string | null; identitiesCount: number }>> {
   const { data, error } = await port.signUp(input.email, input.password, {
     data: { display_name: input.displayName },
   });
@@ -63,7 +63,16 @@ export async function signUp(
   // userId is null only when the provider returns no user yet (email
   // confirmation pending) — verification never blocks the workspace
   // flow (07-workflows/05 §1.7), and callers handle the null.
-  return { ok: true, data: { userId: data?.id ?? null } };
+  // identitiesCount === 0 on a success-shaped response is the hosted
+  // obfuscation case (already-registered email): the returned id is
+  // NOT a real new account, so accept flows must fall back to sign-in
+  // instead of trusting it. Hosted provisioning must decide the
+  // email-confirmation policy deliberately (§1.7 intent: verification
+  // never blocks workspace use) — launch prerequisite, see P7 report.
+  return {
+    ok: true,
+    data: { userId: data?.id ?? null, identitiesCount: data?.identitiesCount ?? 0 },
+  };
 }
 
 // Rate-limited BEFORE any port call, and always the same ok shape —

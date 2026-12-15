@@ -11,8 +11,10 @@ import {
 import {
   EmailTakenError,
   ForbiddenError,
+  InvalidReferenceError,
   InvitationInvalidError,
   SlugTakenError,
+  TenantExistsError,
   UnauthenticatedError,
 } from '../../lib/domain/tenancy/errors';
 
@@ -97,6 +99,30 @@ describe('runAction', () => {
       ok: false,
       code: 'gone',
       message: 'This invitation link is invalid or has expired.',
+    });
+  });
+
+  it('maps TenantExistsError to conflict and InvalidReferenceError to validation_failed + fieldErrors', async () => {
+    const exists = await runAction(async () => {
+      throw new TenantExistsError();
+    });
+    expect(exists).toEqual({
+      ok: false,
+      code: 'conflict',
+      message:
+        'You already have a workspace. Open it instead of creating another.',
+    });
+
+    const reference = await runAction(async () => {
+      throw new InvalidReferenceError({
+        timezone: 'Choose a time zone from the list',
+      });
+    });
+    expect(reference).toEqual({
+      ok: false,
+      code: 'validation_failed',
+      message: 'Choose a time zone from the list',
+      fieldErrors: { timezone: 'Choose a time zone from the list' },
     });
   });
 

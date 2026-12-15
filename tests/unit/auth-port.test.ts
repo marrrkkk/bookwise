@@ -118,6 +118,7 @@ describe('SupabaseAuthPort adapter (stubbed client)', () => {
       id: 'user-1',
       email: 'owner@example.test',
       displayName: null,
+      identitiesCount: 0,
     });
   });
 });

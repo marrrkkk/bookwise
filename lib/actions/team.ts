@@ -1,55 +1,21 @@
 'use server';
 
-import { requireCapability, resolveContext } from '@/lib/auth/guards';
-import { withTenant } from '@/lib/db/withTenant';
-import { UnauthenticatedError } from '@/lib/domain/tenancy/errors';
-import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
-import { inviteMemberInput } from '@/lib/domain/tenancy/schema';
-import { runAction, validationFailure, type ActionResult } from './result';
+import { revalidatePath } from 'next/cache';
+import { inviteMemberHandler } from './handlers';
+import type { ActionResult } from './result';
 
-// Invite a team member (03-server-actions §3.6): session -> team:write
-// BEFORE parse -> domain inside withTenant (RLS backstops). Inviting
-// AS owner additionally requires team:role — checked after parse
-// because the required capability depends on the requested role; this
-// is the documented exception to authorise-before-parse (a forbidden
-// caller still learns nothing about the schema: the capability error
-// precedes any field-level feedback). Returns the raw token once —
-// the acceptance link path is built client-side (P8); email delivery
-// is Phase 8 (Ruling 9).
+// Thin wrapper over inviteMemberHandler (lib/actions/handlers.ts —
+// gate order and the owner-invite rule live there). revalidatePath
+// runs after the core returns ok, outside runAction's boundary.
+// '/app/team' is the future Phase 3 team-settings route: purging a
+// path that does not exist yet is a harmless no-op in Next, and the
+// call is correct the moment that route lands.
 export async function inviteMemberAction(
   raw: unknown,
 ): Promise<ActionResult<{ token: string; invitationId: string }>> {
-  return runAction(async () => {
-    const ctx = await resolveContext();
-    requireCapability(ctx, 'team:write');
-
-    const parsed = inviteMemberInput.safeParse(raw);
-    if (!parsed.success) {
-      return validationFailure(parsed.error);
-    }
-    if (parsed.data.role === 'owner') {
-      requireCapability(ctx, 'team:role');
-    }
-
-    const tenantId = ctx.tenantId;
-    const memberId = ctx.memberId;
-    if (!tenantId || !memberId) {
-      throw new UnauthenticatedError();
-    }
-
-    const result = await withTenant(
-      {
-        tenantId,
-        memberId,
-        role: ctx.role,
-        actorType: 'member',
-        userId: ctx.userId,
-      },
-      async (tenantCtx) => inviteMember(tenantCtx, parsed.data),
-    );
-    return {
-      ok: true,
-      data: { token: result.token, invitationId: result.invitationId },
-    };
-  });
+  const result = await inviteMemberHandler({}, raw);
+  if (result.ok) {
+    revalidatePath('/app/team');
+  }
+  return result;
 }

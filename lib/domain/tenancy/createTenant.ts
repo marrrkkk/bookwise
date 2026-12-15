@@ -1,7 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { newId } from '@/lib/db/ids';
 import type { Tx } from './context';
-import { SlugTakenError } from './errors';
+import {
+  InvalidReferenceError,
+  SlugTakenError,
+  TenantExistsError,
+} from './errors';
 import { slugify } from './schema';
 
 // lib/db/ids is a pure leaf (no client/connection) — the eslint domain
@@ -38,11 +42,52 @@ function pgErrorCode(error: unknown): string | undefined {
 // the transaction boundary, so any failure here rolls back every row.
 // Slug: input.slug ?? slugify(name); a pre-check catches the common
 // collision and the partial unique index (23505) catches the race.
+// Duplicate-workspace race: an advisory xact lock keyed by user id is
+// the FIRST statement, and membership is re-checked inside the lock —
+// a concurrent second create blocks on the lock, then sees the first
+// commit's owner row and fails with TenantExistsError.
 export async function createTenant(
   executor: Tx,
   input: CreateTenantParams,
 ): Promise<{ tenantId: string; slug: string }> {
   const slug = input.slug ?? slugify(input.name);
+
+  await executor.execute(sql`
+    select pg_advisory_xact_lock(hashtextextended(${input.userId}, 0))
+  `);
+
+  const memberships = (await executor.execute(sql`
+    select m.id::text as id
+      from public.members m
+      join public.tenants t on t.id = m.tenant_id
+     where m.user_id = ${input.userId}
+       and m.deactivated_at is null
+       and m.joined_at is not null
+       and t.deleted_at is null
+     limit 1
+  `)) as unknown as Array<{ id: string }>;
+  if (memberships.length > 0) {
+    throw new TenantExistsError();
+  }
+
+  // Seeded-reference check inside the tx: a bogus timezone/currency
+  // must surface as field validation, not a raw FK violation.
+  const fieldErrors: Record<string, string> = {};
+  const zones = (await executor.execute(sql`
+    select name from public.time_zones where name = ${input.timezone} limit 1
+  `)) as unknown as Array<{ name: string }>;
+  if (zones.length === 0) {
+    fieldErrors.timezone = 'Choose a time zone from the list';
+  }
+  const currencies = (await executor.execute(sql`
+    select code from public.currencies where code = ${input.currency} limit 1
+  `)) as unknown as Array<{ code: string }>;
+  if (currencies.length === 0) {
+    fieldErrors.currency = 'Choose a currency from the list';
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new InvalidReferenceError(fieldErrors);
+  }
 
   const existing = (await executor.execute(sql`
     select id::text as id

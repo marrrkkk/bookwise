@@ -2,21 +2,27 @@
 // 0022 applied — zones/currencies seeded; db-init.sh created
 // bookwise_app + the auth shim).
 //
-// P7 proof at the domain seam with a fake SupabaseAuthPort (no hosted
-// Supabase): tenant creation transaction + slug rollback, invite ->
-// accept lifecycle, expired/wrong/double-accepted tokens, and the
-// port flows (generic credential errors, reset rate limiting).
-// acceptViaActionMirror reproduces lib/actions/auth.ts's
-// acceptInvitationAction step-for-step (pre-check -> signUp/signIn ->
-// privileged accept) minus the 'use server' shell: action modules
-// must export only async endpoints, so handler cores stay unexported
-// and are proven here at the same domain functions they call.
+// P7 proof with a fake SupabaseAuthPort (no hosted Supabase): tenant
+// creation transaction + slug rollback, invite -> accept lifecycle,
+// expired/wrong/double-accepted tokens, the port flows (generic
+// credential errors, reset rate limiting), and — since fix round 1 —
+// the action HANDLER cores in lib/actions/handlers.ts driven directly
+// with fabricated ctx/port deps against the real DB (authorise-
+// before-parse, owner-invite gate, unauthenticated create-tenant,
+// profile self-update, hosted-obfuscation accept fallback).
 // Setup/teardown run over the superuser direct connection (bypasses
 // RLS); withTenant legs run as the app role inside its transaction.
 import { createHash, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
+import {
+  acceptInvitationHandler,
+  createTenantHandler,
+  inviteMemberHandler,
+  updateProfileHandler,
+} from '../../lib/actions/handlers';
 import { createRateLimiter } from '../../lib/auth/rate-limit';
+import type { SessionContext } from '../../lib/auth/session';
 import type { SupabaseAuthPort } from '../../lib/auth/supabase/auth-port';
 import { getDb, getDirectDb } from '../../lib/db/client';
 import { withPrivileged } from '../../lib/db/privileged';
@@ -35,6 +41,7 @@ import {
   EmailTakenError,
   InvitationInvalidError,
   SlugTakenError,
+  TenantExistsError,
 } from '../../lib/domain/tenancy/errors';
 import { inviteMember } from '../../lib/domain/tenancy/inviteMember';
 import type { Role } from '../../lib/domain/tenancy/permissions';
@@ -143,8 +150,13 @@ async function inviteAsOwner(
 
 // In-memory SupabaseAuthPort fake: users keyed by exact email, call
 // counters so tests can prove ordering (no signUp on a bad token) and
-// rate limiting (no port call past the budget).
-function makeFakePort() {
+// rate limiting (no port call past the budget). hostedObfuscation
+// mode mimics hosted Supabase with email confirmation ON: signing up
+// an already-registered email returns a SUCCESS-shaped fake user
+// (fresh random id, identitiesCount 0, no stored account) instead of
+// an error — the accept handler must detect identitiesCount === 0
+// and fall back to sign-in rather than trusting that id.
+function makeFakePort(opts: { hostedObfuscation?: boolean } = {}) {
   const users = new Map<
     string,
     { id: string; password: string; displayName: string | null }
@@ -163,13 +175,29 @@ function makeFakePort() {
         return { data: null, error: 'Invalid login credentials' };
       }
       return {
-        data: { id: user.id, email, displayName: user.displayName },
+        data: {
+          id: user.id,
+          email,
+          displayName: user.displayName,
+          identitiesCount: 1,
+        },
         error: null,
       };
     },
     async signUp(email, password, options) {
       calls.signUp += 1;
       if (users.has(email)) {
+        if (opts.hostedObfuscation) {
+          return {
+            data: {
+              id: randomUUID(),
+              email,
+              displayName: null,
+              identitiesCount: 0,
+            },
+            error: null,
+          };
+        }
         return { data: null, error: 'User already registered' };
       }
       const displayName =
@@ -178,7 +206,10 @@ function makeFakePort() {
           : null;
       const id = randomUUID();
       users.set(email, { id, password, displayName });
-      return { data: { id, email, displayName }, error: null };
+      return {
+        data: { id, email, displayName, identitiesCount: 1 },
+        error: null,
+      };
     },
     async signInWithOtpMagicLink() {
       return { data: null, error: null };
@@ -207,56 +238,52 @@ function makeFakePort() {
   return { port, calls, users };
 }
 
-type MirrorResult =
-  | {
-      ok: true;
-      tenantId: string;
-      memberId: string;
-      role: Role;
-      userId: string;
-    }
-  | { ok: false; stage: 'precheck' | 'auth' };
-
-// Mirrors acceptInvitationAction (lib/actions/auth.ts): privileged
-// pre-check FIRST (no orphan auth users on bad tokens), then
-// signUp, falling back to signIn for an already-registered email,
-// then the privileged accept transaction.
-async function acceptViaActionMirror(
+// Drives the real acceptInvitationHandler core (the function behind
+// acceptInvitationAction) with the fake port + real privileged DB.
+async function acceptViaHandler(
   token: string,
   creds: { displayName: string; password: string },
   fake: ReturnType<typeof makeFakePort>,
-): Promise<MirrorResult> {
-  const invitation = await withPrivileged(async ({ db }) =>
-    findInvitationByToken(db, token),
-  );
-  if (!invitation) {
-    return { ok: false, stage: 'precheck' };
+) {
+  return acceptInvitationHandler({ port: fake.port }, { token, ...creds });
+}
+
+// Inserts a joined member directly (superuser) and returns the ids a
+// fabricated SessionContext needs for handler tests.
+async function insertMember(
+  ws: Workspace,
+  role: Role,
+): Promise<{ memberId: string; userId: string; email: string }> {
+  const userId = randomUUID();
+  const email = `${uniq(role)}@example.test`;
+  await sqlDirect`
+    insert into auth.users (id, email) values (${userId}, ${email})
+  `;
+  authUserIds.push(userId);
+  const [row] = await sqlDirect<{ id: string }[]>`
+    insert into public.members
+      (tenant_id, user_id, email, display_name, role, joined_at)
+    values (${ws.tenantId}, ${userId}, ${email}, 'Member ${role}', ${role}, now())
+    returning id::text as id
+  `;
+  if (!row) {
+    throw new Error('insertMember: no row returned');
   }
-  const signUpResult = await signUpFlow(fake.port, {
-    email: invitation.email,
-    password: creds.password,
-    displayName: creds.displayName,
-  });
-  let userId: string | null = signUpResult.ok ? signUpResult.data.userId : null;
-  if (!userId) {
-    const signInResult = await signInFlow(fake.port, {
-      email: invitation.email,
-      password: creds.password,
-    });
-    userId = signInResult.ok ? signInResult.data.userId : null;
-  }
-  if (!userId) {
-    return { ok: false, stage: 'auth' };
-  }
-  const resolvedUserId: string = userId;
-  const accepted = await withPrivileged(async ({ db }) =>
-    acceptInvitation(db, {
-      token,
-      userId: resolvedUserId,
-      displayName: creds.displayName,
-    }),
-  );
-  return { ok: true, ...accepted, userId: resolvedUserId };
+  return { memberId: row.id, userId, email };
+}
+
+function ctxFor(
+  ws: Workspace,
+  member: { memberId: string; userId: string },
+  role: Role,
+): SessionContext {
+  return {
+    userId: member.userId,
+    tenantId: ws.tenantId,
+    memberId: member.memberId,
+    role,
+    actorType: 'member',
+  };
 }
 
 afterAll(async () => {
@@ -394,7 +421,7 @@ describe('invite -> accept lifecycle', () => {
     expect(invitation?.expires_future).toBe(true);
     expect(invitation?.accepted).toBe(false);
 
-    const accepted = await acceptViaActionMirror(
+    const accepted = await acceptViaHandler(
       token,
       { displayName: 'Sam Staff', password: 'password-123' },
       fake,
@@ -403,17 +430,17 @@ describe('invite -> accept lifecycle', () => {
     if (!accepted.ok) {
       throw new Error('accept failed unexpectedly');
     }
-    expect(accepted.tenantId).toBe(ws.tenantId);
-    expect(accepted.role).toBe('staff');
+    expect(accepted.data.tenantId).toBe(ws.tenantId);
+    expect(accepted.data.role).toBe('staff');
 
     const [member] = await sqlDirect<
       { user_id: string; joined: boolean; invited_by: string; role: string }[]
     >`
       select user_id::text as user_id, (joined_at is not null) as joined,
              invited_by::text as invited_by, role::text as role
-        from public.members where id = ${accepted.memberId}
+        from public.members where id = ${accepted.data.memberId}
     `;
-    expect(member?.user_id).toBe(accepted.userId);
+    expect(member?.user_id).toBe(fake.users.get(email)?.id);
     expect(member?.joined).toBe(true);
     expect(member?.invited_by).toBe(ws.ownerMemberId);
     expect(member?.role).toBe('staff');
@@ -422,7 +449,7 @@ describe('invite -> accept lifecycle', () => {
       { color: string; is_bookable: boolean; default_location_id: string }[]
     >`
       select color, is_bookable, default_location_id::text as default_location_id
-        from public.staff_profiles where member_id = ${accepted.memberId}
+        from public.staff_profiles where member_id = ${accepted.data.memberId}
     `;
     // Owner already holds data-1 in this fresh tenant, so the next
     // bookable profile is data-2 (existing count mod 8).
@@ -459,7 +486,7 @@ describe('invite -> accept lifecycle', () => {
     const email = `${uniq('frontdesk')}@example.test`;
 
     const { token } = await inviteAsOwner(ws, email, 'front_desk');
-    const accepted = await acceptViaActionMirror(
+    const accepted = await acceptViaHandler(
       token,
       { displayName: 'Fran Front', password: 'password-123' },
       fake,
@@ -468,11 +495,11 @@ describe('invite -> accept lifecycle', () => {
     if (!accepted.ok) {
       throw new Error('accept failed unexpectedly');
     }
-    expect(accepted.role).toBe('front_desk');
+    expect(accepted.data.role).toBe('front_desk');
 
     const profiles = await sqlDirect<{ n: number }[]>`
       select count(*)::int as n from public.staff_profiles
-       where member_id = ${accepted.memberId}
+       where member_id = ${accepted.data.memberId}
     `;
     expect(profiles[0]?.n).toBe(0);
   });
@@ -500,6 +527,29 @@ describe('invite -> accept lifecycle', () => {
       findInvitationByToken(db, second.token),
     );
     expect(newFound?.role).toBe('manager');
+
+    // Old token cannot be accepted; the resent token completes as
+    // manager (the upserted role), proving resend is DB-enforced.
+    await expect(
+      withPrivileged(async ({ db }) =>
+        acceptInvitation(db, {
+          token: first.token,
+          userId: randomUUID(),
+          displayName: 'Old Token',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(InvitationInvalidError);
+
+    const fake = makeFakePort();
+    const accepted = await acceptViaHandler(
+      second.token,
+      { displayName: 'Resent Rita', password: 'password-123' },
+      fake,
+    );
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) {
+      expect(accepted.data.role).toBe('manager');
+    }
   });
 
   it('expired token: pre-check blocks before signUp, accept rejects, no member', async () => {
@@ -515,12 +565,15 @@ describe('invite -> accept lifecycle', () => {
     `;
 
     const signUpsBefore = fake.calls.signUp;
-    const mirrored = await acceptViaActionMirror(
+    const handled = await acceptViaHandler(
       token,
       { displayName: 'Late Larry', password: 'password-123' },
       fake,
     );
-    expect(mirrored).toEqual({ ok: false, stage: 'precheck' });
+    expect(handled.ok).toBe(false);
+    if (!handled.ok) {
+      expect(handled.code).toBe('gone');
+    }
     // No orphan auth user: the port was never asked to sign up.
     expect(fake.calls.signUp).toBe(signUpsBefore);
 
@@ -682,5 +735,288 @@ describe('auth port flows (fake port, no DB rows needed)', () => {
       redirectTo,
     );
     expect(fake.calls.reset).toBe(4);
+  });
+});
+
+// A fake port whose getUser returns one fixed verified user (the rest
+// of the surface stays the in-memory fake).
+function portWithUser(
+  fake: ReturnType<typeof makeFakePort>,
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    identitiesCount: number;
+  },
+): SupabaseAuthPort {
+  return { ...fake.port, getUser: async () => user };
+}
+
+describe('inviteMemberHandler gates (fix round 1)', () => {
+  it('readonly ctx + invalid payload -> forbidden BEFORE parse (not validation_failed)', async () => {
+    const ws = await makeWorkspace();
+    const readonlyMember = await insertMember(ws, 'readonly');
+    const result = await inviteMemberHandler(
+      {
+        resolveContext: async () =>
+          ctxFor(ws, readonlyMember, 'readonly'),
+      },
+      { email: 'not-an-email', role: 'bogus-role' },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('forbidden');
+    }
+  });
+
+  it('manager inviting AS owner -> forbidden (exact-role gate); manager inviting staff ok; owner inviting owner ok', async () => {
+    const ws = await makeWorkspace();
+    const manager = await insertMember(ws, 'manager');
+    const managerCtx = () => ctxFor(ws, manager, 'manager');
+
+    const asOwner = await inviteMemberHandler(
+      { resolveContext: async () => managerCtx() },
+      { email: `${uniq('mint')}@example.test`, role: 'owner' },
+    );
+    expect(asOwner.ok).toBe(false);
+    if (!asOwner.ok) {
+      expect(asOwner.code).toBe('forbidden');
+    }
+
+    const staffEmail = `${uniq('mgrstaff')}@example.test`;
+    const asStaff = await inviteMemberHandler(
+      { resolveContext: async () => managerCtx() },
+      { email: staffEmail, role: 'staff' },
+    );
+    expect(asStaff.ok).toBe(true);
+    const [staffRow] = await sqlDirect<{ role: string }[]>`
+      select role::text as role from public.invitations
+       where tenant_id = ${ws.tenantId} and email = ${staffEmail}
+    `;
+    expect(staffRow?.role).toBe('staff');
+
+    const ownerEmail = `${uniq('nextowner')}@example.test`;
+    const byOwner = await inviteMemberHandler(
+      {
+        resolveContext: async () =>
+          ctxFor(
+            ws,
+            { memberId: ws.ownerMemberId, userId: ws.ownerUserId },
+            'owner',
+          ),
+      },
+      { email: ownerEmail, role: 'owner' },
+    );
+    expect(byOwner.ok).toBe(true);
+    const [ownerRow] = await sqlDirect<{ role: string }[]>`
+      select role::text as role from public.invitations
+       where tenant_id = ${ws.tenantId} and email = ${ownerEmail}
+    `;
+    expect(ownerRow?.role).toBe('owner');
+  });
+});
+
+describe('createTenantHandler (fix round 1)', () => {
+  it('no authenticated user + invalid payload -> unauthenticated BEFORE parse', async () => {
+    const fake = makeFakePort(); // getUser() returns null
+    const result = await createTenantHandler({ port: fake.port }, {
+      bogus: true,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('unauthenticated');
+    }
+  });
+
+  it('slug conflict -> conflict + fieldErrors.slug, no partial rows', async () => {
+    const slug = uniq('handler-clash');
+    const ws = await makeWorkspace({ slug });
+    const fake = makeFakePort();
+    const port = portWithUser(fake, {
+      id: randomUUID(),
+      email: `${uniq('clash')}@example.test`,
+      displayName: 'Clash User',
+      identitiesCount: 1,
+    });
+
+    const result = await createTenantHandler(
+      { port },
+      {
+        name: 'Clash Co',
+        slug,
+        timezone: 'UTC',
+        currency: 'USD',
+        locale: 'en-US',
+      },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('conflict');
+      expect(result.fieldErrors?.slug).toBeTruthy();
+    }
+
+    const tenants = await sqlDirect<{ n: number }[]>`
+      select count(*)::int as n from public.tenants where slug = ${slug}
+    `;
+    expect(tenants[0]?.n).toBe(1);
+    expect(ws.tenantId).toBeTruthy();
+  });
+
+  it('bogus timezone -> validation_failed with fieldErrors.timezone, no tenant row', async () => {
+    const slug = uniq('bogus-zone');
+    const fake = makeFakePort();
+    const port = portWithUser(fake, {
+      id: randomUUID(),
+      email: `${uniq('zone')}@example.test`,
+      displayName: 'Zone User',
+      identitiesCount: 1,
+    });
+
+    const result = await createTenantHandler(
+      { port },
+      {
+        name: 'Bogus Zone Co',
+        slug,
+        timezone: 'Bogus/Zone',
+        currency: 'USD',
+        locale: 'en-US',
+      },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('validation_failed');
+      expect(result.fieldErrors?.timezone).toBeTruthy();
+    }
+
+    const tenants = await sqlDirect<{ n: number }[]>`
+      select count(*)::int as n from public.tenants where slug = ${slug}
+    `;
+    expect(tenants[0]?.n).toBe(0);
+  });
+
+  it('sequential second create for the same user -> TenantExistsError (mechanism proof for the advisory-lock recheck)', async () => {
+    // The concurrent case blocks on pg_advisory_xact_lock keyed by
+    // user id, then runs this same in-lock membership recheck after
+    // the winner commits; the sequential leg proves the recheck
+    // itself rejects without inserting.
+    const ws = await makeWorkspace();
+    await expect(
+      withPrivileged(async ({ db }) =>
+        createTenant(db, {
+          userId: ws.ownerUserId,
+          email: ws.ownerEmail,
+          displayName: 'Second Workspace',
+          name: 'Second Co',
+          slug: uniq('second-ws'),
+          timezone: 'UTC',
+          currency: 'USD',
+          locale: 'en-US',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(TenantExistsError);
+
+    const members = await sqlDirect<{ n: number }[]>`
+      select count(*)::int as n from public.members
+       where user_id = ${ws.ownerUserId}
+    `;
+    expect(members[0]?.n).toBe(1);
+  });
+});
+
+describe('updateProfileHandler (fix round 1)', () => {
+  it('staff ctx updates own display_name via the privileged path; role payload fails strict validation with no DB change', async () => {
+    const ws = await makeWorkspace();
+    const staff = await insertMember(ws, 'staff');
+    const ctx = () => ctxFor(ws, staff, 'staff');
+
+    const updated = await updateProfileHandler(
+      { resolveContext: async () => ctx() },
+      { displayName: 'Renamed Staff', timezone: 'UTC' },
+    );
+    expect(updated).toEqual({ ok: true, data: { updated: true } });
+
+    const [afterUpdate] = await sqlDirect<
+      { display_name: string; role: string }[]
+    >`
+      select display_name, role::text as role
+        from public.members where id = ${staff.memberId}
+    `;
+    expect(afterUpdate?.display_name).toBe('Renamed Staff');
+    expect(afterUpdate?.role).toBe('staff');
+
+    const hacked = await updateProfileHandler(
+      { resolveContext: async () => ctx() },
+      { displayName: 'Hacked Name', role: 'owner' },
+    );
+    expect(hacked.ok).toBe(false);
+    if (!hacked.ok) {
+      expect(hacked.code).toBe('validation_failed');
+    }
+
+    const [afterHack] = await sqlDirect<
+      { display_name: string; role: string }[]
+    >`
+      select display_name, role::text as role
+        from public.members where id = ${staff.memberId}
+    `;
+    expect(afterHack?.display_name).toBe('Renamed Staff');
+    expect(afterHack?.role).toBe('staff');
+  });
+});
+
+describe('acceptInvitationHandler already-registered fallback (fix round 1)', () => {
+  it('hosted obfuscation (identitiesCount 0) falls back to sign-in and completes with the real account id', async () => {
+    const ws = await makeWorkspace();
+    const fake = makeFakePort({ hostedObfuscation: true });
+    const email = `${uniq('preseeded')}@example.test`;
+    const preSeededId = randomUUID();
+    fake.users.set(email, {
+      id: preSeededId,
+      password: 'password-123',
+      displayName: 'Pre Seeded',
+    });
+
+    const { token } = await inviteAsOwner(ws, email, 'staff');
+    const result = await acceptInvitationHandler(
+      { port: fake.port },
+      { token, displayName: 'Sam Staff', password: 'password-123' },
+    );
+    expect(result.ok).toBe(true);
+    expect(fake.calls.signIn).toBeGreaterThan(0);
+
+    const [member] = await sqlDirect<{ user_id: string }[]>`
+      select user_id::text as user_id from public.members
+       where tenant_id = ${ws.tenantId} and email = ${email}
+    `;
+    // The REAL pre-seeded account id — not the obfuscated fake id
+    // returned by the success-shaped signUp response.
+    expect(member?.user_id).toBe(preSeededId);
+  });
+
+  it('hosted obfuscation + wrong password -> generic conflict, no member row', async () => {
+    const ws = await makeWorkspace();
+    const fake = makeFakePort({ hostedObfuscation: true });
+    const email = `${uniq('wrongpw')}@example.test`;
+    fake.users.set(email, {
+      id: randomUUID(),
+      password: 'a-different-password',
+      displayName: 'Pre Seeded',
+    });
+
+    const { token } = await inviteAsOwner(ws, email, 'staff');
+    const result = await acceptInvitationHandler(
+      { port: fake.port },
+      { token, displayName: 'Sam Staff', password: 'password-123' },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('conflict');
+    }
+
+    const members = await sqlDirect<{ n: number }[]>`
+      select count(*)::int as n from public.members
+       where tenant_id = ${ws.tenantId} and email = ${email}
+    `;
+    expect(members[0]?.n).toBe(0);
   });
 });

@@ -53,4 +53,31 @@ describe('createRateLimiter', () => {
     expect(limiter.allow('k', strict, now + 4999)).toBe(false);
     expect(limiter.allow('k', strict, now + 5000)).toBe(true);
   });
+
+  it('sweeps ALL expired entries on every call (size drops via the size seam)', () => {
+    const limiter = createRateLimiter();
+    const window = { limit: 1, windowMs: 1000 };
+    for (let i = 0; i < 1500; i += 1) {
+      expect(limiter.allow(`flood-${i}`, window, 0)).toBe(true);
+    }
+    expect(limiter.size()).toBe(1500);
+    // One call after every window has expired sweeps the whole map.
+    expect(limiter.allow('fresh', window, 5000)).toBe(true);
+    expect(limiter.size()).toBe(1);
+  });
+
+  it('rejects NEW keys at capacity while tracked keys keep working', () => {
+    const limiter = createRateLimiter();
+    const opts = { limit: 5, windowMs: 60_000 };
+    for (let i = 0; i < 10_000; i += 1) {
+      expect(limiter.allow(`cap-${i}`, opts, 0)).toBe(true);
+    }
+    expect(limiter.size()).toBe(10_000);
+    // Beyond capacity: new keys fail closed, tracked keys unaffected.
+    expect(limiter.allow('one-too-many', opts, 0)).toBe(false);
+    expect(limiter.size()).toBe(10_000);
+    expect(limiter.allow('cap-0', opts, 0)).toBe(true);
+    // After expiry the sweep frees space and new keys work again.
+    expect(limiter.allow('after-expiry', opts, 61_000)).toBe(true);
+  });
 });

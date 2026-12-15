@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Tx } from './context';
+import { InvalidReferenceError } from './errors';
 import type { UpdateProfileInput } from './schema';
 
 // Self-profile update (CAP-ID-06): deliberately runs on the privileged
@@ -21,6 +22,20 @@ export async function updateMemberProfile(
     fields: UpdateProfileInput;
   },
 ): Promise<{ updated: boolean }> {
+  // Seeded-reference check inside the tx: a bogus timezone surfaces as
+  // field validation, not a raw FK violation.
+  if (input.fields.timezone !== undefined) {
+    const zones = (await executor.execute(sql`
+      select name from public.time_zones
+       where name = ${input.fields.timezone} limit 1
+    `)) as unknown as Array<{ name: string }>;
+    if (zones.length === 0) {
+      throw new InvalidReferenceError({
+        timezone: 'Choose a time zone from the list',
+      });
+    }
+  }
+
   const fragments: SQL[] = [];
   if (input.fields.displayName !== undefined) {
     fragments.push(sql`display_name = ${input.fields.displayName}`);
