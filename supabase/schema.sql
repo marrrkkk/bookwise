@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict uxXbzcB6t2ayxxTEm1yeKpdCs2JUZuhTuuCHLq1ZbIs0bXHcT00xLpDkwByOyrI
+\restrict pYKh3t4hAu2ntHC3Zx8x2UKiMwTwBixAanPYHEHE42OfkC0hakT2r10B6T2ncSr
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -673,6 +673,13 @@ CREATE INDEX idx_staff_profiles__tenant ON public.staff_profiles USING btree (te
 
 
 --
+-- Name: uq_invitations__pending_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_invitations__pending_email ON public.invitations USING btree (tenant_id, email) WHERE (accepted_at IS NULL);
+
+
+--
 -- Name: uq_invitations__token; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1012,5 +1019,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict uxXbzcB6t2ayxxTEm1yeKpdCs2JUZuhTuuCHLq1ZbIs0bXHcT00xLpDkwByOyrI
+\unrestrict pYKh3t4hAu2ntHC3Zx8x2UKiMwTwBixAanPYHEHE42OfkC0hakT2r10B6T2ncSr
 
