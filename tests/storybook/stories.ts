@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 
 // Shared loader for the Storybook harness specs (found-14/15). The
@@ -14,10 +13,11 @@ import type { Page } from '@playwright/test';
 // check can never silently run light.
 export const STORYBOOK_BASE_URL = 'http://127.0.0.1:6007';
 
+// Playwright runs from the repo root in codespace and CI. Deliberately
+// cwd-based (no import.meta): Playwright loads this helper through its
+// CJS transform, where import.meta is a syntax error at runtime.
 const STORYBOOK_INDEX_PATH = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
+  process.cwd(),
   'storybook-static',
   'index.json',
 );
