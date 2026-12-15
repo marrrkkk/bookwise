@@ -247,7 +247,7 @@ export function createSupabaseAuthPort(
       // Supabase requires a fresh challenge per verification attempt;
       // creating it here keeps the port's verify(code) shape honest.
       const { data: challenge, error: challengeError } =
-        await supabase.auth.mfa.createChallenge({ factorId });
+        await supabase.auth.mfa.challenge({ factorId });
       if (challengeError || !challenge) {
         return {
           data: null,

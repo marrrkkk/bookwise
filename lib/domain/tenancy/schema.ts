@@ -199,6 +199,17 @@ export const weekHoursSchema = z.record(
 );
 export type WeekHours = z.infer<typeof weekHoursSchema>;
 
+/** Every day present with no ranges — the complete empty record. */
+export const EMPTY_WEEK_HOURS: WeekHours = {
+  mon: [],
+  tue: [],
+  wed: [],
+  thu: [],
+  fri: [],
+  sat: [],
+  sun: [],
+};
+
 const nullableText = (max: number) =>
   z.union([z.string().trim().max(max), z.null()]).optional();
 

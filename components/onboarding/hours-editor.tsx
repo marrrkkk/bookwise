@@ -4,7 +4,12 @@ import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { WEEK_DAYS, type WeekDay, type WeekHours } from '@/lib/domain/tenancy/schema';
+import {
+  EMPTY_WEEK_HOURS,
+  WEEK_DAYS,
+  type WeekDay,
+  type WeekHours,
+} from '@/lib/domain/tenancy/schema';
 
 // Weekly opening-hours editor (07-workflows/05 §1.3): one row per
 // day, closed/open per day, multiple ranges per day, a
@@ -74,7 +79,7 @@ export function HoursEditor({
     ranges: Array<[string, string]>,
   ): void {
     if (sameEveryDay && day === 'mon') {
-      const next: WeekHours = {};
+      const next: WeekHours = { ...EMPTY_WEEK_HOURS };
       for (const each of WEEK_DAYS) {
         if (ranges.length > 0) {
           next[each] = ranges.map((range) => [...range] as [string, string]);
@@ -91,7 +96,7 @@ export function HoursEditor({
       return;
     }
     const source = mondayRanges.length > 0 ? mondayRanges : [['09:00', '17:00'] as [string, string]];
-    const next: WeekHours = {};
+    const next: WeekHours = { ...EMPTY_WEEK_HOURS };
     for (const day of WEEK_DAYS) {
       next[day] = source.map((range) => [...range] as [string, string]);
     }

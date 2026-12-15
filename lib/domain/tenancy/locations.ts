@@ -7,7 +7,7 @@ import type {
   WeekDay,
   WeekHours,
 } from './schema';
-import { WEEK_DAYS } from './schema';
+import { EMPTY_WEEK_HOURS, WEEK_DAYS } from './schema';
 
 // Locations (07-workflows/05 §2.2): settings-surface CRUD over the
 // 0002 locations table (RLS: settings:write writes, tenant reads).
@@ -55,14 +55,14 @@ const LOCATION_COLUMNS = sql`
 `;
 
 function toLocationRecord(row: LocationRow): LocationRecord {
-  let hours: WeekHours = {};
+  let hours: WeekHours = { ...EMPTY_WEEK_HOURS };
   try {
     const parsed: unknown = JSON.parse(row.hours_text);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      hours = parsed as WeekHours;
+      hours = { ...EMPTY_WEEK_HOURS, ...(parsed as Partial<WeekHours>) };
     }
   } catch {
-    hours = {};
+    hours = { ...EMPTY_WEEK_HOURS };
   }
   return {
     id: row.id,
@@ -103,12 +103,12 @@ export type WeekHoursValidation =
 // overlap. Returns the ranges sorted by start time per day.
 export function validateWeekHours(hours: unknown): WeekHoursValidation {
   if (hours === undefined || hours === null) {
-    return { ok: true, hours: {} };
+    return { ok: true, hours: { ...EMPTY_WEEK_HOURS } };
   }
   if (typeof hours !== 'object' || Array.isArray(hours)) {
     return { ok: false, message: 'Opening hours are not valid' };
   }
-  const normalized: WeekHours = {};
+  const normalized: WeekHours = { ...EMPTY_WEEK_HOURS };
   for (const [day, ranges] of Object.entries(hours)) {
     if (!(WEEK_DAYS as readonly string[]).includes(day)) {
       return { ok: false, message: 'Opening hours have an unknown day' };

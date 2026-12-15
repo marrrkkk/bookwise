@@ -38,16 +38,18 @@ const iconOnlyButton = {
           return name === 'aria-label' || name === 'aria-labelledby';
         });
         if (labelled) return;
-        // shortcut: expression children count as text, so `{icon}`-only buttons pass; upgrade if abused.
-        const meaningful = node.children.filter(
-          (c) => !(c.type === 'JSXText' && c.value.trim() === ''),
-        );
-        const hasText = meaningful.some(
-          (c) =>
-            (c.type === 'JSXText' && c.value.trim() !== '') ||
-            (c.type === 'JSXExpressionContainer' &&
-              c.expression.type !== 'JSXEmptyExpression'),
-        );
+        // Accessible name from content counts at any depth (e.g. text
+        // inside nested spans). Expression containers count as text —
+        // shortcut: `{icon}`-only buttons pass; upgrade if abused.
+        const subtreeHasText = (n) => {
+          if (n.type === 'JSXText') return n.value.trim() !== '';
+          if (n.type === 'JSXExpressionContainer')
+            return n.expression.type !== 'JSXEmptyExpression';
+          if (Array.isArray(n.children))
+            return n.children.some(subtreeHasText);
+          return false;
+        };
+        const hasText = node.children.some(subtreeHasText);
         if (!hasText)
           context.report({ node: node.openingElement, messageId: 'missing' });
       },
