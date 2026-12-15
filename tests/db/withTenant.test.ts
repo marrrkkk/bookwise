@@ -177,8 +177,7 @@ describe('withTenant', () => {
       let pg: { code?: string; message?: string } = error as never;
       for (let hop = 0; hop < 3 && !pg.code; hop += 1) {
         const next = (pg as { cause?: unknown }).cause as
-          | { code?: string; message?: string }
-          | undefined;
+          { code?: string; message?: string } | undefined;
         if (!next) break;
         pg = next;
       }
