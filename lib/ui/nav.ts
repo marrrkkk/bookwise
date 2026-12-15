@@ -63,7 +63,7 @@ export const DESTINATIONS: readonly Destination[] = [
       front_desk: 'full',
       readonly: 'readonly',
     },
-    available: false,
+    available: true,
     primaryAction: {
       label: 'New appointment',
       href: '/app/calendar',
