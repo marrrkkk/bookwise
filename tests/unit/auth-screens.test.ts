@@ -19,13 +19,15 @@ import { ResetPasswordForm } from '../../app/(auth)/reset-password/form';
 import { SignupForm } from '../../app/(auth)/signup/form';
 import { VerifyEmailForm } from '../../app/(auth)/verify-email/form';
 import { Button } from '../../components/ui/button';
+import { applyActionError } from '../../app/form-utils';
+import type { ActionResult } from '../../lib/actions/result';
 import { safeNextPath } from '../../lib/auth/redirect';
 
 const okNull = async () => ({ ok: true as const, data: null });
 const okUser = async () => ({ ok: true as const, data: { userId: 'u-1' } });
 const okSignup = async () => ({
   ok: true as const,
-  data: { userId: null },
+  data: { userId: null, hasSession: false },
 });
 
 describe('auth screens render (P8)', () => {
@@ -129,6 +131,18 @@ describe('auth screens render (P8)', () => {
     expect(html).toContain('Save');
     expect(html).toContain('opacity-0');
   });
+
+  it('Button asChild + loading throws instead of silently dropping the spinner', () => {
+    expect(() =>
+      renderToStaticMarkup(
+        createElement(
+          Button,
+          { asChild: true, loading: true },
+          createElement('span', null, 'Link'),
+        ),
+      ),
+    ).toThrow(/loading is not supported with asChild/);
+  });
 });
 
 describe('safeNextPath (login/callback redirect target)', () => {
@@ -147,5 +161,67 @@ describe('safeNextPath (login/callback redirect target)', () => {
     expect(safeNextPath(null)).toBe('/app');
     expect(safeNextPath(undefined)).toBe('/app');
     expect(safeNextPath('')).toBe('/app');
+  });
+
+  it('rejects encoded/control smuggling (review hardening)', () => {
+    expect(safeNextPath('/%09/evil.example')).toBe('/app');
+    expect(safeNextPath('/\n/evil')).toBe('/app');
+    expect(safeNextPath('///evil')).toBe('/app');
+    expect(safeNextPath('/%2f%2fevil.example')).toBe('/app');
+    expect(safeNextPath('/app/calendar?x=1')).toBe('/app/calendar?x=1');
+    // Malformed percent sequences must not throw.
+    expect(safeNextPath('/app%zz')).toBe('/app%zz');
+  });
+});
+
+describe('applyActionError rendered-fields routing (review critical)', () => {
+  function recorder() {
+    const calls: Array<[string, string]> = [];
+    return {
+      calls,
+      setError: (field: string, message: string) => {
+        calls.push([field, message]);
+      },
+    };
+  }
+
+  it('bound field error -> setError only, no form-level message', () => {
+    const { calls, setError } = recorder();
+    const result: ActionResult<unknown> = {
+      ok: false,
+      code: 'validation_failed',
+      message: 'Nope',
+      fieldErrors: { email: 'Bad email' },
+    };
+    expect(applyActionError(result, setError, ['email'])).toBeNull();
+    expect(calls).toEqual([['email', 'Bad email']]);
+  });
+
+  it('unbound field error -> form-level message surfaces, never dropped', () => {
+    const { calls, setError } = recorder();
+    const result: ActionResult<unknown> = {
+      ok: false,
+      code: 'conflict',
+      message: 'An account with this email already belongs to this workspace.',
+      fieldErrors: {
+        email: 'An account with this email already belongs to this workspace.',
+      },
+    };
+    const message = applyActionError(result, setError, ['password']);
+    expect(calls).toEqual([]);
+    expect(message).toContain('already belongs to this workspace');
+  });
+
+  it('bound + unbound -> both surface (field setError + form-level)', () => {
+    const { calls, setError } = recorder();
+    const result: ActionResult<unknown> = {
+      ok: false,
+      code: 'validation_failed',
+      message: 'Check the highlighted fields',
+      fieldErrors: { email: 'Bad email', token: 'Unknown token' },
+    };
+    const message = applyActionError(result, setError, ['email']);
+    expect(calls).toEqual([['email', 'Bad email']]);
+    expect(message).toContain('Unknown token');
   });
 });

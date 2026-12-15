@@ -16,6 +16,7 @@ interface OAuthCall {
 function stubPort(behaviour: {
   oauthError?: string;
   exchangeError?: string;
+  signUpHasSession?: boolean;
   oauthCalls: OAuthCall[];
   exchangeCalls: string[];
 }) {
@@ -52,9 +53,27 @@ function stubPort(behaviour: {
             : null,
         };
       },
+      signUp: async () => ({
+        data: {
+          user: {
+            id: 'user-2',
+            email: 'new@example.test',
+            identities: [{ id: 'identity-1' }],
+            user_metadata: {},
+          },
+          session: behaviour.signUpHasSession
+            ? { access_token: 'token-1' }
+            : null,
+        },
+        error: null,
+      }),
       getUser: async () => ({
         data: {
-          user: { id: 'user-1', email: 'owner@example.test' },
+          user: {
+            id: 'user-1',
+            email: 'owner@example.test',
+            identities: [{ id: 'identity-1' }],
+          },
           error: null,
         },
         error: null,
@@ -118,7 +137,35 @@ describe('SupabaseAuthPort adapter (stubbed client)', () => {
       id: 'user-1',
       email: 'owner@example.test',
       displayName: null,
-      identitiesCount: 0,
+      // identitiesCount derives from the stub user's identities array.
+      identitiesCount: 1,
+      hasSession: false,
     });
+  });
+
+  it('signUp reports hasSession from data.session presence', async () => {
+    const withSession = stubPort({
+      oauthCalls: [],
+      exchangeCalls: [],
+      signUpHasSession: true,
+    });
+    const withResult = await withSession.signUp(
+      'new@example.test',
+      'long-enough',
+    );
+    expect(withResult.error).toBeNull();
+    expect(withResult.data?.hasSession).toBe(true);
+
+    const withoutSession = stubPort({
+      oauthCalls: [],
+      exchangeCalls: [],
+      signUpHasSession: false,
+    });
+    const withoutResult = await withoutSession.signUp(
+      'new@example.test',
+      'long-enough',
+    );
+    expect(withoutResult.error).toBeNull();
+    expect(withoutResult.data?.hasSession).toBe(false);
   });
 });

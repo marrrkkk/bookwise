@@ -752,6 +752,7 @@ function portWithUser(
     email: string;
     displayName: string | null;
     identitiesCount: number;
+    hasSession: boolean;
   },
 ): SupabaseAuthPort {
   return { ...fake.port, getUser: async () => user };
@@ -844,6 +845,7 @@ describe('createTenantHandler (fix round 1)', () => {
       email: `${uniq('clash')}@example.test`,
       displayName: 'Clash User',
       identitiesCount: 1,
+      hasSession: false,
     });
 
     const result = await createTenantHandler(
@@ -877,6 +879,7 @@ describe('createTenantHandler (fix round 1)', () => {
       email: `${uniq('zone')}@example.test`,
       displayName: 'Zone User',
       identitiesCount: 1,
+      hasSession: false,
     });
 
     const result = await createTenantHandler(
