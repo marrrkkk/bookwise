@@ -129,9 +129,7 @@ async function readLedger() {
 // Ledgered filenames with no file on disk (deleted after apply = drift).
 function missingFromDisk(applied, migrations) {
   const onDisk = new Set(migrations.map((migration) => migration.name));
-  return [...applied.keys()]
-    .filter((filename) => !onDisk.has(filename))
-    .sort();
+  return [...applied.keys()].filter((filename) => !onDisk.has(filename)).sort();
 }
 
 function isNontransactional(content) {
@@ -239,10 +237,7 @@ async function main() {
   // diverged schema.
   for (const migration of migrations) {
     const ledgerChecksum = applied.get(migration.name);
-    if (
-      ledgerChecksum !== undefined &&
-      ledgerChecksum !== migration.checksum
-    ) {
+    if (ledgerChecksum !== undefined && ledgerChecksum !== migration.checksum) {
       console.error(
         `migrate: checksum mismatch for ${migration.name}: ` +
           `ledger ${ledgerChecksum} != file ${migration.checksum}; ` +

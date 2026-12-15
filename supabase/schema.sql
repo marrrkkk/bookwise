@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict dRrh69mYw6Eo9cTllIJuOP94oITIbr5nT4cAreiZlh8phPAtTuVvMV0GzxPlV8T
+\restrict 3IVZabhG0OO00EVhDyxYBlcuERAaTDD34sgaAZ1m1rUp2dhJMKvXaZr0ggAxeku
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -82,9 +82,32 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: schema_migrations; Type: TABLE; Schema: private; Owner: -
+--
+
+CREATE TABLE private.schema_migrations (
+    filename text NOT NULL,
+    checksum text NOT NULL,
+    applied_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: private; Owner: -
+--
+
+ALTER TABLE ONLY private.schema_migrations
+    ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (filename);
+
+
 --
 -- PostgreSQL database dump complete
 --
 
-\unrestrict dRrh69mYw6Eo9cTllIJuOP94oITIbr5nT4cAreiZlh8phPAtTuVvMV0GzxPlV8T
+\unrestrict 3IVZabhG0OO00EVhDyxYBlcuERAaTDD34sgaAZ1m1rUp2dhJMKvXaZr0ggAxeku
 
