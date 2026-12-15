@@ -21,10 +21,7 @@ import {
   type ManageView,
 } from '@/lib/domain/booking/manageBooking';
 import { submitBooking } from '@/lib/domain/booking/submitBooking';
-import {
-  EMPTY_WEEK_HOURS,
-  type WeekHours,
-} from '@/lib/domain/tenancy/schema';
+import { EMPTY_WEEK_HOURS, type WeekHours } from '@/lib/domain/tenancy/schema';
 import {
   getAvailability,
   SlotUnavailableError,
@@ -102,33 +99,27 @@ const instantInput = z
   .string()
   .trim()
   .min(1)
-  .refine(
-    (value) => {
-      try {
-        Temporal.Instant.from(value);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    'Enter a valid date and time',
-  );
+  .refine((value) => {
+    try {
+      Temporal.Instant.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Enter a valid date and time');
 
 const plainDateInput = z
   .string()
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date as YYYY-MM-DD')
-  .refine(
-    (value) => {
-      try {
-        Temporal.PlainDate.from(value);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    'Enter a valid date',
-  );
+  .refine((value) => {
+    try {
+      Temporal.PlainDate.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Enter a valid date');
 
 // Phone: strip formatting, keep a leading +, then 6-20 digits. The
 // normalised value is what the domain dedupes/stores, so formatting
@@ -139,11 +130,7 @@ const phoneInput = z
   .min(1)
   .max(32)
   .transform((value) => value.replace(/[\s().-]/g, ''))
-  .pipe(
-    z
-      .string()
-      .regex(/^\+?\d{6,20}$/, 'Enter a valid phone number'),
-  );
+  .pipe(z.string().regex(/^\+?\d{6,20}$/, 'Enter a valid phone number'));
 
 const slugInput = z.string().trim().min(1).max(80);
 
@@ -442,7 +429,9 @@ export async function submitBookingHandler(
     const payload = parsed.data;
     type SubmitOutcome =
       | { outcome: 'confirmed'; data: SubmitConfirmedData }
-      | { outcome: 'payment_required' | 'class_full' | 'guest_booking_disabled' };
+      | {
+          outcome: 'payment_required' | 'class_full' | 'guest_booking_disabled';
+        };
     let outcome: SubmitOutcome;
     try {
       outcome = await resolved.runPublic(tenantId, async (ctx) => {
@@ -689,7 +678,10 @@ export async function rescheduleByTokenHandler(
           message: 'This appointment can no longer be moved online.',
         };
       }
-      return { ok: true, data: { newAppointmentId: result.moved.newAppointmentId } };
+      return {
+        ok: true,
+        data: { newAppointmentId: result.moved.newAppointmentId },
+      };
     } catch (error) {
       if (isSlotTaken(error)) {
         // The new slot's neighbourhood, priced from the appointment

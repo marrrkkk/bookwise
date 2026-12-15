@@ -23,10 +23,28 @@ import { formatMoney } from '@/lib/format/money';
 // consequence (Ruling 4 — feeState 'none-this-phase', never a claimed
 // charge) in a dismissible dialog before any write.
 const MONTH_SHORT = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ] as const;
-const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const WEEKDAY_SHORT = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+] as const;
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
@@ -47,7 +65,11 @@ function formatPlainDate(plainDate: string): string {
   return `${WEEKDAY_SHORT[date.dayOfWeek - 1]} ${date.day} ${MONTH_SHORT[date.month - 1]}`;
 }
 
-function formatWhen(startISO: string, endISO: string, timeZone: string): string {
+function formatWhen(
+  startISO: string,
+  endISO: string,
+  timeZone: string,
+): string {
   const start = Temporal.Instant.from(startISO).toZonedDateTimeISO(timeZone);
   const end = Temporal.Instant.from(endISO).toZonedDateTimeISO(timeZone);
   return `${WEEKDAY_SHORT[start.dayOfWeek - 1]} ${start.day} ${MONTH_SHORT[start.month - 1]} · ${wall12(start.hour, start.minute)} – ${wall12(end.hour, end.minute)} (${timeZone})`;
@@ -120,7 +142,6 @@ export function ManageClient({
       cancelledFetch = true;
     };
     // Opens once per panel entry; view identity is stable here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rescheduling]);
 
   if (!view) {
@@ -206,8 +227,7 @@ export function ManageClient({
       {movedTo ? (
         <p role="status" className="text-base text-text-primary">
           Moved to {formatDateTime(movedTo, view.timezone)}. Moving this
-          appointment is free. You'll be emailed, and the business will be
-          told.
+          appointment is free. You'll be emailed, and the business will be told.
         </p>
       ) : null}
 
@@ -310,7 +330,11 @@ export function ManageClient({
                     <legend className="pb-2 text-xs text-text-secondary">
                       {formatPlainDate(day.date)}
                     </legend>
-                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={day.date}>
+                    <div
+                      className="flex flex-wrap gap-2"
+                      role="radiogroup"
+                      aria-label={day.date}
+                    >
                       {day.starts.map((startAt) => (
                         <button
                           key={startAt}

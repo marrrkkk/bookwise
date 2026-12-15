@@ -454,7 +454,6 @@ export function StepsClient({
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
     // Mount once: URL normalisation + popstate subscription.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -470,7 +469,6 @@ export function StepsClient({
       update({ step: 3 });
     }
     // Guard only: bounce a slotless step 4 back to step 3.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.step, flow.slotStartAt]);
 
   // --- Availability fetching -------------------------------------------
@@ -527,7 +525,6 @@ export function StepsClient({
       cancelled = true;
     };
     // daysKeyRef is the fetch guard; deps re-run the check per combo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.step, flow.serviceId, flow.staffId, sessionKey, location]);
 
   // Silent 15s refresh on step 3 (workflow §5.2/§5.3).
@@ -564,7 +561,6 @@ export function StepsClient({
     }, 15_000);
     return () => window.clearInterval(timer);
     // Interval reads flow via ref; re-created per step-3 entry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.step === 3, flow.serviceId]);
 
   // Hold on entering step 4 (never for class sessions, Ruling 11).
@@ -621,7 +617,6 @@ export function StepsClient({
       cancelled = true;
     };
     // Hold fires once per slot combo (holdKeyRef guard above).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.step, flow.slotStartAt, flow.serviceId, flow.staffId, sessionKey]);
 
   function closestStarts(pool: DayLike[], targetISO: string): string[] {
