@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 import { createRateLimiter } from '@/lib/auth/rate-limit';
 import { createSupabaseAuthPort } from '@/lib/auth/supabase/auth-port';
-import { getServerEnv } from '@/lib/config/env';
 import {
   acceptInvitationHandler,
   changePasswordHandler,
@@ -55,9 +54,8 @@ export async function signOutOtherDevicesAction(): Promise<
 export async function requestPasswordResetAction(
   raw: unknown,
 ): Promise<ActionResult<null>> {
-  const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/reset-password`;
   return requestPasswordResetHandler(
-    { port: port(), limiter: passwordResetLimiter, redirectTo },
+    { port: port(), limiter: passwordResetLimiter },
     raw,
   );
 }

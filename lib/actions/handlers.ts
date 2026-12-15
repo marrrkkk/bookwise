@@ -1,4 +1,5 @@
 import { requireCapability, resolveContext as resolveContextFromGuards } from '@/lib/auth/guards';
+import { getServerEnv } from '@/lib/config/env';
 import { listMembershipsForUser } from '@/lib/auth/memberships';
 import type { RateLimiter } from '@/lib/auth/rate-limit';
 import type { SessionContext } from '@/lib/auth/session';
@@ -134,7 +135,6 @@ export async function signOutOtherDevicesHandler(
 
 export interface RequestPasswordResetDeps extends PortDeps {
   limiter: RateLimiter;
-  redirectTo: string;
   nowMs?: number;
 }
 
@@ -148,13 +148,16 @@ export async function requestPasswordResetHandler(
       return validationFailure(parsed.error);
     }
     // Domain flow always resolves ok (rate-limit and provider outcomes
-    // are indistinguishable to the caller — no enumeration).
+    // are indistinguishable to the caller — no enumeration). Env is read
+    // inside runAction so a misconfiguration is converted, never thrown
+    // past the ActionResult contract.
+    const redirectTo = `${getServerEnv().APP_URL.replace(/\/$/, '')}/reset-password`;
     await requestPasswordResetFlow(
       deps.port,
       deps.limiter,
       parsed.data.email,
       deps.nowMs ?? Date.now(),
-      deps.redirectTo,
+      redirectTo,
     );
     return { ok: true, data: null };
   });
