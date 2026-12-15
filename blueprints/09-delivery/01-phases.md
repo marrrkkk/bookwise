@@ -59,9 +59,9 @@ govern; building it first produces a rules engine with no callers and no test da
 | CI: lint, typecheck, unit, db, build, bundle size, contrast | A red PR on `main` is impossible |
 | Lint rules: no arbitrary values, no literal colours, no `Date`, no money maths, `lib/db` allow-list, service-role guard | The lint fixtures `found-08` … `found-13` pass |
 | Storybook with the token presets and the light/dark decorators | A Storybook build succeeds |
-| `scripts/seed.ts` with the three-tenant fixture (`05-indexes-performance-seed.md` §6) | `found-08` passes |
+| `scripts/seed.ts` with the three-tenant fixture (`05-indexes-performance-seed.md` §6) | `found-02` passes (migrations twice + idempotent seed runner); full fixture population verified by P8 once the Phase 1+ tables exist |
 
-**Gate:** `08-quality/02-test-matrix.md` §1 complete.
+**Gate:** `08-quality/02-test-matrix.md` §1 (`found-01`…`found-13`) plus §14 `CS1`…`CS6` complete; `found-14`/`found-15` exit with Phase 2.
 
 ---
 

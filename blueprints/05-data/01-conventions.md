@@ -207,6 +207,6 @@ supabase/migrations/
 | `notification_template_defaults` | The default copy for each event/channel |
 | `feature_flag_definitions` | Known flags with descriptions and defaults |
 
-Demo data for development lives in `scripts/seed.ts` (a real script, not a migration) and creates two
-tenants with realistic schedules, including one in `America/New_York` and one in `Asia/Manila`, so that
-time-zone bugs surface immediately.
+Demo data for development lives in `scripts/seed.ts` (a real script, not a migration) and creates the three
+tenants of `05-indexes-performance-seed.md` §6 — Acme Barbers (`America/New_York`), Serene Studio
+(`Asia/Manila`), Northside Clinic (`Europe/London`) — so that time-zone bugs surface immediately.
