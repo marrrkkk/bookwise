@@ -71,13 +71,15 @@ export default [
             'Arbitrary Tailwind values (p-[13px]) escape the token scale (found-08).',
         },
         {
-          selector: "JSXAttribute[name.name='className'] Literal[value=/#[0-9a-fA-F]{3,8}/]",
+          selector:
+            "JSXAttribute[name.name='className'] Literal[value=/#[0-9a-fA-F]{3,8}/]",
           message: 'Literal hex colours escape the semantic tokens (found-09).',
         },
         {
           selector:
             "JSXAttribute[name.name='className'] Literal[value=/(bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|accent|divide|placeholder|caret)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand)-\\d{1,3}/]",
-          message: 'Palette colours (text-red-500) escape the semantic tokens (found-09).',
+          message:
+            'Palette colours (text-red-500) escape the semantic tokens (found-09).',
         },
         {
           selector:
@@ -90,7 +92,8 @@ export default [
         },
         {
           selector: "Identifier[name='SUPABASE_SERVICE_ROLE_KEY']",
-          message: 'The service-role key must never reach components or app code.',
+          message:
+            'The service-role key must never reach components or app code.',
         },
       ],
       'bookwise/icon-only-button-aria-label': 'error',

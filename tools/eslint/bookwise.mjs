@@ -21,9 +21,12 @@ const iconOnlyButton = {
   meta: {
     type: 'problem',
     schema: [],
-    docs: { description: 'Icon-only buttons need an accessible name (found-10).' },
+    docs: {
+      description: 'Icon-only buttons need an accessible name (found-10).',
+    },
     messages: {
-      missing: 'Icon-only <button> needs aria-label or aria-labelledby (found-10).',
+      missing:
+        'Icon-only <button> needs aria-label or aria-labelledby (found-10).',
     },
   },
   create(context) {
@@ -42,9 +45,11 @@ const iconOnlyButton = {
         const hasText = meaningful.some(
           (c) =>
             (c.type === 'JSXText' && c.value.trim() !== '') ||
-            (c.type === 'JSXExpressionContainer' && c.expression.type !== 'JSXEmptyExpression'),
+            (c.type === 'JSXExpressionContainer' &&
+              c.expression.type !== 'JSXEmptyExpression'),
         );
-        if (!hasText) context.report({ node: node.openingElement, messageId: 'missing' });
+        if (!hasText)
+          context.report({ node: node.openingElement, messageId: 'missing' });
       },
     };
   },
@@ -54,7 +59,10 @@ const requireAutocomplete = {
   meta: {
     type: 'problem',
     schema: [],
-    docs: { description: 'Email/tel/password inputs need autocomplete (found-11, WCAG 1.3.5).' },
+    docs: {
+      description:
+        'Email/tel/password inputs need autocomplete (found-11, WCAG 1.3.5).',
+    },
     messages: {
       missing: 'This input needs autoComplete (found-11).',
     },
@@ -80,17 +88,22 @@ const noMoneyMath = {
     type: 'problem',
     schema: [],
     docs: {
-      description: 'Arithmetic on *_minor values lives only in lib/domain/money (T6).',
+      description:
+        'Arithmetic on *_minor values lives only in lib/domain/money (T6).',
     },
     messages: {
-      moneyMath: 'Money maths on a *_minor value belongs in lib/domain/money, not here.',
+      moneyMath:
+        'Money maths on a *_minor value belongs in lib/domain/money, not here.',
     },
   },
   create(context) {
     return {
       BinaryExpression(node) {
         if (!['/', '*', '%'].includes(node.operator)) return;
-        if (/_minor$/.test(memberName(node.left)) || /_minor$/.test(memberName(node.right))) {
+        if (
+          /_minor$/.test(memberName(node.left)) ||
+          /_minor$/.test(memberName(node.right))
+        ) {
           context.report({ node, messageId: 'moneyMath' });
         }
       },
