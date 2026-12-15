@@ -110,7 +110,7 @@ export const DESTINATIONS: readonly Destination[] = [
       front_desk: 'readonly',
       readonly: 'readonly',
     },
-    available: false,
+    available: true,
   },
   {
     id: 'team',

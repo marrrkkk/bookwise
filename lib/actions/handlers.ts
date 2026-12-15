@@ -21,8 +21,65 @@ import {
   acceptInvitation,
   findInvitationByToken,
 } from '@/lib/domain/tenancy/acceptInvitation';
+import {
+  archiveAddon,
+  createAddon,
+  listAddons,
+  listServiceAddons,
+  setServiceAddons,
+  updateAddon,
+} from '@/lib/domain/catalog/addons';
+import {
+  archiveCategory,
+  createCategory,
+  listCategories,
+  reorderCategories,
+  updateCategory,
+} from '@/lib/domain/catalog/categories';
 import { applyTemplate } from '@/lib/domain/catalog/applyTemplate';
-import { createServiceManual } from '@/lib/domain/catalog/createService';
+import { previewServiceChange } from '@/lib/domain/catalog/preview';
+import {
+  archiveResource,
+  createResource,
+  listResourcesByLocation,
+  listServiceResources,
+  setServiceResources,
+  updateResource,
+} from '@/lib/domain/catalog/resources';
+import {
+  archiveService,
+  createService as createServiceDomain,
+  getService,
+  listServices,
+  reorderServices,
+  restoreService,
+} from '@/lib/domain/catalog/services';
+import { updateService } from '@/lib/domain/catalog/updateService';
+import {
+  addonIdInput,
+  categoryIdInput,
+  createAddonInput,
+  createCategoryInput,
+  createResourceInput,
+  createServiceCatalogInput,
+  previewServiceChangeInput,
+  reorderCategoriesInput,
+  reorderServicesInput,
+  resourceIdInput,
+  serviceIdInput,
+  setServiceAddonsInput,
+  setServiceResourcesInput,
+  setServiceStaffInput,
+  updateAddonInput,
+  updateBookingSettingsInput,
+  updateCategoryInput,
+  updateResourceInput,
+  updateServiceInput,
+} from '@/lib/domain/catalog/schema';
+import {
+  loadBookingSettings,
+  updateBookingSettings,
+} from '@/lib/domain/tenancy/bookingSettings';
 import { loadOnboardingData } from '@/lib/domain/onboarding/loadData';
 import {
   signIn as signInFlow,
@@ -61,7 +118,11 @@ import {
   listTimeZones,
   type ReferenceData,
 } from '@/lib/domain/tenancy/referenceData';
-import { setStaffServices } from '@/lib/domain/tenancy/setStaffServices';
+import {
+  listServiceStaffAssignments,
+  setServiceStaff,
+  setStaffServices,
+} from '@/lib/domain/tenancy/setStaffServices';
 import {
   loadBusinessSettings,
   updateBusinessSettings,
@@ -77,7 +138,6 @@ import {
   applyTemplateInput,
   changeMemberRoleInput,
   createLocationInput,
-  createServiceInput,
   createTenantInput,
   deleteLocationInput,
   disableTwoFactorInput,
@@ -799,7 +859,10 @@ export async function applyTemplateHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof applyTemplate>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(ctx, 'settings:write');
+    // Phase 4 ruling: service writes gate on service:write
+    // everywhere, including the onboarding template/manual paths
+    // (same effective roles as settings:write today).
+    requireCapability(ctx, 'service:write');
     const parsed = applyTemplateInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -818,14 +881,406 @@ export async function createServiceHandler(
 ): Promise<ActionResult<{ serviceId: string }>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(ctx, 'settings:write');
-    const parsed = createServiceInput.safeParse(raw);
+    requireCapability(ctx, 'service:write');
+    // Full-field Phase 4 schema; the legacy onboarding payload
+    // (name/durationMinutes/priceMajor/categoryName/
+    // showOnBookingPage) remains a valid subset by design.
+    const parsed = createServiceCatalogInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
-      createServiceManual(tenantCtx, parsed.data),
+      createServiceDomain(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Phase 4 additions (C-A): catalogue cores. Same contract: resolve
+// → capability BEFORE parse → domain inside withTenant (RLS
+// backstops: services/categories/addons/resources/staff_services
+// writes need service:write; the join tables derive the tenant
+// from the parent service). Booking settings gate on
+// settings:write (tenant-settings surface); preview is a read
+// (service:read).
+
+export async function updateServiceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof updateService>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = updateServiceInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const { serviceId, ...patch } = parsed.data;
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateService(tenantCtx, serviceId, patch),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function archiveServiceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ serviceId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = serviceIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      archiveService(tenantCtx, parsed.data.serviceId),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function restoreServiceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ serviceId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = serviceIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      restoreService(tenantCtx, parsed.data.serviceId),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function reorderServicesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ orderedIds: string[] }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = reorderServicesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      reorderServices(tenantCtx, parsed.data.orderedIds),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+// Service-editor staff assignment: service:write (the team-page
+// setStaffServicesHandler above keeps team:write — capability
+// follows the surface, same domain replace-set mechanics).
+export async function setServiceStaffHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setServiceStaff>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = setServiceStaffInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      setServiceStaff(
+        tenantCtx,
+        parsed.data.serviceId,
+        parsed.data.assignments,
+      ),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function setServiceResourcesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<Awaited<ReturnType<typeof setServiceResources>>>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = setServiceResourcesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      setServiceResources(tenantCtx, parsed.data.serviceId, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function setServiceAddonsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setServiceAddons>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = setServiceAddonsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      setServiceAddons(tenantCtx, parsed.data.serviceId, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function createCategoryHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ categoryId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = createCategoryInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      createCategory(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateCategoryHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof updateCategory>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = updateCategoryInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const { categoryId, ...input } = parsed.data;
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateCategory(tenantCtx, categoryId, { categoryId, ...input }),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function archiveCategoryHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ categoryId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = categoryIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      archiveCategory(tenantCtx, parsed.data.categoryId),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function reorderCategoriesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ orderedIds: string[] }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = reorderCategoriesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      reorderCategories(tenantCtx, parsed.data.orderedIds),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function createAddonHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ addonId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = createAddonInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      createAddon(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateAddonHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof updateAddon>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = updateAddonInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const { addonId, ...input } = parsed.data;
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateAddon(tenantCtx, addonId, { addonId, ...input }),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function archiveAddonHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ addonId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = addonIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      archiveAddon(tenantCtx, parsed.data.addonId),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function createResourceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ resourceId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = createResourceInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      createResource(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateResourceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof updateResource>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = updateResourceInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const { resourceId, ...input } = parsed.data;
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateResource(tenantCtx, resourceId, { resourceId, ...input }),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function archiveResourceHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ resourceId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = resourceIdInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      archiveResource(tenantCtx, parsed.data.resourceId),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function updateBookingSettingsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<Awaited<ReturnType<typeof updateBookingSettings>>>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = updateBookingSettingsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateBookingSettings(tenantCtx, parsed.data),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export async function previewServiceChangeHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof previewServiceChange>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:read');
+    const parsed = previewServiceChangeInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      previewServiceChange(
+        tenantCtx,
+        parsed.data.serviceId,
+        parsed.data.patch,
+      ),
     );
     return { ok: true, data: result };
   });
@@ -1124,4 +1579,72 @@ export async function loadAccountPageData(deps: LoaderDeps = {}) {
     };
   });
   return { ...loaded, factors, twoFactorUnconfigured };
+}
+
+// --- Phase 4 catalogue page loaders (plain server reads) ---
+
+export async function loadServicesPageData(
+  deps: LoaderDeps = {},
+  includeArchived = false,
+) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    services: await listServices(tenantCtx, includeArchived),
+    categories: await listCategories(tenantCtx),
+  }));
+}
+
+export async function loadServiceEditorData(
+  deps: LoaderDeps = {},
+  serviceId: string,
+) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    const service = await getService(tenantCtx, serviceId);
+    const locations = await listLocations(tenantCtx);
+    const resourcesByLocation: Record<string, Awaited<ReturnType<typeof listResourcesByLocation>>> = {};
+    for (const location of locations) {
+      resourcesByLocation[location.id] =
+        await listResourcesByLocation(tenantCtx, location.id);
+    }
+    return {
+      service,
+      categories: await listCategories(tenantCtx),
+      addons: await listAddons(tenantCtx),
+      addonLinks: await listServiceAddons(tenantCtx, serviceId),
+      resourceLinks: await listServiceResources(tenantCtx, serviceId),
+      staffAssignments: await listServiceStaffAssignments(
+        tenantCtx,
+        serviceId,
+      ),
+      locations,
+      resourcesByLocation,
+    };
+  });
+}
+
+export async function loadCategoriesPageData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    categories: await listCategories(tenantCtx, true),
+  }));
+}
+
+export async function loadAddonsPageData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    addons: await listAddons(tenantCtx, true),
+  }));
+}
+
+export async function loadBookingSettingsPageData(deps: LoaderDeps = {}) {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => ({
+    settings: await loadBookingSettings(tenantCtx),
+  }));
 }

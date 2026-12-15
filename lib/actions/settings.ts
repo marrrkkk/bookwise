@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import {
   createLocationHandler,
   deleteLocationHandler,
+  updateBookingSettingsHandler,
   updateBusinessSettingsHandler,
   updateLocationHandler,
   updateProfileHandler,
@@ -57,6 +58,19 @@ export async function deleteLocationAction(
   const result = await deleteLocationHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/settings/locations');
+  }
+  return result;
+}
+
+// Booking settings (Phase 4): tenant booking-behaviour columns,
+// gated settings:write in the core (tenant-settings surface).
+export async function updateBookingSettingsAction(
+  raw: unknown,
+): Promise<ActionResult<{ changedFields: string[] }>> {
+  const result = await updateBookingSettingsHandler({}, raw);
+  if (result.ok) {
+    revalidatePath('/app/settings/booking');
+    revalidatePath('/app');
   }
   return result;
 }

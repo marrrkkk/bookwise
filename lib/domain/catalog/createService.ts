@@ -67,7 +67,23 @@ export interface InsertServiceFields {
   categoryId: string | null;
   kind: 'appointment' | 'class';
   capacity: number;
-  visibility: 'public' | 'hidden';
+  visibility: 'public' | 'link' | 'hidden';
+  // Phase 4 full-editor fields (optional; template/manual callers
+  // omit them and get the DB defaults/nulls):
+  slug?: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  color?: string | null;
+  bufferBeforeMinutes?: number;
+  depositMode?: 'none' | 'fixed' | 'percent' | 'full';
+  depositValueMinor?: number | null;
+  depositPercentBps?: number | null;
+  taxRateBps?: number | null;
+  taxInclusive?: boolean;
+  minNoticeMinutes?: number | null;
+  maxAdvanceDays?: number | null;
+  maxPerClientPerDay?: number | null;
+  requiresApproval?: boolean;
 }
 
 async function uniqueServiceSlug(
@@ -97,7 +113,9 @@ export async function insertService(
   ctx: TenantContext,
   fields: InsertServiceFields,
 ): Promise<string> {
-  const slug = await uniqueServiceSlug(ctx, fields.name);
+  // An explicit slug arrives pre-checked for uniqueness by the
+  // caller (services.ts); otherwise slugify+decollide from name.
+  const slug = fields.slug ?? (await uniqueServiceSlug(ctx, fields.name));
   const counts = (await ctx.db.execute(sql`
     select count(*)::int as n
       from public.services
@@ -105,13 +123,26 @@ export async function insertService(
   `)) as unknown as Array<{ n: number }>;
   const inserted = (await ctx.db.execute(sql`
     insert into public.services
-      (tenant_id, category_id, kind, name, slug, duration_minutes,
-       buffer_after_minutes, price_minor, visibility, capacity, position)
+      (tenant_id, category_id, kind, name, slug, description, image_url,
+       color, duration_minutes, buffer_before_minutes, buffer_after_minutes,
+       price_minor, tax_rate_bps, tax_inclusive, visibility,
+       min_notice_minutes, max_advance_days, max_per_client_per_day,
+       requires_approval, deposit_mode, deposit_value_minor,
+       deposit_percent_bps, capacity, position)
     values
       (${ctx.tenantId}, ${fields.categoryId}, ${fields.kind}, ${fields.name},
-       ${slug}, ${fields.durationMinutes}, ${fields.bufferAfterMinutes},
-       ${fields.priceMinorUnits}, ${fields.visibility}, ${fields.capacity},
-       ${counts[0]?.n ?? 0})
+       ${slug}, ${fields.description ?? null}, ${fields.imageUrl ?? null},
+       ${fields.color ?? null}, ${fields.durationMinutes},
+       ${fields.bufferBeforeMinutes ?? 0}, ${fields.bufferAfterMinutes},
+       ${fields.priceMinorUnits}, ${fields.taxRateBps ?? null},
+       ${fields.taxInclusive ?? false}, ${fields.visibility},
+       ${fields.minNoticeMinutes ?? null}, ${fields.maxAdvanceDays ?? null},
+       ${fields.maxPerClientPerDay ?? null},
+       ${fields.requiresApproval ?? false},
+       ${fields.depositMode ?? 'none'},
+       ${fields.depositValueMinor ?? null},
+       ${fields.depositPercentBps ?? null},
+       ${fields.capacity}, ${counts[0]?.n ?? 0})
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
   const serviceId = inserted[0]?.id;

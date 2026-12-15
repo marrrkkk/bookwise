@@ -20,6 +20,7 @@ export default async function SettingsSegmentLayout({
     ? [
         { label: 'Business', href: '/app/settings/business' },
         { label: 'Locations', href: '/app/settings/locations' },
+        { label: 'Booking', href: '/app/settings/booking' },
         { label: 'Team roles', href: '/app/settings/team/roles' },
         { label: 'Account', href: '/app/settings/account' },
       ]
