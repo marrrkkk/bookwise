@@ -28,6 +28,11 @@ const contentSecurityPolicy = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // Dev must never mutate repo files (Next auto-appended to AGENTS.md).
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
   },
