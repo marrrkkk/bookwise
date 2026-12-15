@@ -8,8 +8,8 @@ function FoundationBox() {
     >
       <h2 id="foundation-tokens-title">Foundation tokens</h2>
       <p>
-        Canvas, primary text, and subtle border utilities resolving through
-        the semantic tokens.
+        Canvas, primary text, and subtle border utilities resolving through the
+        semantic tokens.
       </p>
       <p className="font-numeric">0123456789</p>
     </section>
