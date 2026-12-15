@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict ZvAXOtuQ7p5ugGyQmoTFzr01asC6ndpCUmuEZaFivlBWTeA8W2gr6J1bL1idsSJ
+\restrict 4eURs9kPP6tkZADwQ3l7NI9JMTdskLYF1pNIIs2IQ8TmaI72ywBWFHwdRUILeLs
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -138,6 +138,22 @@ CREATE TYPE public.fee_type AS ENUM (
     'fixed',
     'percent',
     'full'
+);
+
+
+--
+-- Name: form_field_type; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.form_field_type AS ENUM (
+    'text',
+    'textarea',
+    'number',
+    'date',
+    'select',
+    'multiselect',
+    'checkbox',
+    'consent'
 );
 
 
@@ -359,7 +375,11 @@ CREATE FUNCTION private.authz_client_ids(p_tenant uuid) RETURNS uuid[]
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select '{}'::uuid[]
+  select coalesce(array_agg(ca.client_id), '{}'::uuid[])
+    from public.client_accounts ca
+    join public.clients c on c.id = ca.client_id
+   where ca.user_id = (select auth.uid())
+     and c.tenant_id = p_tenant
 $$;
 
 
@@ -429,6 +449,12 @@ CREATE FUNCTION private.authz_tenant_ids() RETURNS uuid[]
       from public.members m
      where m.user_id = (select auth.uid())
        and m.deactivated_at is null
+    union
+    select c.tenant_id
+      from public.client_accounts ca
+      join public.clients c on c.id = ca.client_id
+     where ca.user_id = (select auth.uid())
+       and c.anonymised_at is null
   ) t
 $$;
 
@@ -883,6 +909,23 @@ CREATE TABLE public.appointments (
 
 
 --
+-- Name: audit_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.audit_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid,
+    actor_member_id uuid,
+    actor_user_id uuid,
+    action text NOT NULL,
+    entity_type text,
+    entity_id uuid,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: availability_overrides; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1014,6 +1057,53 @@ CREATE TABLE public.class_sessions (
 
 
 --
+-- Name: client_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_accounts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen_at timestamp with time zone
+);
+
+
+--
+-- Name: client_merge_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_merge_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    kept_client_id uuid NOT NULL,
+    merged_client_id uuid NOT NULL,
+    merged_by uuid,
+    moved jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: client_notes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_notes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    author_id uuid,
+    body text NOT NULL,
+    visibility text DEFAULT 'internal'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT client_notes_body_check CHECK (((length(body) >= 1) AND (length(body) <= 4000))),
+    CONSTRAINT client_notes_visibility_check CHECK ((visibility = ANY (ARRAY['internal'::text, 'client_visible'::text])))
+);
+
+
+--
 -- Name: clients; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1063,6 +1153,63 @@ CREATE TABLE public.currencies (
     symbol text NOT NULL,
     name text NOT NULL,
     CONSTRAINT currencies_minor_unit_check CHECK (((minor_unit >= 0) AND (minor_unit <= 4)))
+);
+
+
+--
+-- Name: form_fields; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.form_fields (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    form_id uuid NOT NULL,
+    type public.form_field_type NOT NULL,
+    label text NOT NULL,
+    help_text text,
+    placeholder text,
+    is_required boolean DEFAULT false NOT NULL,
+    options jsonb,
+    validation jsonb,
+    is_sensitive boolean DEFAULT false NOT NULL,
+    "position" smallint DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_form_fields__options CHECK (((type <> ALL (ARRAY['select'::public.form_field_type, 'multiselect'::public.form_field_type])) OR ((options IS NOT NULL) AND (jsonb_array_length(options) > 0)))),
+    CONSTRAINT form_fields_label_check CHECK (((length(btrim(label)) >= 1) AND (length(btrim(label)) <= 200)))
+);
+
+
+--
+-- Name: form_submissions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.form_submissions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    form_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    appointment_id uuid,
+    answers jsonb NOT NULL,
+    encrypted boolean DEFAULT false NOT NULL,
+    submitted_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: forms; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.forms (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    name text NOT NULL,
+    description text,
+    is_required boolean DEFAULT true NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT forms_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 120)))
 );
 
 
@@ -1518,6 +1665,14 @@ ALTER TABLE ONLY public.appointments
 
 
 --
+-- Name: audit_log audit_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_log
+    ADD CONSTRAINT audit_log_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: availability_overrides availability_overrides_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1582,6 +1737,30 @@ ALTER TABLE ONLY public.class_sessions
 
 
 --
+-- Name: client_accounts client_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_accounts
+    ADD CONSTRAINT client_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_merge_log client_merge_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_merge_log
+    ADD CONSTRAINT client_merge_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_notes client_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_notes
+    ADD CONSTRAINT client_notes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: clients clients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1595,6 +1774,30 @@ ALTER TABLE ONLY public.clients
 
 ALTER TABLE ONLY public.currencies
     ADD CONSTRAINT currencies_pkey PRIMARY KEY (code);
+
+
+--
+-- Name: form_fields form_fields_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_fields
+    ADD CONSTRAINT form_fields_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: form_submissions form_submissions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_submissions
+    ADD CONSTRAINT form_submissions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: forms forms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.forms
+    ADD CONSTRAINT forms_pkey PRIMARY KEY (id);
 
 
 --
@@ -1828,6 +2031,20 @@ CREATE INDEX idx_appointments__tenant_start ON public.appointments USING btree (
 
 
 --
+-- Name: idx_audit_log__entity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_audit_log__entity ON public.audit_log USING btree (entity_type, entity_id);
+
+
+--
+-- Name: idx_audit_log__tenant_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_audit_log__tenant_created ON public.audit_log USING btree (tenant_id, created_at DESC);
+
+
+--
 -- Name: idx_availability_rules__staff; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1870,6 +2087,20 @@ CREATE INDEX idx_class_sessions__tenant_start ON public.class_sessions USING btr
 
 
 --
+-- Name: idx_client_accounts__user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_client_accounts__user ON public.client_accounts USING btree (user_id);
+
+
+--
+-- Name: idx_client_notes__client; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_client_notes__client ON public.client_notes USING btree (client_id, created_at DESC);
+
+
+--
 -- Name: idx_clients__tenant_created; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1881,6 +2112,34 @@ CREATE INDEX idx_clients__tenant_created ON public.clients USING btree (tenant_i
 --
 
 CREATE INDEX idx_clients__tenant_name ON public.clients USING gin ((((COALESCE(first_name, ''::text) || ' '::text) || COALESCE(last_name, ''::text))) public.gin_trgm_ops) WHERE (anonymised_at IS NULL);
+
+
+--
+-- Name: idx_form_fields__form; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_form_fields__form ON public.form_fields USING btree (form_id, "position");
+
+
+--
+-- Name: idx_form_submissions__appointment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_form_submissions__appointment ON public.form_submissions USING btree (appointment_id);
+
+
+--
+-- Name: idx_form_submissions__client; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_form_submissions__client ON public.form_submissions USING btree (client_id, submitted_at DESC);
+
+
+--
+-- Name: idx_forms__tenant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_forms__tenant ON public.forms USING btree (tenant_id) WHERE (archived_at IS NULL);
 
 
 --
@@ -2014,6 +2273,13 @@ CREATE UNIQUE INDEX uq_availability_overrides__staff_date ON public.availability
 --
 
 CREATE UNIQUE INDEX uq_cancellation_policies__tenant_version ON public.cancellation_policies USING btree (tenant_id, version);
+
+
+--
+-- Name: uq_client_accounts__client; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_client_accounts__client ON public.client_accounts USING btree (client_id);
 
 
 --
@@ -2157,10 +2423,31 @@ CREATE TRIGGER tg_class_sessions__touch_updated_at BEFORE UPDATE ON public.class
 
 
 --
+-- Name: client_notes tg_client_notes__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_client_notes__touch_updated_at BEFORE UPDATE ON public.client_notes FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
 -- Name: clients tg_clients__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER tg_clients__touch_updated_at BEFORE UPDATE ON public.clients FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: form_fields tg_form_fields__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_form_fields__touch_updated_at BEFORE UPDATE ON public.form_fields FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: forms tg_forms__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_forms__touch_updated_at BEFORE UPDATE ON public.forms FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
 
 
 --
@@ -2345,6 +2632,14 @@ ALTER TABLE ONLY public.appointments
 
 
 --
+-- Name: audit_log audit_log_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_log
+    ADD CONSTRAINT audit_log_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE SET NULL;
+
+
+--
 -- Name: availability_overrides availability_overrides_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2505,6 +2800,70 @@ ALTER TABLE ONLY public.class_sessions
 
 
 --
+-- Name: client_accounts client_accounts_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_accounts
+    ADD CONSTRAINT client_accounts_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_accounts client_accounts_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_accounts
+    ADD CONSTRAINT client_accounts_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_merge_log client_merge_log_kept_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_merge_log
+    ADD CONSTRAINT client_merge_log_kept_client_id_fkey FOREIGN KEY (kept_client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_merge_log client_merge_log_merged_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_merge_log
+    ADD CONSTRAINT client_merge_log_merged_by_fkey FOREIGN KEY (merged_by) REFERENCES public.members(id);
+
+
+--
+-- Name: client_merge_log client_merge_log_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_merge_log
+    ADD CONSTRAINT client_merge_log_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_notes client_notes_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_notes
+    ADD CONSTRAINT client_notes_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.members(id) ON DELETE SET NULL;
+
+
+--
+-- Name: client_notes client_notes_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_notes
+    ADD CONSTRAINT client_notes_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_notes client_notes_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_notes
+    ADD CONSTRAINT client_notes_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: clients clients_preferred_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2558,6 +2917,70 @@ ALTER TABLE ONLY public.class_attendees
 
 ALTER TABLE ONLY public.occupancy
     ADD CONSTRAINT fk_occupancy__class_session FOREIGN KEY (class_session_id) REFERENCES public.class_sessions(id) ON DELETE CASCADE;
+
+
+--
+-- Name: services fk_services__intake_form; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.services
+    ADD CONSTRAINT fk_services__intake_form FOREIGN KEY (intake_form_id) REFERENCES public.forms(id) ON DELETE SET NULL;
+
+
+--
+-- Name: form_fields form_fields_form_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_fields
+    ADD CONSTRAINT form_fields_form_id_fkey FOREIGN KEY (form_id) REFERENCES public.forms(id) ON DELETE CASCADE;
+
+
+--
+-- Name: form_fields form_fields_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_fields
+    ADD CONSTRAINT form_fields_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: form_submissions form_submissions_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_submissions
+    ADD CONSTRAINT form_submissions_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: form_submissions form_submissions_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_submissions
+    ADD CONSTRAINT form_submissions_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: form_submissions form_submissions_form_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_submissions
+    ADD CONSTRAINT form_submissions_form_id_fkey FOREIGN KEY (form_id) REFERENCES public.forms(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: form_submissions form_submissions_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.form_submissions
+    ADD CONSTRAINT form_submissions_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: forms forms_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.forms
+    ADD CONSTRAINT forms_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -2961,6 +3384,26 @@ CREATE POLICY appointments_update ON public.appointments FOR UPDATE TO authentic
 
 
 --
+-- Name: audit_log; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: audit_log audit_log_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY audit_log_insert ON public.audit_log FOR INSERT TO authenticated WITH CHECK (((tenant_id IS NULL) OR (tenant_id = ANY (private.authz_tenant_ids()))));
+
+
+--
+-- Name: audit_log audit_log_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY audit_log_select ON public.audit_log FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
 -- Name: availability_overrides; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -3144,6 +3587,111 @@ CREATE POLICY class_sessions_update ON public.class_sessions FOR UPDATE TO authe
 
 
 --
+-- Name: client_accounts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.client_accounts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: client_accounts client_accounts_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_accounts_delete ON public.client_accounts FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: client_accounts client_accounts_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_accounts_insert ON public.client_accounts FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: client_accounts client_accounts_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_accounts_select ON public.client_accounts FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: client_accounts client_accounts_self_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_accounts_self_insert ON public.client_accounts FOR INSERT TO authenticated WITH CHECK ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
+-- Name: client_accounts client_accounts_self_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_accounts_self_select ON public.client_accounts FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
+-- Name: client_accounts client_accounts_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_accounts_update ON public.client_accounts FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'client:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: client_merge_log; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.client_merge_log ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: client_merge_log client_merge_log_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_merge_log_insert ON public.client_merge_log FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'client:delete'::text));
+
+
+--
+-- Name: client_merge_log client_merge_log_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_merge_log_select ON public.client_merge_log FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: client_merge_log client_merge_log_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_merge_log_update ON public.client_merge_log FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'client:delete'::text)) WITH CHECK (private.authz_can(tenant_id, 'client:delete'::text));
+
+
+--
+-- Name: client_notes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.client_notes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: client_notes client_notes_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_notes_insert ON public.client_notes FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: client_notes client_notes_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_notes_select ON public.client_notes FOR SELECT TO authenticated USING ((((visibility = 'client_visible'::text) AND (client_id = ANY (private.authz_client_ids(tenant_id)))) OR private.authz_can(tenant_id, 'client:read:all'::text) OR (private.authz_can(tenant_id, 'client:read:own'::text) AND (EXISTS ( SELECT 1
+   FROM public.appointments a
+  WHERE ((a.client_id = client_notes.client_id) AND (a.staff_profile_id = private.authz_staff_profile_id(client_notes.tenant_id)))
+ LIMIT 1)))));
+
+
+--
+-- Name: client_notes client_notes_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_notes_update ON public.client_notes FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'client:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
 -- Name: clients; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -3167,6 +3715,13 @@ CREATE POLICY clients_select ON public.clients FOR SELECT TO authenticated USING
 
 
 --
+-- Name: clients clients_self_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY clients_self_update ON public.clients FOR UPDATE TO authenticated USING ((id = ANY (private.authz_client_ids(tenant_id)))) WITH CHECK ((id = ANY (private.authz_client_ids(tenant_id))));
+
+
+--
 -- Name: clients clients_update; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -3184,6 +3739,87 @@ ALTER TABLE public.currencies ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY currencies_select ON public.currencies FOR SELECT TO authenticated, anon USING (true);
+
+
+--
+-- Name: form_fields; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.form_fields ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: form_fields form_fields_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_fields_insert ON public.form_fields FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: form_fields form_fields_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_fields_select ON public.form_fields FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: form_fields form_fields_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_fields_update ON public.form_fields FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: form_submissions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.form_submissions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: form_submissions form_submissions_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_submissions_insert ON public.form_submissions FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: form_submissions form_submissions_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_submissions_select ON public.form_submissions FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: form_submissions form_submissions_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_submissions_update ON public.form_submissions FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'client:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
+-- Name: forms; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.forms ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: forms forms_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY forms_insert ON public.forms FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: forms forms_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY forms_select ON public.forms FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: forms forms_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY forms_update ON public.forms FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
 
 
 --
@@ -3658,5 +4294,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ZvAXOtuQ7p5ugGyQmoTFzr01asC6ndpCUmuEZaFivlBWTeA8W2gr6J1bL1idsSJ
+\unrestrict 4eURs9kPP6tkZADwQ3l7NI9JMTdskLYF1pNIIs2IQ8TmaI72ywBWFHwdRUILeLs
 
