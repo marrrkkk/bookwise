@@ -1,3 +1,4 @@
+import { Temporal } from 'temporal-polyfill';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -144,7 +145,40 @@ import {
   saveWeekRules,
   upsertOverride,
 } from '@/lib/domain/scheduling/editor';
-import { pgSqlState } from '@/lib/domain/booking/errors';
+import {
+  BookingError,
+  pgSqlState,
+  type BookingErrorCode,
+} from '@/lib/domain/booking/errors';
+import {
+  addServiceToAppointment,
+  cancelClassSession,
+  cancelSeriesFuture,
+  createAdminAppointment,
+  createCalendarBlock,
+  createClassSession,
+  createSeries,
+  createWalkIn,
+  deleteCalendarBlock,
+  moveAppointment,
+  searchClients,
+  SeriesConflictError,
+  setAppointmentNotes,
+  shortenAppointment,
+} from '@/lib/domain/appointments/admin';
+import {
+  autoCompleteDue,
+  getAvailableTransitions,
+  transitionAppointment,
+  TransitionRefusedError,
+  type AppointmentStatus,
+  type TransitionActor,
+} from '@/lib/domain/appointments/transitions';
+import {
+  getAvailability,
+  SlotUnavailableError,
+  type AvailableDay,
+} from '@/lib/domain/scheduling/availability';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import {
   acceptInvitationInput,
@@ -169,7 +203,12 @@ import {
   verifyTwoFactorInput,
 } from '@/lib/domain/tenancy/schema';
 import { updateMemberProfile } from '@/lib/domain/tenancy/updateProfile';
-import { runAction, validationFailure, type ActionResult } from './result';
+import {
+  runAction,
+  validationFailure,
+  type ActionResult,
+  type ErrorCode,
+} from './result';
 
 // Handler cores for the 'use server' wrappers (auth/tenancy/team.ts).
 // This module is deliberately NOT a 'use server' file: cores take
@@ -2088,6 +2127,1722 @@ export async function loadAvailabilityEditorData(
       rulesByWeekday,
       overrides,
       timeOff,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Phase 6 additions (C2): calendar + admin appointment cores. Same
+// contract as above: resolve → capability BEFORE parse → domain inside
+// withTenant (RLS backstops). Own-scoping peeks the appointment's staff
+// inside the transaction (availability own/all precedent above) before
+// any domain call; override/move:all gates are checked POST-parse.
+// Domain errors map here (runAction stays tenancy-only): BookingError
+// codes mirror booking-handlers, TransitionRefused carries
+// availableFrom in details, SeriesConflict carries the conflict list.
+
+const phase6Uuid = z.uuid();
+const phase6StaffId = z.union([z.uuid(), z.literal('any')]);
+const phase6InstantInput = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((value) => {
+    try {
+      Temporal.Instant.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Enter a valid date and time');
+const phase6PlainDateInput = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date as YYYY-MM-DD')
+  .refine((value) => {
+    try {
+      Temporal.PlainDate.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Enter a valid date');
+const phase6PhoneInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .transform((value) => value.replace(/[\s().-]/g, ''))
+  .pipe(z.string().regex(/^\+?\d{6,20}$/, 'Enter a valid phone number'));
+const phase6ClientLiteInput = z.strictObject({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().max(80).nullable().optional(),
+  email: z.string().trim().max(254).email().nullable().optional(),
+  phone: phase6PhoneInput.nullable().optional(),
+});
+
+const PHASE6_BOOKING_CODE_MAP: Record<BookingErrorCode, ErrorCode> = {
+  SLOT_TAKEN: 'slot_taken',
+  PAYMENT_REQUIRED: 'payment_required',
+  CLASS_FULL: 'class_full',
+  GUEST_BOOKING_DISABLED: 'guest_booking_disabled',
+  NOT_FOUND: 'not_found',
+  CONFLICT: 'conflict',
+  VALIDATION: 'validation_failed',
+};
+
+function phase6Failure(error: unknown): ActionResult<never> | null {
+  if (error instanceof TransitionRefusedError) {
+    return {
+      ok: false,
+      code: 'conflict',
+      message: error.message,
+      details: { availableFrom: error.availableFrom },
+    };
+  }
+  if (error instanceof SeriesConflictError) {
+    return {
+      ok: false,
+      code: 'conflict',
+      message: error.message,
+      details: { conflicts: error.conflicts },
+    };
+  }
+  if (error instanceof SlotUnavailableError) {
+    return { ok: false, code: 'slot_taken', message: error.message };
+  }
+  if (error instanceof BookingError) {
+    return {
+      ok: false,
+      code: PHASE6_BOOKING_CODE_MAP[error.code],
+      message: error.message,
+      ...(error.alternatives && error.alternatives.length > 0
+        ? {
+            alternatives: error.alternatives.map((alt) => ({
+              startAt: alt.startAt,
+            })),
+          }
+        : {}),
+      ...(error.details !== undefined ? { details: error.details } : {}),
+    };
+  }
+  if (pgSqlState(error) === '23P01') {
+    return {
+      ok: false,
+      code: 'slot_taken',
+      message: 'That time was just taken.',
+    };
+  }
+  return null;
+}
+
+function hasPhase6Cap(ctx: SessionContext, capability: string): boolean {
+  return ctx.role ? can(ctx.role, capability) : false;
+}
+
+function memberActor(tenantCtx: TenantContext): TransitionActor {
+  return {
+    kind: 'member',
+    memberId: tenantCtx.memberId,
+    role: tenantCtx.role,
+  };
+}
+
+async function peekAppointmentStaffId(
+  tenantCtx: TenantContext,
+  appointmentId: string,
+): Promise<string | null> {
+  const rows = (await tenantCtx.db.execute(sql`
+    select staff_profile_id::text as staff_profile_id
+      from public.appointments
+     where id = ${appointmentId} and tenant_id = ${tenantCtx.tenantId}
+     limit 1
+  `)) as unknown as Array<{ staff_profile_id: string }>;
+  return rows[0]?.staff_profile_id ?? null;
+}
+
+// Own-or-all for an existing appointment: peek first (missing row is
+// indistinguishable from foreign), then caller profile on the own path.
+// The RLS select narrowing (0025 §4.1) hides other staff's rows from an
+// :own caller, so a missed peek on the own path is re-checked on the
+// privileged executor (tenant pinned in WHERE) purely to answer
+// forbidden-vs-not-found honestly; authorisation itself is the
+// capability + equality check here, never the peeked value alone.
+async function assertAppointmentOwnOrAll(
+  deps: TeamActionDeps,
+  ctx: SessionContext,
+  tenantCtx: TenantContext,
+  appointmentId: string,
+  allCapability: string,
+  ownCapability: string,
+): Promise<void> {
+  let ownerStaffId = await peekAppointmentStaffId(tenantCtx, appointmentId);
+  if (!ownerStaffId && !hasPhase6Cap(ctx, allCapability)) {
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const rows = (await runPrivileged(async ({ db }) =>
+      db.execute(sql`
+        select staff_profile_id::text as staff_profile_id
+          from public.appointments
+         where id = ${appointmentId} and tenant_id = ${tenantCtx.tenantId}
+         limit 1
+      `),
+    )) as unknown as Array<{ staff_profile_id: string }>;
+    ownerStaffId = rows[0]?.staff_profile_id ?? null;
+    if (ownerStaffId) {
+      throw new ForbiddenError('You can only change your own appointments');
+    }
+  }
+  if (!ownerStaffId) {
+    throw new NotFoundError('Appointment not found in this workspace.');
+  }
+  if (hasPhase6Cap(ctx, allCapability)) {
+    return;
+  }
+  const callerProfileId = await callerStaffProfileId(tenantCtx);
+  if (
+    callerProfileId === ownerStaffId &&
+    hasPhase6Cap(ctx, ownCapability)
+  ) {
+    return;
+  }
+  throw new ForbiddenError('You can only change your own appointments');
+}
+
+async function assertCreateStaffOwnOrAll(
+  ctx: SessionContext,
+  tenantCtx: TenantContext,
+  staffId: string | 'any',
+): Promise<void> {
+  if (hasPhase6Cap(ctx, 'appointment:write:all')) {
+    return;
+  }
+  const callerProfileId = await callerStaffProfileId(tenantCtx);
+  if (
+    callerProfileId !== null &&
+    staffId === callerProfileId &&
+    hasPhase6Cap(ctx, 'appointment:write:own')
+  ) {
+    return;
+  }
+  throw new ForbiddenError('You can only book appointments for yourself');
+}
+
+function assertHoursOverrideAllowed(
+  ctx: SessionContext,
+  isOverride: boolean,
+): void {
+  if (isOverride && !hasPhase6Cap(ctx, 'appointment:move:all')) {
+    throw new ForbiddenError(
+      'Only a manager can book outside working hours',
+    );
+  }
+}
+
+// STRICT create payload (task C2): unknown keys fail so the composer
+// cannot smuggle fields the domain does not price or snapshot.
+const createAppointmentInput = z
+  .strictObject({
+    clientId: phase6Uuid.nullable().optional(),
+    client: phase6ClientLiteInput.nullable().optional(),
+    serviceId: phase6Uuid,
+    locationId: phase6Uuid,
+    staffId: phase6StaffId,
+    classSessionId: phase6Uuid.nullable().optional(),
+    startAt: phase6InstantInput,
+    addonIds: z.array(phase6Uuid).max(20).optional(),
+    clientNote: z.string().max(2000).nullable().optional(),
+    internalNote: z.string().max(4000).nullable().optional(),
+    isOverride: z.boolean().optional(),
+    overrideReason: z.string().trim().max(500).optional(),
+    idempotencyKey: phase6Uuid,
+  })
+  .superRefine((value, ctx) => {
+    if (!value.clientId && !value.client) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['client'],
+        message: 'A client is required',
+      });
+    }
+  });
+
+export async function createAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createAdminAppointment>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:write:all',
+      'appointment:write:own',
+    );
+    const parsed = createAppointmentInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    assertHoursOverrideAllowed(ctx, parsed.data.isOverride ?? false);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertCreateStaffOwnOrAll(
+            ctx,
+            tenantCtx,
+            parsed.data.staffId,
+          );
+          return createAdminAppointment(tenantCtx, {
+            clientId: parsed.data.clientId ?? null,
+            client: parsed.data.client ?? null,
+            serviceId: parsed.data.serviceId,
+            locationId: parsed.data.locationId,
+            staffId: parsed.data.staffId,
+            classSessionId: parsed.data.classSessionId ?? null,
+            startAt: parsed.data.startAt,
+            addonIds: parsed.data.addonIds,
+            clientNote: parsed.data.clientNote ?? null,
+            internalNote: parsed.data.internalNote ?? null,
+            isOverride: parsed.data.isOverride ?? false,
+            overrideReason: parsed.data.overrideReason ?? null,
+            idempotencyKey: parsed.data.idempotencyKey,
+          });
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const createWalkInInput = z
+  .strictObject({
+    clientId: phase6Uuid.nullable().optional(),
+    client: phase6ClientLiteInput.nullable().optional(),
+    serviceId: phase6Uuid,
+    locationId: phase6Uuid,
+    staffId: phase6StaffId,
+    addonIds: z.array(phase6Uuid).max(20).optional(),
+    clientNote: z.string().max(2000).nullable().optional(),
+    internalNote: z.string().max(4000).nullable().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.clientId && !value.client) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['client'],
+        message: 'A client is required',
+      });
+    }
+  });
+
+export async function createWalkInHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createWalkIn>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:write:all',
+      'appointment:write:own',
+    );
+    const parsed = createWalkInInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertCreateStaffOwnOrAll(
+            ctx,
+            tenantCtx,
+            parsed.data.staffId,
+          );
+          return createWalkIn(tenantCtx, {
+            clientId: parsed.data.clientId ?? null,
+            client: parsed.data.client ?? null,
+            serviceId: parsed.data.serviceId,
+            locationId: parsed.data.locationId,
+            staffId: parsed.data.staffId,
+            addonIds: parsed.data.addonIds,
+            clientNote: parsed.data.clientNote ?? null,
+            internalNote: parsed.data.internalNote ?? null,
+          });
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const moveAppointmentInput = z.object({
+  appointmentId: phase6Uuid,
+  newStartAt: phase6InstantInput,
+  staffId: phase6StaffId.optional(),
+  overrideReason: z.string().trim().max(500).optional(),
+});
+
+export async function moveAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof moveAppointment>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:move:all', 'appointment:move:own');
+    const parsed = moveAppointmentInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    if (
+      parsed.data.overrideReason?.trim() &&
+      !hasPhase6Cap(ctx, 'appointment:move:all')
+    ) {
+      throw new ForbiddenError(
+        'Only a manager can move an appointment outside working hours',
+      );
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:move:all',
+            'appointment:move:own',
+          );
+          if (
+            !hasPhase6Cap(ctx, 'appointment:move:all') &&
+            parsed.data.staffId &&
+            parsed.data.staffId !== 'any'
+          ) {
+            const callerProfileId = await callerStaffProfileId(tenantCtx);
+            if (parsed.data.staffId !== callerProfileId) {
+              throw new ForbiddenError(
+                'You can only move your own appointments to yourself',
+              );
+            }
+          }
+          return moveAppointment(tenantCtx, parsed.data.appointmentId, {
+            newStartAt: parsed.data.newStartAt,
+            staffId: parsed.data.staffId,
+            overrideReason: parsed.data.overrideReason ?? null,
+          });
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const addServiceInput = z.object({
+  appointmentId: phase6Uuid,
+  serviceId: phase6Uuid,
+  addonIds: z.array(phase6Uuid).max(20).optional(),
+});
+
+export async function addServiceToAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<Awaited<ReturnType<typeof addServiceToAppointment>>>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:write:all',
+      'appointment:write:own',
+    );
+    const parsed = addServiceInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:write:all',
+            'appointment:write:own',
+          );
+          return addServiceToAppointment(
+            tenantCtx,
+            parsed.data.appointmentId,
+            {
+              serviceId: parsed.data.serviceId,
+              addonIds: parsed.data.addonIds,
+            },
+          );
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const shortenAppointmentInput = z.object({
+  appointmentId: phase6Uuid,
+  newEndAt: phase6InstantInput,
+  reason: z.string().trim().max(500).optional(),
+});
+
+export async function shortenAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof shortenAppointment>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:write:all',
+      'appointment:write:own',
+    );
+    const parsed = shortenAppointmentInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:write:all',
+            'appointment:write:own',
+          );
+          return shortenAppointment(
+            tenantCtx,
+            parsed.data.appointmentId,
+            {
+              newEndAt: parsed.data.newEndAt,
+              reason: parsed.data.reason ?? null,
+            },
+          );
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const setAppointmentNotesInput = z
+  .object({
+    appointmentId: phase6Uuid,
+    clientNote: z.string().max(2000).nullable().optional(),
+    internalNote: z.string().max(4000).nullable().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.clientNote === undefined && value.internalNote === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Nothing to update',
+      });
+    }
+  });
+
+export async function setAppointmentNotesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setAppointmentNotes>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:write:all',
+      'appointment:write:own',
+    );
+    const parsed = setAppointmentNotesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:write:all',
+            'appointment:write:own',
+          );
+          return setAppointmentNotes(
+            tenantCtx,
+            parsed.data.appointmentId,
+            {
+              clientNote: parsed.data.clientNote,
+              internalNote: parsed.data.internalNote,
+            },
+          );
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const appointmentTransitionInput = z.object({
+  appointmentId: phase6Uuid,
+  reason: z.string().trim().max(500).optional(),
+});
+
+async function runAppointmentTransition(
+  deps: TeamActionDeps,
+  raw: unknown,
+  to: AppointmentStatus,
+  capPrefix: 'status' | 'cancel',
+): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    const allCapability = `appointment:${capPrefix}:all`;
+    const ownCapability = `appointment:${capPrefix}:own`;
+    requireCapability(ctx, allCapability, ownCapability);
+    const parsed = appointmentTransitionInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            allCapability,
+            ownCapability,
+          );
+          const transitioned = await transitionAppointment(tenantCtx, {
+            appointmentId: parsed.data.appointmentId,
+            to,
+            actor: memberActor(tenantCtx),
+            reason: parsed.data.reason || undefined,
+          });
+          if (to === 'cancelled') {
+            // Seat-freeing mirror of manageBooking.cancelAppointment:
+            // harmless when the state machine already synced the row.
+            await tenantCtx.db.execute(sql`
+              update public.class_attendees
+                 set status = 'cancelled'
+               where appointment_id = ${parsed.data.appointmentId}
+                 and tenant_id = ${tenantCtx.tenantId}
+                 and status <> 'cancelled'
+            `);
+          }
+          return transitioned;
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+export async function confirmAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
+  return runAppointmentTransition(deps, raw, 'confirmed', 'status');
+}
+
+export async function checkInAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
+  return runAppointmentTransition(deps, raw, 'in_progress', 'status');
+}
+
+export async function completeAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
+  return runAppointmentTransition(deps, raw, 'completed', 'status');
+}
+
+export async function markNoShowAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
+  return runAppointmentTransition(deps, raw, 'no_show', 'status');
+}
+
+export async function cancelAppointmentHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
+  return runAppointmentTransition(deps, raw, 'cancelled', 'cancel');
+}
+
+const getAppointmentTransitionsInput = z.object({
+  appointmentId: phase6Uuid,
+});
+
+export async function getAppointmentTransitionsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<{
+    transitions: Awaited<ReturnType<typeof getAvailableTransitions>>;
+  }>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:read:all',
+      'appointment:read:own',
+    );
+    const parsed = getAppointmentTransitionsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const transitions = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:read:all',
+            'appointment:read:own',
+          );
+          return getAvailableTransitions(
+            tenantCtx,
+            parsed.data.appointmentId,
+            memberActor(tenantCtx),
+          );
+        },
+      );
+      return { ok: true, data: { transitions } };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const createSeriesInput = z
+  .object({
+    clientId: phase6Uuid.nullable().optional(),
+    client: phase6ClientLiteInput.nullable().optional(),
+    serviceId: phase6Uuid,
+    locationId: phase6Uuid,
+    staffId: phase6StaffId,
+    firstStartAt: phase6InstantInput,
+    everyWeeks: z.number().int().min(1).max(52),
+    count: z.number().int().min(2).max(52),
+    addonIds: z.array(phase6Uuid).max(20).optional(),
+    clientNote: z.string().max(2000).nullable().optional(),
+    internalNote: z.string().max(4000).nullable().optional(),
+    bookAvailableOnly: z.boolean().optional(),
+    overrideReason: z.string().trim().max(500).optional(),
+    idempotencyKey: phase6Uuid.nullable().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.clientId && !value.client) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['client'],
+        message: 'A client is required',
+      });
+    }
+  });
+
+export async function createSeriesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createSeries>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:write:all',
+      'appointment:write:own',
+    );
+    const parsed = createSeriesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    if (
+      parsed.data.overrideReason?.trim() &&
+      !hasPhase6Cap(ctx, 'appointment:move:all')
+    ) {
+      throw new ForbiddenError(
+        'Only a manager can book a series outside working hours',
+      );
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertCreateStaffOwnOrAll(
+            ctx,
+            tenantCtx,
+            parsed.data.staffId,
+          );
+          return createSeries(tenantCtx, {
+            clientId: parsed.data.clientId ?? null,
+            client: parsed.data.client ?? null,
+            serviceId: parsed.data.serviceId,
+            locationId: parsed.data.locationId,
+            staffId: parsed.data.staffId,
+            firstStartAt: parsed.data.firstStartAt,
+            everyWeeks: parsed.data.everyWeeks,
+            count: parsed.data.count,
+            addonIds: parsed.data.addonIds,
+            clientNote: parsed.data.clientNote ?? null,
+            internalNote: parsed.data.internalNote ?? null,
+            bookAvailableOnly: parsed.data.bookAvailableOnly ?? false,
+            overrideReason: parsed.data.overrideReason ?? null,
+            idempotencyKey: parsed.data.idempotencyKey ?? null,
+          });
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const cancelSeriesInput = z.object({
+  seriesId: phase6Uuid,
+  reason: z.string().trim().max(500).optional(),
+});
+
+export async function cancelSeriesHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof cancelSeriesFuture>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:cancel:all',
+      'appointment:cancel:own',
+    );
+    const parsed = cancelSeriesInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          if (!hasPhase6Cap(ctx, 'appointment:cancel:all')) {
+            const staffRows = (await tenantCtx.db.execute(sql`
+              select distinct staff_profile_id::text as staff_profile_id
+                from public.appointments
+               where tenant_id = ${tenantCtx.tenantId}
+                 and series_id = ${parsed.data.seriesId}
+                 and status in ('pending', 'confirmed')
+                 and start_at > now()
+            `)) as unknown as Array<{ staff_profile_id: string }>;
+            const callerProfileId = await callerStaffProfileId(tenantCtx);
+            if (
+              staffRows.some(
+                (row) => row.staff_profile_id !== callerProfileId,
+              )
+            ) {
+              throw new ForbiddenError(
+                'You can only cancel your own series',
+              );
+            }
+          }
+          return cancelSeriesFuture(tenantCtx, parsed.data.seriesId);
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const createClassSessionInput = z.object({
+  serviceId: phase6Uuid,
+  staffProfileId: phase6Uuid,
+  locationId: phase6Uuid,
+  startAt: phase6InstantInput,
+  endAt: phase6InstantInput,
+  capacity: z.number().int().min(1).max(200),
+});
+
+export async function createClassSessionHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createClassSession>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:write:all');
+    const parsed = createClassSessionInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => createClassSession(tenantCtx, parsed.data),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const cancelClassSessionInput = z.object({
+  classSessionId: phase6Uuid,
+  reason: z.string().trim().min(1).max(500),
+});
+
+export async function cancelClassSessionHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof cancelClassSession>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:write:all');
+    const parsed = cancelClassSessionInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => cancelClassSession(tenantCtx, parsed.data),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const createCalendarBlockInput = z.object({
+  staffProfileId: phase6Uuid,
+  locationId: phase6Uuid.nullable().optional(),
+  startAt: phase6InstantInput,
+  endAt: phase6InstantInput,
+  title: z.string().trim().max(120).optional(),
+  note: z.string().max(4000).nullable().optional(),
+});
+
+export async function createCalendarBlockHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createCalendarBlock>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'availability:write:all',
+      'availability:write:own',
+    );
+    const parsed = createCalendarBlockInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertOwnOrAllInTx(
+            ctx,
+            tenantCtx,
+            parsed.data.staffProfileId,
+          );
+          return createCalendarBlock(tenantCtx, {
+            staffProfileId: parsed.data.staffProfileId,
+            locationId: parsed.data.locationId ?? null,
+            startAt: parsed.data.startAt,
+            endAt: parsed.data.endAt,
+            title: parsed.data.title ?? null,
+            note: parsed.data.note ?? null,
+          });
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const deleteCalendarBlockInput = z.object({
+  blockId: phase6Uuid,
+});
+
+export async function deleteCalendarBlockHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof deleteCalendarBlock>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'availability:write:all',
+      'availability:write:own',
+    );
+    const parsed = deleteCalendarBlockInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          const rows = (await tenantCtx.db.execute(sql`
+            select staff_profile_id::text as staff_profile_id
+              from public.calendar_blocks
+             where id = ${parsed.data.blockId}
+               and tenant_id = ${tenantCtx.tenantId}
+             limit 1
+          `)) as unknown as Array<{ staff_profile_id: string }>;
+          if (!rows[0]) {
+            throw new NotFoundError(
+              'That block was not found in this workspace.',
+            );
+          }
+          await assertOwnOrAllInTx(ctx, tenantCtx, rows[0].staff_profile_id);
+          return deleteCalendarBlock(tenantCtx, parsed.data.blockId);
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const searchClientsInput = z.object({
+  query: z.string().trim().max(120),
+});
+
+export async function searchClientsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ clients: Awaited<ReturnType<typeof searchClients>> }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:read:all', 'client:read:own');
+    const parsed = searchClientsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const clients = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => searchClients(tenantCtx, parsed.data.query),
+      );
+      return { ok: true, data: { clients } };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const getMemberAvailabilityInput = z
+  .object({
+    serviceId: phase6Uuid,
+    locationId: phase6Uuid,
+    staffId: phase6StaffId,
+    addonIds: z.array(phase6Uuid).max(20).optional(),
+    dateFrom: phase6PlainDateInput,
+    dateTo: phase6PlainDateInput,
+  })
+  .superRefine((value, ctx) => {
+    const from = Temporal.PlainDate.from(value.dateFrom);
+    const to = Temporal.PlainDate.from(value.dateTo);
+    if (Temporal.PlainDate.compare(from, to) > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dateTo'],
+        message: 'End date must be on or after the start date',
+      });
+      return;
+    }
+    if (to.since(from, { largestUnit: 'days' }).days > 60) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dateTo'],
+        message: 'Choose a range of 60 days or fewer',
+      });
+    }
+  });
+
+export async function getMemberAvailabilityHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<
+  ActionResult<{ days: AvailableDay[]; timezone: string | null }>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(
+      ctx,
+      'appointment:read:all',
+      'appointment:read:own',
+    );
+    const parsed = getMemberAvailabilityInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const data = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+        const days = await getAvailability(tenantCtx, {
+          tenantId: tenantCtx.tenantId,
+          locationId: parsed.data.locationId,
+          serviceId: parsed.data.serviceId,
+          staffIds:
+            parsed.data.staffId === 'any'
+              ? 'any'
+              : [parsed.data.staffId],
+          addonIds: parsed.data.addonIds,
+          dateFrom: parsed.data.dateFrom,
+          dateTo: parsed.data.dateTo,
+        });
+        const zoneRows = (await tenantCtx.db.execute(sql`
+          select timezone
+            from public.locations
+           where id = ${parsed.data.locationId}
+             and tenant_id = ${tenantCtx.tenantId}
+           limit 1
+        `)) as unknown as Array<{ timezone: string }>;
+        return { days, timezone: zoneRows[0]?.timezone ?? null };
+      });
+      return { ok: true, data };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+// --- Phase 6 calendar loaders (plain server reads, not actions) ---
+// loadCalendarData: ONE withTenant tx — autoCompleteDue first, then the
+// windowed reads. Cancelled/rescheduled rows never draw (history lives
+// in the drawer chain). Own-scoping: a caller without
+// appointment:read:all sees only their own staff column.
+export interface CalendarAppointmentRow {
+  id: string;
+  staffProfileId: string;
+  clientId: string;
+  serviceId: string;
+  locationId: string;
+  classSessionId: string | null;
+  seriesId: string | null;
+  serviceName: string;
+  clientFirstName: string;
+  startAt: string;
+  endAt: string;
+  timezone: string;
+  status: string;
+  isOverride: boolean;
+  priceMinor: number;
+  hasInternalNote: boolean;
+}
+
+export interface CalendarHoldRow {
+  id: string;
+  staffProfileId: string;
+  serviceId: string;
+  startAt: string;
+  endAt: string;
+  expiresAt: string;
+}
+
+export interface CalendarBlockRow {
+  id: string;
+  staffProfileId: string;
+  locationId: string | null;
+  title: string;
+  startAt: string;
+  endAt: string;
+}
+
+export interface CalendarClassSessionRow {
+  id: string;
+  serviceId: string;
+  staffProfileId: string;
+  locationId: string;
+  startAt: string;
+  endAt: string;
+  capacity: number;
+  bookedCount: number;
+  status: string;
+}
+
+export interface CalendarAttentionRow {
+  appointmentId: string;
+  staffProfileId: string;
+  clientFirstName: string;
+  serviceName: string;
+  startAt: string;
+  endAt: string;
+  status: string;
+}
+
+export interface CalendarData {
+  appointments: CalendarAppointmentRow[];
+  holds: CalendarHoldRow[];
+  blocks: CalendarBlockRow[];
+  classSessions: CalendarClassSessionRow[];
+  attention: CalendarAttentionRow[];
+  serverNowISO: string;
+}
+
+export interface LoadCalendarParams {
+  fromISO: string;
+  toISO: string;
+  staffIds?: string[];
+  locationId?: string;
+}
+
+function phase6Iso(expr: string, alias: string) {
+  return sql.raw(
+    `to_char(${expr} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${alias}`,
+  );
+}
+
+export async function loadCalendarData(
+  deps: LoaderDeps = {},
+  params: LoadCalendarParams,
+): Promise<CalendarData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    await autoCompleteDue(tenantCtx);
+
+    const nowRows = (await tenantCtx.db.execute(sql`
+      select ${phase6Iso('now()', 'db_now')}
+    `)) as unknown as Array<{ db_now: string }>;
+    const serverNowISO = nowRows[0]!.db_now;
+
+    const ownOnly = !hasPhase6Cap(ctx, 'appointment:read:all');
+    let effectiveStaffIds: string[] | null =
+      params.staffIds && params.staffIds.length > 0
+        ? [...params.staffIds]
+        : null;
+    if (ownOnly) {
+      const callerProfileId = await callerStaffProfileId(tenantCtx);
+      effectiveStaffIds = callerProfileId ? [callerProfileId] : [];
+    }
+
+    const staffClause = (column: string) => {
+      if (effectiveStaffIds === null) {
+        return sql``;
+      }
+      if (effectiveStaffIds.length === 0) {
+        return sql`and false`;
+      }
+      return sql`and ${sql.raw(column)} in (${sql.join(
+        effectiveStaffIds.map((id) => sql`${id}`),
+        sql.raw(', '),
+      )})`;
+    };
+    const locationClause = (column: string) =>
+      params.locationId
+        ? sql`and ${sql.raw(column)} = ${params.locationId}`
+        : sql``;
+
+    const appointmentRows = (await tenantCtx.db.execute(sql`
+      select a.id::text as id,
+             a.staff_profile_id::text as staff_profile_id,
+             a.client_id::text as client_id,
+             a.service_id::text as service_id,
+             a.location_id::text as location_id,
+             a.class_session_id::text as class_session_id,
+             a.series_id::text as series_id,
+             a.service_name, c.first_name as client_first_name,
+             ${phase6Iso('a.start_at', 'start_at')},
+             ${phase6Iso('a.end_at', 'end_at')},
+             a.timezone, a.status::text as status, a.is_override,
+             a.service_price_minor::text as price_minor_text,
+             (a.internal_note is not null
+               and length(btrim(a.internal_note)) > 0) as has_internal_note
+        from public.appointments a
+        join public.clients c on c.id = a.client_id
+       where a.tenant_id = ${tenantCtx.tenantId}
+         and a.start_at < ${params.toISO}::timestamptz
+         and a.end_at > ${params.fromISO}::timestamptz
+         and a.status not in ('cancelled', 'rescheduled')
+         ${staffClause('a.staff_profile_id')}
+         ${locationClause('a.location_id')}
+       order by a.start_at asc, a.id asc
+    `)) as unknown as Array<{
+      id: string;
+      staff_profile_id: string;
+      client_id: string;
+      service_id: string;
+      location_id: string;
+      class_session_id: string | null;
+      series_id: string | null;
+      service_name: string;
+      client_first_name: string;
+      start_at: string;
+      end_at: string;
+      timezone: string;
+      status: string;
+      is_override: boolean;
+      price_minor_text: string;
+      has_internal_note: boolean;
+    }>;
+    const appointments: CalendarAppointmentRow[] = appointmentRows.map(
+      (row) => ({
+        id: row.id,
+        staffProfileId: row.staff_profile_id,
+        clientId: row.client_id,
+        serviceId: row.service_id,
+        locationId: row.location_id,
+        classSessionId: row.class_session_id,
+        seriesId: row.series_id,
+        serviceName: row.service_name,
+        clientFirstName: row.client_first_name,
+        startAt: row.start_at,
+        endAt: row.end_at,
+        timezone: row.timezone,
+        status: row.status,
+        isOverride: row.is_override,
+        priceMinor: Number(row.price_minor_text),
+        hasInternalNote: row.has_internal_note,
+      }),
+    );
+
+    const holdRows = (await tenantCtx.db.execute(sql`
+      select h.id::text as id,
+             h.staff_profile_id::text as staff_profile_id,
+             h.service_id::text as service_id,
+             ${phase6Iso('lower(h.occupancy)', 'start_at')},
+             ${phase6Iso('upper(h.occupancy)', 'end_at')},
+             ${phase6Iso('h.expires_at', 'expires_at')}
+        from public.slot_holds h
+       where h.tenant_id = ${tenantCtx.tenantId}
+         and h.expires_at > now()
+         and h.occupancy && tstzrange(${params.fromISO}::timestamptz,
+                                        ${params.toISO}::timestamptz, '[)')
+         ${staffClause('h.staff_profile_id')}
+       order by lower(h.occupancy) asc
+    `)) as unknown as Array<{
+      id: string;
+      staff_profile_id: string;
+      service_id: string;
+      start_at: string;
+      end_at: string;
+      expires_at: string;
+    }>;
+    const holds: CalendarHoldRow[] = holdRows.map((row) => ({
+      id: row.id,
+      staffProfileId: row.staff_profile_id,
+      serviceId: row.service_id,
+      startAt: row.start_at,
+      endAt: row.end_at,
+      expiresAt: row.expires_at,
+    }));
+
+    const blockRows = (await tenantCtx.db.execute(sql`
+      select b.id::text as id,
+             b.staff_profile_id::text as staff_profile_id,
+             b.location_id::text as location_id, b.title,
+             ${phase6Iso('b.start_at', 'start_at')},
+             ${phase6Iso('b.end_at', 'end_at')}
+        from public.calendar_blocks b
+       where b.tenant_id = ${tenantCtx.tenantId}
+         and b.start_at < ${params.toISO}::timestamptz
+         and b.end_at > ${params.fromISO}::timestamptz
+         ${staffClause('b.staff_profile_id')}
+       order by b.start_at asc
+    `)) as unknown as Array<{
+      id: string;
+      staff_profile_id: string;
+      location_id: string | null;
+      title: string;
+      start_at: string;
+      end_at: string;
+    }>;
+    const blocks: CalendarBlockRow[] = blockRows.map((row) => ({
+      id: row.id,
+      staffProfileId: row.staff_profile_id,
+      locationId: row.location_id,
+      title: row.title,
+      startAt: row.start_at,
+      endAt: row.end_at,
+    }));
+
+    const sessionRows = (await tenantCtx.db.execute(sql`
+      select cs.id::text as id, cs.service_id::text as service_id,
+             cs.staff_profile_id::text as staff_profile_id,
+             cs.location_id::text as location_id,
+             ${phase6Iso('cs.start_at', 'start_at')},
+             ${phase6Iso('cs.end_at', 'end_at')},
+             cs.capacity, cs.status::text as status,
+             (select count(*)::int from public.class_attendees ca
+               where ca.class_session_id = cs.id
+                 and ca.status <> 'cancelled') as booked_count
+        from public.class_sessions cs
+       where cs.tenant_id = ${tenantCtx.tenantId}
+         and cs.status in ('pending', 'confirmed', 'in_progress')
+         and cs.start_at < ${params.toISO}::timestamptz
+         and cs.end_at > ${params.fromISO}::timestamptz
+         ${staffClause('cs.staff_profile_id')}
+         ${locationClause('cs.location_id')}
+       order by cs.start_at asc
+    `)) as unknown as Array<{
+      id: string;
+      service_id: string;
+      staff_profile_id: string;
+      location_id: string;
+      start_at: string;
+      end_at: string;
+      capacity: number;
+      status: string;
+      booked_count: number;
+    }>;
+    const classSessions: CalendarClassSessionRow[] = sessionRows.map(
+      (row) => ({
+        id: row.id,
+        serviceId: row.service_id,
+        staffProfileId: row.staff_profile_id,
+        locationId: row.location_id,
+        startAt: row.start_at,
+        endAt: row.end_at,
+        capacity: row.capacity,
+        bookedCount: row.booked_count,
+        status: row.status,
+      }),
+    );
+
+    // Ruling 12 (C2 scope): forgotten check-outs only — in_progress
+    // rows past end+2h, computed from the appointments just read.
+    const attentionThreshold = Temporal.Instant.from(serverNowISO)
+      .subtract({ hours: 2 })
+      .epochNanoseconds;
+    const attention: CalendarAttentionRow[] = appointments
+      .filter(
+        (row) =>
+          row.status === 'in_progress' &&
+          Temporal.Instant.from(row.endAt).epochNanoseconds <
+            attentionThreshold,
+      )
+      .map((row) => ({
+        appointmentId: row.id,
+        staffProfileId: row.staffProfileId,
+        clientFirstName: row.clientFirstName,
+        serviceName: row.serviceName,
+        startAt: row.startAt,
+        endAt: row.endAt,
+        status: row.status,
+      }));
+
+    return {
+      appointments,
+      holds,
+      blocks,
+      classSessions,
+      attention,
+      serverNowISO,
+    };
+  });
+}
+
+export interface AppointmentDrawerData {
+  appointment: {
+    id: string;
+    staffProfileId: string;
+    staffName: string | null;
+    clientId: string;
+    serviceId: string;
+    locationId: string;
+    locationName: string | null;
+    classSessionId: string | null;
+    serviceName: string;
+    startAt: string;
+    endAt: string;
+    timezone: string;
+    status: string;
+    source: string;
+    isOverride: boolean;
+    overrideReason: string | null;
+    priceMinor: number;
+    addonsTotalMinor: number;
+    durationMinutes: number;
+    clientNote: string | null;
+    internalNote: string | null;
+    seriesId: string | null;
+    createdAt: string;
+  };
+  client: {
+    id: string;
+    firstName: string;
+    lastName: string | null;
+    email: string | null;
+    phone: string | null;
+    isBlocked: boolean;
+  };
+  attendees: Array<{
+    appointmentId: string;
+    clientId: string;
+    status: string;
+    firstName: string;
+    lastName: string | null;
+  }>;
+  // Ancestor chain via rescheduled_from_id, oldest first, current row
+  // excluded (the drawer renders `appointment` itself separately).
+  chain: Array<{
+    appointmentId: string;
+    status: string;
+    startAt: string;
+  }>;
+}
+
+export async function loadAppointmentDrawerData(
+  deps: LoaderDeps = {},
+  appointmentId: string,
+): Promise<AppointmentDrawerData | null> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    const ownOnly = !hasPhase6Cap(ctx, 'appointment:read:all');
+    let callerProfileId: string | null = null;
+    if (ownOnly) {
+      callerProfileId = await callerStaffProfileId(tenantCtx);
+      if (!callerProfileId) {
+        return null;
+      }
+    }
+    const rows = (await tenantCtx.db.execute(sql`
+      select a.id::text as id,
+             a.staff_profile_id::text as staff_profile_id,
+             m.display_name as staff_name,
+             a.client_id::text as client_id,
+             a.service_id::text as service_id,
+             a.location_id::text as location_id,
+             l.name as location_name,
+             a.class_session_id::text as class_session_id,
+             a.service_name,
+             ${phase6Iso('a.start_at', 'start_at')},
+             ${phase6Iso('a.end_at', 'end_at')},
+             a.timezone, a.status::text as status,
+             a.source::text as source, a.is_override, a.override_reason,
+             a.service_price_minor::text as price_minor_text,
+             a.addons_total_minor::text as addons_total_minor_text,
+             a.duration_minutes,
+             a.client_note, a.internal_note,
+             a.series_id::text as series_id,
+             ${phase6Iso('a.created_at', 'created_at')},
+             a.rescheduled_from_id::text as rescheduled_from_id,
+             c.first_name as client_first_name,
+             c.last_name as client_last_name,
+             c.email::text as client_email, c.phone as client_phone,
+             c.is_blocked as client_is_blocked
+        from public.appointments a
+        join public.clients c on c.id = a.client_id
+        left join public.staff_profiles sp on sp.id = a.staff_profile_id
+        left join public.members m on m.id = sp.member_id
+        left join public.locations l on l.id = a.location_id
+       where a.id = ${appointmentId} and a.tenant_id = ${tenantCtx.tenantId}
+         ${ownOnly ? sql`and a.staff_profile_id = ${callerProfileId}` : sql``}
+       limit 1
+    `)) as unknown as Array<{
+      id: string;
+      staff_profile_id: string;
+      staff_name: string | null;
+      client_id: string;
+      service_id: string;
+      location_id: string;
+      location_name: string | null;
+      class_session_id: string | null;
+      service_name: string;
+      start_at: string;
+      end_at: string;
+      timezone: string;
+      status: string;
+      source: string;
+      is_override: boolean;
+      override_reason: string | null;
+      price_minor_text: string;
+      addons_total_minor_text: string;
+      duration_minutes: number;
+      client_note: string | null;
+      internal_note: string | null;
+      series_id: string | null;
+      created_at: string;
+      rescheduled_from_id: string | null;
+      client_first_name: string;
+      client_last_name: string | null;
+      client_email: string | null;
+      client_phone: string | null;
+      client_is_blocked: boolean;
+    }>;
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+
+    let attendees: AppointmentDrawerData['attendees'] = [];
+    if (row.class_session_id) {
+      const attendeeRows = (await tenantCtx.db.execute(sql`
+        select ca.appointment_id::text as appointment_id,
+               ca.client_id::text as client_id, ca.status,
+               c.first_name, c.last_name
+          from public.class_attendees ca
+          join public.clients c on c.id = ca.client_id
+         where ca.class_session_id = ${row.class_session_id}
+           and ca.tenant_id = ${tenantCtx.tenantId}
+         order by ca.created_at asc, ca.id asc
+      `)) as unknown as Array<{
+        appointment_id: string;
+        client_id: string;
+        status: string;
+        first_name: string;
+        last_name: string | null;
+      }>;
+      attendees = attendeeRows.map((attendee) => ({
+        appointmentId: attendee.appointment_id,
+        clientId: attendee.client_id,
+        status: attendee.status,
+        firstName: attendee.first_name,
+        lastName: attendee.last_name,
+      }));
+    }
+
+    const chainReversed: AppointmentDrawerData['chain'] = [];
+    const seen = new Set<string>([row.id]);
+    let cursor: string | null = row.rescheduled_from_id;
+    for (let hop = 0; hop < 50 && cursor && !seen.has(cursor); hop += 1) {
+      seen.add(cursor);
+      const hopRows = (await tenantCtx.db.execute(sql`
+        select id::text as id, status::text as status,
+               ${phase6Iso('start_at', 'start_at')},
+               rescheduled_from_id::text as rescheduled_from_id
+          from public.appointments
+         where id = ${cursor} and tenant_id = ${tenantCtx.tenantId}
+         limit 1
+      `)) as unknown as Array<{
+        id: string;
+        status: string;
+        start_at: string;
+        rescheduled_from_id: string | null;
+      }>;
+      const hopRow = hopRows[0];
+      if (!hopRow) break;
+      chainReversed.push({
+        appointmentId: hopRow.id,
+        status: hopRow.status,
+        startAt: hopRow.start_at,
+      });
+      cursor = hopRow.rescheduled_from_id;
+    }
+
+    return {
+      appointment: {
+        id: row.id,
+        staffProfileId: row.staff_profile_id,
+        staffName: row.staff_name,
+        clientId: row.client_id,
+        serviceId: row.service_id,
+        locationId: row.location_id,
+        locationName: row.location_name,
+        classSessionId: row.class_session_id,
+        serviceName: row.service_name,
+        startAt: row.start_at,
+        endAt: row.end_at,
+        timezone: row.timezone,
+        status: row.status,
+        source: row.source,
+        isOverride: row.is_override,
+        overrideReason: row.override_reason,
+        priceMinor: Number(row.price_minor_text),
+        addonsTotalMinor: Number(row.addons_total_minor_text),
+        durationMinutes: row.duration_minutes,
+        clientNote: row.client_note,
+        internalNote: row.internal_note,
+        seriesId: row.series_id,
+        createdAt: row.created_at,
+      },
+      client: {
+        id: row.client_id,
+        firstName: row.client_first_name,
+        lastName: row.client_last_name,
+        email: row.client_email,
+        phone: row.client_phone,
+        isBlocked: row.client_is_blocked,
+      },
+      attendees,
+      chain: chainReversed.reverse(),
     };
   });
 }

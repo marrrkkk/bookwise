@@ -87,18 +87,34 @@ export async function peekClient(
   return findClient(ctx, input.email, input.phone, false);
 }
 
+export interface EnsureClientInput {
+  firstName: string;
+  lastName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+}
+
 // Reuse-or-create under the matched row's lock. The insert uses a bare
 // ON CONFLICT DO NOTHING (no target) so BOTH partial uniques are arbitered
 // without one conflict aborting the transaction: the loser of an insert
 // race blocks on the index until the winner commits, inserts nothing,
 // and re-selects the winner's row below. A blocked match is refused here
 // so no caller can book for a blocked client by skipping the peek.
+// Phase 6 (admin/walk-in): email/phone are optional individually, but
+// ck_clients__contact still requires at least one — a name-only walk-in
+// is refused below until a contact is added.
 export async function ensureClient(
   ctx: BookingContext,
-  input: { firstName: string; email: string; phone: string },
+  input: EnsureClientInput,
 ): Promise<{ id: string; created: boolean }> {
   if (!input.firstName.trim()) {
     throw new BookingError('VALIDATION', 'Enter your first name');
+  }
+  if (!input.email?.trim() && !input.phone?.trim()) {
+    throw new BookingError(
+      'VALIDATION',
+      'Add a phone or email so we can reach them.',
+    );
   }
 
   const existing = await findClient(ctx, input.email, input.phone, true);
@@ -113,8 +129,8 @@ export async function ensureClient(
   }
 
   const inserted = (await ctx.db.execute(sql`
-    insert into public.clients (tenant_id, first_name, email, phone)
-    values (${ctx.tenantId}, ${input.firstName}, ${input.email}, ${input.phone})
+    insert into public.clients (tenant_id, first_name, last_name, email, phone)
+    values (${ctx.tenantId}, ${input.firstName}, ${input.lastName?.trim() ? input.lastName.trim() : null}, ${input.email?.trim() ? input.email.trim() : null}, ${input.phone?.trim() ? input.phone.trim() : null})
     on conflict do nothing
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
@@ -136,4 +152,12 @@ export async function ensureClient(
     );
   }
   return { id: raced.id, created: false };
+}
+
+// Phase 6 admin/walk-in name for the optional-contact flavour above.
+export async function ensureClientLite(
+  ctx: BookingContext,
+  input: EnsureClientInput,
+): Promise<{ id: string; created: boolean }> {
+  return ensureClient(ctx, input);
 }

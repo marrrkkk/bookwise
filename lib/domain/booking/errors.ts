@@ -21,16 +21,20 @@ export interface SlotAlternative {
 export class BookingError extends Error {
   readonly code: BookingErrorCode;
   readonly alternatives?: SlotAlternative[];
+  // Phase 6 add-service conflict carrier ({ nextAppointmentId }) etc.
+  readonly details?: unknown;
 
   constructor(
     code: BookingErrorCode,
     message: string,
     alternatives?: SlotAlternative[],
+    details?: unknown,
   ) {
     super(message);
     this.name = 'BookingError';
     this.code = code;
     this.alternatives = alternatives;
+    this.details = details;
   }
 }
 

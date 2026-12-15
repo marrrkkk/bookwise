@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   assertSlotBookable,
@@ -10,6 +9,7 @@ import { ensureClient, peekClient } from './clients';
 import type { BookingContext } from './context';
 import { asTenantContext } from './context';
 import { BookingError, pgErrorMessage, pgSqlState } from './errors';
+import { resolvePolicy } from './policy';
 
 // The booking transaction (workflow §6.4, Ruling 3/6/9/11): idempotent
 // replay → guest/deposit gates (no writes) → staff row lock → assert →
@@ -74,23 +74,6 @@ interface ServiceRow {
   deposit_mode: string;
 }
 
-interface PolicyRow {
-  id: string;
-  terms_hash: string;
-  version: number;
-  free_cancellation_hours: number;
-  db_now: string;
-}
-
-// Ruling 6 auto-v1 terms: 0013's DDL defaults fix the hours/limits but
-// the fee checks forbid the 'percent' default without a value and
-// terms_text has no default at all. Phase 5 charges no fee yet (Ruling
-// 4), so both fee types are 'none' and the text states exactly that;
-// settings authors real terms in the Phase 8 policy engine.
-const DEFAULT_POLICY_TERMS_TEXT =
-  'Free cancellation until 24 hours before the appointment. ' +
-  'No cancellation fee is charged at this time.';
-
 async function loadService(
   ctx: BookingContext,
   serviceId: string,
@@ -146,53 +129,6 @@ async function requiredResourceIds(
      where service_id = ${serviceId} and requirement = 'required'
   `)) as unknown as Array<{ resource_id: string }>;
   return rows.map((row) => row.resource_id);
-}
-
-async function selectEffectivePolicy(
-  ctx: BookingContext,
-): Promise<PolicyRow | null> {
-  const rows = (await ctx.db.execute(sql`
-    select id::text as id, terms_hash, version, free_cancellation_hours,
-           ${iso('now()', 'db_now')}
-      from public.cancellation_policies
-     where tenant_id = ${ctx.tenantId} and effective_from <= now()
-     order by version desc
-     limit 1
-  `)) as unknown as PolicyRow[];
-  return rows[0] ?? null;
-}
-
-async function resolvePolicy(ctx: BookingContext): Promise<PolicyRow> {
-  const existing = await selectEffectivePolicy(ctx);
-  if (existing) {
-    return existing;
-  }
-  const termsHash = createHash('sha256')
-    .update(DEFAULT_POLICY_TERMS_TEXT)
-    .digest('hex');
-  const inserted = (await ctx.db.execute(sql`
-    insert into public.cancellation_policies
-      (tenant_id, version, terms_text, terms_hash, late_fee_type, no_show_fee_type)
-    values (${ctx.tenantId}, 1, ${DEFAULT_POLICY_TERMS_TEXT}, ${termsHash},
-            'none', 'none')
-    on conflict (tenant_id, version) do nothing
-    returning id::text as id, terms_hash, version, free_cancellation_hours,
-              ${iso('now()', 'db_now')}
-  `)) as unknown as PolicyRow[];
-  if (inserted[0]) {
-    return inserted[0];
-  }
-  // Lost the v1 race: the winner's row is committed and now visible.
-  const raced = await selectEffectivePolicy(ctx);
-  if (raced) {
-    return raced;
-  }
-  // shortcut: a tenant whose only policies are future-dated has no
-  // effective terms to snapshot; upgrade when scheduled policies land.
-  throw new BookingError(
-    'CONFLICT',
-    'No cancellation policy is in effect for this workspace yet.',
-  );
 }
 
 export async function submitBooking(
