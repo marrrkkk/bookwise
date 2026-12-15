@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateWeekHours } from '../../lib/domain/tenancy/locations';
+import { EMPTY_WEEK_HOURS } from '../../lib/domain/tenancy/schema';
 
 describe('validateWeekHours', () => {
   it('accepts a normal week and sorts ranges', () => {
@@ -17,8 +18,14 @@ describe('validateWeekHours', () => {
   });
 
   it('empty/undefined is valid (closed all week)', () => {
-    expect(validateWeekHours({})).toEqual({ ok: true, hours: {} });
-    expect(validateWeekHours(undefined)).toEqual({ ok: true, hours: {} });
+    expect(validateWeekHours({})).toEqual({
+      ok: true,
+      hours: { ...EMPTY_WEEK_HOURS },
+    });
+    expect(validateWeekHours(undefined)).toEqual({
+      ok: true,
+      hours: { ...EMPTY_WEEK_HOURS },
+    });
   });
 
   it('rejects end <= start naming the day', () => {

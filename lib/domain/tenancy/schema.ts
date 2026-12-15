@@ -199,6 +199,21 @@ export const weekHoursSchema = z.record(
 );
 export type WeekHours = z.infer<typeof weekHoursSchema>;
 
+/** Input-side hours: partial week is valid (domain normalizes to the
+ * complete record via EMPTY_WEEK_HOURS). Zod 4's z.record over an enum
+ * requires every key, so client payloads use partialRecord instead. */
+export const weekHoursInputSchema = z.partialRecord(
+  z.enum(WEEK_DAYS),
+  z
+    .array(
+      z.tuple([
+        z.string().regex(TIME_RE, 'Use times like 09:00'),
+        z.string().regex(TIME_RE, 'Use times like 17:00'),
+      ]),
+    )
+    .max(6),
+);
+
 /** Every day present with no ranges — the complete empty record. */
 export const EMPTY_WEEK_HOURS: WeekHours = {
   mon: [],
@@ -233,7 +248,7 @@ export const createLocationInput = z.strictObject({
     .optional(),
   phone: nullableText(40),
   email: z.union([z.string().trim().max(254).email(), z.null()]).optional(),
-  hours: weekHoursSchema.optional(),
+  hours: weekHoursInputSchema.optional(),
 });
 export type CreateLocationInput = z.infer<typeof createLocationInput>;
 
