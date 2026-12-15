@@ -142,7 +142,7 @@ async function makeWorld(opts: MakeWorldOpts = {}): Promise<World> {
   await sqlDirect`
     update public.locations
        set timezone = ${timeZone},
-           hours = ${ALL_DAY_HOURS}::jsonb
+           hours = ${sqlDirect.json(ALL_DAY_HOURS)}
      where id = ${location.id}
   `;
 

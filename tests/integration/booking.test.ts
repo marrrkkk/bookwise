@@ -189,7 +189,7 @@ async function setupBookable(
   );
   await sqlDirect`
     update public.locations
-       set hours = ${hours}::jsonb
+       set hours = ${sqlDirect.json(hours)}
      where id = ${ws.locationId}
   `;
   const serviceId = await makeService(ws, overrides);
