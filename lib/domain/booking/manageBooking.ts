@@ -147,9 +147,7 @@ export async function getManageBooking(
   };
 }
 
-export type CancelResult =
-  | { outcome: 'cancelled' }
-  | { outcome: 'conflict' };
+export type CancelResult = { outcome: 'cancelled' } | { outcome: 'conflict' };
 
 // The 0025 transition guard allows pending/confirmed/in_progress →
 // cancelled; every other source status is a domain conflict (returned,
@@ -462,7 +460,10 @@ export async function slotAlternatives(
      limit 1
   `)) as unknown as Array<{ timezone: string }>;
   if (!zoneRows[0]) {
-    throw new BookingError('NOT_FOUND', 'Location not found in this workspace.');
+    throw new BookingError(
+      'NOT_FOUND',
+      'Location not found in this workspace.',
+    );
   }
   const localDate = instantToZonedParts(
     input.startAt,

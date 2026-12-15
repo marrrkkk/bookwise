@@ -8,11 +8,7 @@ import {
   resolveWallTime,
   weekdayOf,
 } from './time';
-import type {
-  BusyInterval,
-  Candidate,
-  MaterialisedWindow,
-} from './types';
+import type { BusyInterval, Candidate, MaterialisedWindow } from './types';
 
 // DB layer of the scheduling engine (05-scheduling-engine §3, plan
 // Rulings 7-11 + 13): ONE SQL statement per call returns raw
@@ -384,19 +380,21 @@ function busyMinutesOnDate(
   date: string,
   timeZone: string,
 ): number {
-  const dayStartNs = instantNs(resolveWallTime(date, '00:00', timeZone).instant);
+  const dayStartNs = instantNs(
+    resolveWallTime(date, '00:00', timeZone).instant,
+  );
   const nextDate = Temporal.PlainDate.from(date).add({ days: 1 }).toString();
   const dayEndNs = instantNs(
     resolveWallTime(nextDate, '00:00', timeZone).instant,
   );
   const clamped: Array<{ startNs: bigint; endNs: bigint }> = [];
   for (const range of ranges) {
-    const startNs = instantNs(range.startAt) > dayStartNs
-      ? instantNs(range.startAt)
-      : dayStartNs;
-    const endNs = instantNs(range.endAt) < dayEndNs
-      ? instantNs(range.endAt)
-      : dayEndNs;
+    const startNs =
+      instantNs(range.startAt) > dayStartNs
+        ? instantNs(range.startAt)
+        : dayStartNs;
+    const endNs =
+      instantNs(range.endAt) < dayEndNs ? instantNs(range.endAt) : dayEndNs;
     if (startNs < endNs) {
       clamped.push({ startNs, endNs });
     }
@@ -717,9 +715,9 @@ function buildInternal(
   const maxAdvanceDays = input.ignoreLimits
     ? UNBOUNDED_MAX_ADVANCE_DAYS
     : (service.max_advance_days ?? tenant.max_advance_days);
-  const earliestStartNs = Temporal.Instant.from(nowInstant)
-    .add({ minutes: minNoticeMinutes })
-    .epochNanoseconds;
+  const earliestStartNs = Temporal.Instant.from(nowInstant).add({
+    minutes: minNoticeMinutes,
+  }).epochNanoseconds;
   const maxLocalDate = Temporal.PlainDate.from(
     instantToZonedParts(nowInstant, timeZone).date,
   )
@@ -732,7 +730,9 @@ function buildInternal(
   }
   const requiredResourceBusy: BusyInterval[] = [];
   for (const resourceId of payload.required_resource_ids) {
-    requiredResourceBusy.push(...toBusy(payload.resource_busy[resourceId] ?? []));
+    requiredResourceBusy.push(
+      ...toBusy(payload.resource_busy[resourceId] ?? []),
+    );
   }
 
   const rulesByStaffWeekday = new Map<string, WallRange[]>();
@@ -786,7 +786,10 @@ function buildInternal(
       if (a.position !== b.position) return a.position - b.position;
       return a.id < b.id ? -1 : 1;
     });
-    rankByDate.set(date, ranked.map((staff) => staff.id));
+    rankByDate.set(
+      date,
+      ranked.map((staff) => staff.id),
+    );
     const rankIndex = new Map(ranked.map((staff, index) => [staff.id, index]));
 
     let dayCandidates: DayCandidate[] = [];
@@ -831,8 +834,7 @@ function buildInternal(
         } else if (overrideApplies && override) {
           baseRanges = overrideWallRanges(override.blocks);
         } else {
-          baseRanges =
-            rulesByStaffWeekday.get(`${staff.id}|${weekday}`) ?? [];
+          baseRanges = rulesByStaffWeekday.get(`${staff.id}|${weekday}`) ?? [];
         }
         const intersected = intersectWallRanges(
           locationWallRanges(normalizeHours(payload.location.hours), weekday),
@@ -1004,9 +1006,7 @@ export async function getAvailability(
   const canUseCache =
     opts?.useCache !== false && !input.sessionKey && !opts?.nowInstant;
   const staffKey =
-    input.staffIds === 'any'
-      ? 'any'
-      : [...input.staffIds].sort().join(',');
+    input.staffIds === 'any' ? 'any' : [...input.staffIds].sort().join(',');
   const cacheKey = [
     `avail:${input.tenantId}:${input.serviceId}:${staffKey}:${input.dateFrom}:${input.dateTo}:${input.locationId}`,
     `a=${[...(input.addonIds ?? [])].sort().join(',')}`,
@@ -1015,7 +1015,9 @@ export async function getAvailability(
   if (canUseCache) {
     const hit = availabilityCache.get(cacheKey);
     if (hit) {
-      if (instantNs(hit.expiresAt) > instantNs(Temporal.Now.instant().toString())) {
+      if (
+        instantNs(hit.expiresAt) > instantNs(Temporal.Now.instant().toString())
+      ) {
         return cloneDays(hit.value);
       }
       availabilityCache.delete(cacheKey);
@@ -1117,7 +1119,8 @@ function pickLeastLoaded<T extends { staffProfileId: string }>(
   const rankIndex = new Map(rank.map((id, index) => [id, index]));
   let best = pool[0] as T;
   for (const candidate of pool) {
-    const rankA = rankIndex.get(candidate.staffProfileId) ?? Number.MAX_SAFE_INTEGER;
+    const rankA =
+      rankIndex.get(candidate.staffProfileId) ?? Number.MAX_SAFE_INTEGER;
     const rankB = rankIndex.get(best.staffProfileId) ?? Number.MAX_SAFE_INTEGER;
     if (rankA !== rankB) {
       if (rankA < rankB) best = candidate;
@@ -1193,8 +1196,7 @@ export async function resolveStaffForSlot(
     };
   }
   const pool = built.appointmentCandidates.filter(
-    (candidate) =>
-      instantNs(candidate.startAt) === instantNs(normalizedStart),
+    (candidate) => instantNs(candidate.startAt) === instantNs(normalizedStart),
   );
   const chosen = pickLeastLoaded(pool, built, localDate, built.staffById);
   if (!chosen) {
@@ -1203,7 +1205,8 @@ export async function resolveStaffForSlot(
   return {
     staffProfileId: chosen.staffProfileId,
     durationMinutes: elapsedMinutesBetween(chosen.startAt, chosen.endAt),
-    dstAmbiguous: chosen.dstAmbiguous ?? isAmbiguousAt(normalizedStart, built.timezone),
+    dstAmbiguous:
+      chosen.dstAmbiguous ?? isAmbiguousAt(normalizedStart, built.timezone),
     timezone: built.timezone,
   };
 }
@@ -1253,8 +1256,7 @@ export async function assertSlotBookable(
       (candidate) =>
         candidate.staffProfileId !== null &&
         instantNs(candidate.startAt) === instantNs(normalizedStart) &&
-        (input.staffId === 'any' ||
-          candidate.staffProfileId === input.staffId),
+        (input.staffId === 'any' || candidate.staffProfileId === input.staffId),
     ) as Array<DayCandidate & { staffProfileId: string }>;
     const chosen = pickLeastLoaded(pool, built, localDate, built.staffById);
     if (!chosen) {
@@ -1272,8 +1274,7 @@ export async function assertSlotBookable(
     };
   }
   const pool = built.appointmentCandidates.filter(
-    (candidate) =>
-      instantNs(candidate.startAt) === instantNs(normalizedStart),
+    (candidate) => instantNs(candidate.startAt) === instantNs(normalizedStart),
   );
   const chosen = pickLeastLoaded(pool, built, localDate, built.staffById);
   if (!chosen) {
@@ -1286,7 +1287,8 @@ export async function assertSlotBookable(
     occupiedStartAt: chosen.occupiedStartAt,
     occupiedEndAt: chosen.occupiedEndAt,
     durationMinutes: elapsedMinutesBetween(chosen.startAt, chosen.endAt),
-    dstAmbiguous: chosen.dstAmbiguous ?? isAmbiguousAt(normalizedStart, built.timezone),
+    dstAmbiguous:
+      chosen.dstAmbiguous ?? isAmbiguousAt(normalizedStart, built.timezone),
     timezone: built.timezone,
   };
 }

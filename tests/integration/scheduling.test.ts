@@ -18,9 +18,7 @@ import {
   resolveStaffForSlot,
   SlotUnavailableError,
 } from '../../lib/domain/scheduling/availability';
-import type {
-  DayCandidate,
-} from '../../lib/domain/scheduling/availability';
+import type { DayCandidate } from '../../lib/domain/scheduling/availability';
 import { instantToZonedParts } from '../../lib/domain/scheduling/time';
 import { createTenant } from '../../lib/domain/tenancy/createTenant';
 import type { TenantContext } from '../../lib/domain/tenancy/context';
@@ -393,9 +391,11 @@ describe('sched-tz-01: tenant zone never wins over the location zone', () => {
     const first = days[0]?.candidates[0];
     expect(first).toBeTruthy();
     if (!first) return;
-    expect(instantToZonedParts(first.startAt, 'Europe/London')).toMatchObject(
-      { date, hour: 9, minute: 0 },
-    );
+    expect(instantToZonedParts(first.startAt, 'Europe/London')).toMatchObject({
+      date,
+      hour: 9,
+      minute: 0,
+    });
     // 09:00 in London is 17:00 in Manila — same instant, and the
     // engine produced the London reading, not a Manila 09:00.
     expect(instantToZonedParts(first.startAt, 'Asia/Manila')).toMatchObject({
@@ -432,12 +432,15 @@ describe('sched-res-01/02: resource requirements', () => {
       staffIds: [ws.ownerStaffId],
     });
     const candidates = days[0]?.candidates;
-    expect(hasStartAt(candidates, localInstant(date, '09:00', ws.timeZone)))
-      .toBe(true);
-    expect(hasStartAt(candidates, localInstant(date, '10:00', ws.timeZone)))
-      .toBe(false);
-    expect(hasStartAt(candidates, localInstant(date, '11:00', ws.timeZone)))
-      .toBe(true);
+    expect(
+      hasStartAt(candidates, localInstant(date, '09:00', ws.timeZone)),
+    ).toBe(true);
+    expect(
+      hasStartAt(candidates, localInstant(date, '10:00', ws.timeZone)),
+    ).toBe(false);
+    expect(
+      hasStartAt(candidates, localInstant(date, '11:00', ws.timeZone)),
+    ).toBe(true);
   });
 
   it('sched-res-02: an optional room occupied by another staff member keeps slots', async () => {
@@ -466,10 +469,7 @@ describe('sched-res-01/02: resource requirements', () => {
       staffIds: [ws.ownerStaffId],
     });
     expect(
-      hasStartAt(
-        days[0]?.candidates,
-        localInstant(date, '10:00', ws.timeZone),
-      ),
+      hasStartAt(days[0]?.candidates, localInstant(date, '10:00', ws.timeZone)),
     ).toBe(true);
   });
 });
@@ -672,87 +672,79 @@ describe('sched-q-01/02: query budget and plans', () => {
     expect(scanned[0]?.candidates[0]?.startAt).toBe(
       control[0]?.candidates[0]?.startAt,
     );
-    expect(scanned[0]?.candidates.length).toBe(
-      control[0]?.candidates.length,
-    );
+    expect(scanned[0]?.candidates.length).toBe(control[0]?.candidates.length);
   });
 });
 
 describe('sched-perf-01: 12 staff x 14 days any-staff under 400ms', () => {
-  it(
-    'measures getAvailability and prints the milliseconds',
-    async () => {
-      const ws = await makeWorld();
-      await setupDeliverer(ws, ws.ownerStaffId);
-      for (let i = 1; i < 12; i += 1) {
-        const staffId = await makeStaff(ws, { position: i });
-        await setupDeliverer(ws, staffId);
-      }
-      const dateFrom = await futureLocalDate(ws.timeZone, 7);
-      const dateTo = Temporal.PlainDate.from(dateFrom)
-        .add({ days: 13 })
-        .toString();
+  it('measures getAvailability and prints the milliseconds', async () => {
+    const ws = await makeWorld();
+    await setupDeliverer(ws, ws.ownerStaffId);
+    for (let i = 1; i < 12; i += 1) {
+      const staffId = await makeStaff(ws, { position: i });
+      await setupDeliverer(ws, staffId);
+    }
+    const dateFrom = await futureLocalDate(ws.timeZone, 7);
+    const dateTo = Temporal.PlainDate.from(dateFrom)
+      .add({ days: 13 })
+      .toString();
 
-      const measured = await withTenant(ownerInput(ws), async (ctx) => {
-        const startedAt = performance.now();
-        const days = await getAvailability(
-          ctx,
-          {
-            tenantId: ws.tenantId,
-            locationId: ws.locationId,
-            serviceId: ws.serviceId,
-            staffIds: 'any',
-            dateFrom,
-            dateTo,
-          },
-          { useCache: false },
-        );
-        return { days, ms: performance.now() - startedAt };
-      });
-      // eslint-disable-next-line no-console
-      console.log(`sched-perf-01: ${measured.ms.toFixed(1)}ms`);
-      expect(measured.days).toHaveLength(14);
-      expect(measured.ms).toBeLessThan(400);
-    },
-    30000,
-  );
+    const measured = await withTenant(ownerInput(ws), async (ctx) => {
+      const startedAt = performance.now();
+      const days = await getAvailability(
+        ctx,
+        {
+          tenantId: ws.tenantId,
+          locationId: ws.locationId,
+          serviceId: ws.serviceId,
+          staffIds: 'any',
+          dateFrom,
+          dateTo,
+        },
+        { useCache: false },
+      );
+      return { days, ms: performance.now() - startedAt };
+    });
+    // eslint-disable-next-line no-console
+    console.log(`sched-perf-01: ${measured.ms.toFixed(1)}ms`);
+    expect(measured.days).toHaveLength(14);
+    expect(measured.ms).toBeLessThan(400);
+  }, 30000);
 });
 
 describe('parallel race leg: exclusion constraint decides', () => {
-  it(
-    'two transactions assert the same slot; exactly one inserts (other 23P01)',
-    async () => {
-      const ws = await makeWorld();
-      await setupDeliverer(ws, ws.ownerStaffId);
-      const firstClientId = await makeClient(ws);
-      const secondClientId = await makeClient(ws);
-      const date = await futureLocalDate(ws.timeZone, 7);
-      const startAt = localInstant(date, '10:00', ws.timeZone);
-      const endAt = localInstant(date, '11:00', ws.timeZone);
+  it('two transactions assert the same slot; exactly one inserts (other 23P01)', async () => {
+    const ws = await makeWorld();
+    await setupDeliverer(ws, ws.ownerStaffId);
+    const firstClientId = await makeClient(ws);
+    const secondClientId = await makeClient(ws);
+    const date = await futureLocalDate(ws.timeZone, 7);
+    const startAt = localInstant(date, '10:00', ws.timeZone);
+    const endAt = localInstant(date, '11:00', ws.timeZone);
 
-      // Both transactions must pass assert before either inserts:
-      // assert passing twice is by design (it is not the guarantee),
-      // the occupancy exclusion is.
-      let arrived = 0;
-      let releaseBarrier: () => void = () => undefined;
-      const barrier = new Promise<void>((resolve) => {
-        releaseBarrier = resolve;
-      });
-      async function attempt(clientId: string): Promise<string> {
-        return withTenant(ownerInput(ws), async (ctx) => {
-          await assertSlotBookable(ctx, {
-            serviceId: ws.serviceId,
-            locationId: ws.locationId,
-            staffId: ws.ownerStaffId,
-            startAt,
-            clientId,
-          });
-          arrived += 1;
-          if (arrived === 2) {
-            releaseBarrier();
-          }
-          await barrier;
-          await ctx.db.execute(sql`
+    // Both transactions must pass assert before either inserts:
+    // assert passing twice is by design (it is not the guarantee),
+    // the occupancy exclusion is.
+    let arrived = 0;
+    let releaseBarrier: () => void = () => undefined;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    async function attempt(clientId: string): Promise<string> {
+      return withTenant(ownerInput(ws), async (ctx) => {
+        await assertSlotBookable(ctx, {
+          serviceId: ws.serviceId,
+          locationId: ws.locationId,
+          staffId: ws.ownerStaffId,
+          startAt,
+          clientId,
+        });
+        arrived += 1;
+        if (arrived === 2) {
+          releaseBarrier();
+        }
+        await barrier;
+        await ctx.db.execute(sql`
             insert into public.appointments
               (tenant_id, location_id, service_id, staff_profile_id,
                client_id, start_at, end_at, timezone, duration_minutes,
@@ -763,21 +755,19 @@ describe('parallel race leg: exclusion constraint decides', () => {
                     ${ws.timeZone}, 60, ${ws.serviceName}, 0,
                     'confirmed', 'admin')
           `);
-          return 'ok';
-        });
-      }
+        return 'ok';
+      });
+    }
 
-      const results = await Promise.allSettled([
-        attempt(firstClientId),
-        attempt(secondClientId),
-      ]);
-      const fulfilled = results.filter((r) => r.status === 'fulfilled');
-      const rejected = results.filter((r) => r.status === 'rejected');
-      expect(fulfilled).toHaveLength(1);
-      expect(rejected).toHaveLength(1);
-      const reason = (rejected[0] as PromiseRejectedResult).reason;
-      expect(pgErrorCode(reason)).toBe('23P01');
-    },
-    30000,
-  );
+    const results = await Promise.allSettled([
+      attempt(firstClientId),
+      attempt(secondClientId),
+    ]);
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    const reason = (rejected[0] as PromiseRejectedResult).reason;
+    expect(pgErrorCode(reason)).toBe('23P01');
+  }, 30000);
 });

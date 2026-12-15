@@ -222,7 +222,9 @@ function clientFields(tag: string): {
   email: string;
   phone: string;
 } {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   return {
     firstName: 'Casey',
     email: `${tag}-${uniq('client')}@example.test`,
@@ -356,70 +358,82 @@ afterAll(async () => {
 });
 
 describe('holds (book-27/book-28)', () => {
-  it('book-27: a hold hides the slot from other sessions, not its own; deleting the hold releases it', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const slot = atHour(world.date, 10);
+  it(
+    'book-27: a hold hides the slot from other sessions, not its own; deleting the hold releases it',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const slot = atHour(world.date, 10);
 
-    const hold = await withPrivileged(({ db }) =>
-      createHold(
-        { tenantId: world.tenantId, db },
-        {
-          serviceId: world.serviceId,
-          locationId: world.locationId,
-          staffId: world.staffId,
-          startAt: slot,
-          sessionKey: 'session-a',
-        },
-      ),
-    );
-    expect(hold.staffProfileId).toBe(world.staffId);
-    expect(hold.expiresAt).toBeTruthy();
+      const hold = await withPrivileged(({ db }) =>
+        createHold(
+          { tenantId: world.tenantId, db },
+          {
+            serviceId: world.serviceId,
+            locationId: world.locationId,
+            staffId: world.staffId,
+            startAt: slot,
+            sessionKey: 'session-a',
+          },
+        ),
+      );
+      expect(hold.staffProfileId).toBe(world.staffId);
+      expect(hold.expiresAt).toBeTruthy();
 
-    expect(await availableStarts(world, 'session-b')).not.toContain(norm(slot));
-    expect(await availableStarts(world, 'session-a')).toContain(norm(slot));
+      expect(await availableStarts(world, 'session-b')).not.toContain(
+        norm(slot),
+      );
+      expect(await availableStarts(world, 'session-a')).toContain(norm(slot));
 
-    // Release = delete the hold row (no domain release fn this phase);
-    // bust the cache as the domain release path would.
-    await sqlDirect`delete from public.slot_holds where id = ${hold.holdId}`;
-    bustAvailabilityCache(world.tenantId);
-    expect(await availableStarts(world, 'session-b')).toContain(norm(slot));
-  }, TIMEOUT);
+      // Release = delete the hold row (no domain release fn this phase);
+      // bust the cache as the domain release path would.
+      await sqlDirect`delete from public.slot_holds where id = ${hold.holdId}`;
+      bustAvailabilityCache(world.tenantId);
+      expect(await availableStarts(world, 'session-b')).toContain(norm(slot));
+    },
+    TIMEOUT,
+  );
 
-  it('book-27: submit consumes the matching hold', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const slot = atHour(world.date, 10);
-    await withPrivileged(({ db }) =>
-      createHold(
-        { tenantId: world.tenantId, db },
-        {
-          serviceId: world.serviceId,
-          locationId: world.locationId,
-          staffId: world.staffId,
-          startAt: slot,
-          sessionKey: 'session-a',
-        },
-      ),
-    );
+  it(
+    'book-27: submit consumes the matching hold',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const slot = atHour(world.date, 10);
+      await withPrivileged(({ db }) =>
+        createHold(
+          { tenantId: world.tenantId, db },
+          {
+            serviceId: world.serviceId,
+            locationId: world.locationId,
+            staffId: world.staffId,
+            startAt: slot,
+            sessionKey: 'session-a',
+          },
+        ),
+      );
 
-    const result = confirmed(
-      await book(
-        world,
-        bookPayload(world, slot, { sessionKey: 'session-a' }),
-      ),
-    );
-    expect(result.staffProfileId).toBe(world.staffId);
+      const result = confirmed(
+        await book(
+          world,
+          bookPayload(world, slot, { sessionKey: 'session-a' }),
+        ),
+      );
+      expect(result.staffProfileId).toBe(world.staffId);
 
-    const [count] = await sqlDirect<{ n: number }[]>`
+      const [count] = await sqlDirect<{ n: number }[]>`
       select count(*)::int as n from public.slot_holds
        where tenant_id = ${world.tenantId} and session_key = 'session-a'
     `;
-    expect(count?.n).toBe(0);
-  }, TIMEOUT);
+      expect(count?.n).toBe(0);
+    },
+    TIMEOUT,
+  );
 
-  it('book-28: an expired hold does not block submit', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const slot = atHour(world.date, 10);
-    await sqlDirect`
+  it(
+    'book-28: an expired hold does not block submit',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const slot = atHour(world.date, 10);
+      await sqlDirect`
       insert into public.slot_holds
         (tenant_id, staff_profile_id, service_id, session_key, occupancy, expires_at)
       values (${world.tenantId}, ${world.staffId}, ${world.serviceId}, 'stale',
@@ -427,260 +441,307 @@ describe('holds (book-27/book-28)', () => {
               now() - interval '1 minute')
     `;
 
-    const result = confirmed(
-      await book(world, bookPayload(world, slot, { sessionKey: 'fresh' })),
-    );
-    expect(result.appointmentId).toBeTruthy();
-  }, TIMEOUT);
+      const result = confirmed(
+        await book(world, bookPayload(world, slot, { sessionKey: 'fresh' })),
+      );
+      expect(result.appointmentId).toBeTruthy();
+    },
+    TIMEOUT,
+  );
 });
 
 describe('submit transaction (book-29/book-30/book-31/book-32)', () => {
-  it('book-29: same idempotency key returns the same appointment, one row', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const payload = bookPayload(world, atHour(world.date, 10));
+  it(
+    'book-29: same idempotency key returns the same appointment, one row',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const payload = bookPayload(world, atHour(world.date, 10));
 
-    const first = confirmed(await book(world, payload));
-    const second = confirmed(await book(world, payload));
-    expect(second.appointmentId).toBe(first.appointmentId);
+      const first = confirmed(await book(world, payload));
+      const second = confirmed(await book(world, payload));
+      expect(second.appointmentId).toBe(first.appointmentId);
 
-    // The TenantContext (withTenant) replay path is structurally the
-    // same BookingContext: it must resolve identically.
-    const replayed = await withTenant(tenantInput(world), async (ctx) =>
-      submitBooking(ctx, payload),
-    );
-    expect(confirmed(replayed).appointmentId).toBe(first.appointmentId);
+      // The TenantContext (withTenant) replay path is structurally the
+      // same BookingContext: it must resolve identically.
+      const replayed = await withTenant(tenantInput(world), async (ctx) =>
+        submitBooking(ctx, payload),
+      );
+      expect(confirmed(replayed).appointmentId).toBe(first.appointmentId);
 
-    const [count] = await sqlDirect<{ n: number }[]>`
+      const [count] = await sqlDirect<{ n: number }[]>`
       select count(*)::int as n from public.appointments
        where tenant_id = ${world.tenantId}
          and idempotency_key = ${payload.idempotencyKey}
     `;
-    expect(count?.n).toBe(1);
-  }, TIMEOUT);
+      expect(count?.n).toBe(1);
+    },
+    TIMEOUT,
+  );
 
-  it('book-30: public submit snapshots the policy (v1 auto-created) and agreement', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const result = confirmed(
-      await book(world, bookPayload(world, atHour(world.date, 10))),
-    );
+  it(
+    'book-30: public submit snapshots the policy (v1 auto-created) and agreement',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const result = confirmed(
+        await book(world, bookPayload(world, atHour(world.date, 10))),
+      );
 
-    const [row] = await sqlDirect<
-      Array<{
-        policy_version_id: string | null;
-        policy_agreement: {
-          policyVersionId: string;
-          termsHash: string;
-          acceptedAt: string;
-        } | null;
-      }>
-    >`
+      const [row] = await sqlDirect<
+        Array<{
+          policy_version_id: string | null;
+          policy_agreement: {
+            policyVersionId: string;
+            termsHash: string;
+            acceptedAt: string;
+          } | null;
+        }>
+      >`
       select policy_version_id::text as policy_version_id, policy_agreement
         from public.appointments where id = ${result.appointmentId}
     `;
-    expect(row?.policy_version_id).toBeTruthy();
-    expect(row?.policy_agreement?.policyVersionId).toBe(row?.policy_version_id);
-    expect(row?.policy_agreement?.termsHash).toBeTruthy();
-    expect(row?.policy_agreement?.acceptedAt).toBeTruthy();
+      expect(row?.policy_version_id).toBeTruthy();
+      expect(row?.policy_agreement?.policyVersionId).toBe(
+        row?.policy_version_id,
+      );
+      expect(row?.policy_agreement?.termsHash).toBeTruthy();
+      expect(row?.policy_agreement?.acceptedAt).toBeTruthy();
 
-    const [policy] = await sqlDirect<{ version: number }[]>`
+      const [policy] = await sqlDirect<{ version: number }[]>`
       select version from public.cancellation_policies
        where tenant_id = ${world.tenantId}
     `;
-    expect(policy?.version).toBe(1);
-  }, TIMEOUT);
+      expect(policy?.version).toBe(1);
+    },
+    TIMEOUT,
+  );
 
-  it('book-31: guest booking refused for public source; admin source still books', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    await sqlDirect`
+  it(
+    'book-31: guest booking refused for public source; admin source still books',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      await sqlDirect`
       update public.tenants set allow_guest_booking = false
        where id = ${world.tenantId}
     `;
 
-    const refused = await book(world, bookPayload(world, atHour(world.date, 10)));
-    expect(refused.outcome).toBe('guest_booking_disabled');
-    const [count] = await sqlDirect<{ n: number }[]>`
+      const refused = await book(
+        world,
+        bookPayload(world, atHour(world.date, 10)),
+      );
+      expect(refused.outcome).toBe('guest_booking_disabled');
+      const [count] = await sqlDirect<{ n: number }[]>`
       select count(*)::int as n from public.appointments
        where tenant_id = ${world.tenantId}
     `;
-    expect(count?.n).toBe(0);
+      expect(count?.n).toBe(0);
 
-    const admin = confirmed(
-      await book(
-        world,
-        bookPayload(world, atHour(world.date, 11), { source: 'admin' }),
-      ),
-    );
-    expect(admin.appointmentId).toBeTruthy();
-  }, TIMEOUT);
+      const admin = confirmed(
+        await book(
+          world,
+          bookPayload(world, atHour(world.date, 11), { source: 'admin' }),
+        ),
+      );
+      expect(admin.appointmentId).toBeTruthy();
+    },
+    TIMEOUT,
+  );
 
-  it('book-32: a blocked client cannot book', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const blocked = clientFields('blocked');
-    await sqlDirect`
+  it(
+    'book-32: a blocked client cannot book',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const blocked = clientFields('blocked');
+      await sqlDirect`
       insert into public.clients
         (tenant_id, first_name, email, phone, is_blocked)
       values (${world.tenantId}, 'Blocked', ${blocked.email}, ${blocked.phone}, true)
     `;
 
-    let caught: unknown;
-    try {
-      await book(world, {
-        serviceId: world.serviceId,
-        locationId: world.locationId,
-        staffId: world.staffId,
-        startAt: atHour(world.date, 10),
-        ...blocked,
-        idempotencyKey: randomUUID(),
-      });
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(BookingError);
-    expect(errorCodeOf(caught)).toBe('CONFLICT');
-    expect((caught as Error).message).toContain('can no longer book online');
-
-    const [count] = await sqlDirect<{ n: number }[]>`
-      select count(*)::int as n from public.appointments
-       where tenant_id = ${world.tenantId}
-    `;
-    expect(count?.n).toBe(0);
-  }, TIMEOUT);
-
-  it('parallel submits for one slot: exactly one confirmed, the loser is refused with alternatives', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const slot = atHour(world.date, 10);
-
-    const settled = await Promise.allSettled([
-      book(world, bookPayload(world, slot)),
-      book(world, bookPayload(world, slot)),
-    ]);
-    const fulfilled = settled.filter((s) => s.status === 'fulfilled');
-    const rejected = settled.filter((s) => s.status === 'rejected');
-    expect(fulfilled).toHaveLength(1);
-    expect(rejected).toHaveLength(1);
-    if (fulfilled[0]?.status === 'fulfilled') {
-      expect(fulfilled[0].value.outcome).toBe('confirmed');
-    }
-    if (rejected[0]?.status === 'rejected') {
-      expect(['SLOT_TAKEN', '23P01']).toContain(
-        errorCodeOf(rejected[0].reason),
-      );
-    }
-
-    const [count] = await sqlDirect<{ n: number }[]>`
-      select count(*)::int as n from public.appointments
-       where tenant_id = ${world.tenantId} and start_at = ${slot}::timestamptz
-    `;
-    expect(count?.n).toBe(1);
-
-    const alternatives = await withPrivileged(({ db }) =>
-      slotAlternatives(
-        { tenantId: world.tenantId, db },
-        {
+      let caught: unknown;
+      try {
+        await book(world, {
           serviceId: world.serviceId,
           locationId: world.locationId,
           staffId: world.staffId,
-          startAt: slot,
-        },
-      ),
-    );
-    expect(alternatives.length).toBeGreaterThan(0);
-    expect(alternatives.map((a) => norm(a.startAt))).not.toContain(norm(slot));
-  }, TIMEOUT);
-});
+          startAt: atHour(world.date, 10),
+          ...blocked,
+          idempotencyKey: randomUUID(),
+        });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BookingError);
+      expect(errorCodeOf(caught)).toBe('CONFLICT');
+      expect((caught as Error).message).toContain('can no longer book online');
 
-describe('cancel and reschedule', () => {
-  it('cancel frees the slot; a second cancel conflicts', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const slot = atHour(world.date, 10);
-    const first = confirmed(await book(world, bookPayload(world, slot)));
-
-    const cancelled = await withPrivileged(({ db }) =>
-      cancelAppointment({ tenantId: world.tenantId, db }, first.appointmentId, 'client'),
-    );
-    expect(cancelled.outcome).toBe('cancelled');
-
-    const again = await withPrivileged(({ db }) =>
-      cancelAppointment({ tenantId: world.tenantId, db }, first.appointmentId, 'client'),
-    );
-    expect(again.outcome).toBe('conflict');
-
-    const rebooked = confirmed(await book(world, bookPayload(world, slot)));
-    expect(rebooked.appointmentId).not.toBe(first.appointmentId);
-  }, TIMEOUT);
-
-  it('reschedule into a taken slot throws and leaves the old appointment untouched; a free slot moves it', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const moving = confirmed(
-      await book(world, bookPayload(world, atHour(world.date, 10))),
-    );
-    confirmed(await book(world, bookPayload(world, atHour(world.date, 11))));
-
-    let caught: unknown;
-    try {
-      await withPrivileged(({ db }) =>
-        rescheduleAppointment(
-          { tenantId: world.tenantId, db },
-          moving.appointmentId,
-          { newStartAt: atHour(world.date, 11) },
-        ),
-      );
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeTruthy();
-    expect(['SLOT_TAKEN', '23P01']).toContain(errorCodeOf(caught));
-
-    const [after] = await sqlDirect<{ status: string }[]>`
-      select status::text as status from public.appointments
-       where id = ${moving.appointmentId}
-    `;
-    expect(after?.status).toBe('confirmed');
-    const [total] = await sqlDirect<{ n: number }[]>`
+      const [count] = await sqlDirect<{ n: number }[]>`
       select count(*)::int as n from public.appointments
        where tenant_id = ${world.tenantId}
     `;
-    expect(total?.n).toBe(2);
+      expect(count?.n).toBe(0);
+    },
+    TIMEOUT,
+  );
 
-    const moved = await withPrivileged(({ db }) =>
-      rescheduleAppointment(
-        { tenantId: world.tenantId, db },
-        moving.appointmentId,
-        { newStartAt: atHour(world.date, 12) },
-      ),
-    );
-    expect(moved.outcome).toBe('rescheduled');
-    if (moved.outcome !== 'rescheduled') {
-      throw new Error('expected rescheduled outcome');
-    }
-    const [oldRow] = await sqlDirect<
-      Array<{ status: string; rescheduled_to_id: string | null }>
-    >`
+  it(
+    'parallel submits for one slot: exactly one confirmed, the loser is refused with alternatives',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const slot = atHour(world.date, 10);
+
+      const settled = await Promise.allSettled([
+        book(world, bookPayload(world, slot)),
+        book(world, bookPayload(world, slot)),
+      ]);
+      const fulfilled = settled.filter((s) => s.status === 'fulfilled');
+      const rejected = settled.filter((s) => s.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      if (fulfilled[0]?.status === 'fulfilled') {
+        expect(fulfilled[0].value.outcome).toBe('confirmed');
+      }
+      if (rejected[0]?.status === 'rejected') {
+        expect(['SLOT_TAKEN', '23P01']).toContain(
+          errorCodeOf(rejected[0].reason),
+        );
+      }
+
+      const [count] = await sqlDirect<{ n: number }[]>`
+      select count(*)::int as n from public.appointments
+       where tenant_id = ${world.tenantId} and start_at = ${slot}::timestamptz
+    `;
+      expect(count?.n).toBe(1);
+
+      const alternatives = await withPrivileged(({ db }) =>
+        slotAlternatives(
+          { tenantId: world.tenantId, db },
+          {
+            serviceId: world.serviceId,
+            locationId: world.locationId,
+            staffId: world.staffId,
+            startAt: slot,
+          },
+        ),
+      );
+      expect(alternatives.length).toBeGreaterThan(0);
+      expect(alternatives.map((a) => norm(a.startAt))).not.toContain(
+        norm(slot),
+      );
+    },
+    TIMEOUT,
+  );
+});
+
+describe('cancel and reschedule', () => {
+  it(
+    'cancel frees the slot; a second cancel conflicts',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const slot = atHour(world.date, 10);
+      const first = confirmed(await book(world, bookPayload(world, slot)));
+
+      const cancelled = await withPrivileged(({ db }) =>
+        cancelAppointment(
+          { tenantId: world.tenantId, db },
+          first.appointmentId,
+          'client',
+        ),
+      );
+      expect(cancelled.outcome).toBe('cancelled');
+
+      const again = await withPrivileged(({ db }) =>
+        cancelAppointment(
+          { tenantId: world.tenantId, db },
+          first.appointmentId,
+          'client',
+        ),
+      );
+      expect(again.outcome).toBe('conflict');
+
+      const rebooked = confirmed(await book(world, bookPayload(world, slot)));
+      expect(rebooked.appointmentId).not.toBe(first.appointmentId);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'reschedule into a taken slot throws and leaves the old appointment untouched; a free slot moves it',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const moving = confirmed(
+        await book(world, bookPayload(world, atHour(world.date, 10))),
+      );
+      confirmed(await book(world, bookPayload(world, atHour(world.date, 11))));
+
+      let caught: unknown;
+      try {
+        await withPrivileged(({ db }) =>
+          rescheduleAppointment(
+            { tenantId: world.tenantId, db },
+            moving.appointmentId,
+            { newStartAt: atHour(world.date, 11) },
+          ),
+        );
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeTruthy();
+      expect(['SLOT_TAKEN', '23P01']).toContain(errorCodeOf(caught));
+
+      const [after] = await sqlDirect<{ status: string }[]>`
+      select status::text as status from public.appointments
+       where id = ${moving.appointmentId}
+    `;
+      expect(after?.status).toBe('confirmed');
+      const [total] = await sqlDirect<{ n: number }[]>`
+      select count(*)::int as n from public.appointments
+       where tenant_id = ${world.tenantId}
+    `;
+      expect(total?.n).toBe(2);
+
+      const moved = await withPrivileged(({ db }) =>
+        rescheduleAppointment(
+          { tenantId: world.tenantId, db },
+          moving.appointmentId,
+          { newStartAt: atHour(world.date, 12) },
+        ),
+      );
+      expect(moved.outcome).toBe('rescheduled');
+      if (moved.outcome !== 'rescheduled') {
+        throw new Error('expected rescheduled outcome');
+      }
+      const [oldRow] = await sqlDirect<
+        Array<{ status: string; rescheduled_to_id: string | null }>
+      >`
       select status::text as status, rescheduled_to_id::text as rescheduled_to_id
         from public.appointments where id = ${moving.appointmentId}
     `;
-    expect(oldRow?.status).toBe('rescheduled');
-    expect(oldRow?.rescheduled_to_id).toBe(moved.newAppointmentId);
-    const [newRow] = await sqlDirect<
-      Array<{ status: string; start_at: string }>
-    >`
+      expect(oldRow?.status).toBe('rescheduled');
+      expect(oldRow?.rescheduled_to_id).toBe(moved.newAppointmentId);
+      const [newRow] = await sqlDirect<
+        Array<{ status: string; start_at: string }>
+      >`
       select status::text as status,
              to_char(start_at at time zone 'UTC',
                      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as start_at
         from public.appointments where id = ${moved.newAppointmentId}
     `;
-    expect(newRow?.status).toBe('confirmed');
-    expect(norm(newRow?.start_at ?? '')).toBe(norm(atHour(world.date, 12)));
-  }, TIMEOUT);
+      expect(newRow?.status).toBe('confirmed');
+      expect(norm(newRow?.start_at ?? '')).toBe(norm(atHour(world.date, 12)));
+    },
+    TIMEOUT,
+  );
 });
 
 describe('class seats', () => {
-  it('capacity 2: two seats confirm, the third returns class_full', async () => {
-    const world = await setupBookable(await makeWorkspace(), {
-      kind: 'class',
-      capacity: 2,
-    });
-    const [session] = await sqlDirect<{ id: string }[]>`
+  it(
+    'capacity 2: two seats confirm, the third returns class_full',
+    async () => {
+      const world = await setupBookable(await makeWorkspace(), {
+        kind: 'class',
+        capacity: 2,
+      });
+      const [session] = await sqlDirect<{ id: string }[]>`
       insert into public.class_sessions
         (tenant_id, service_id, staff_profile_id, location_id,
          start_at, end_at, timezone, capacity)
@@ -689,83 +750,94 @@ describe('class seats', () => {
               ${atHour(world.date, 11)}, 'UTC', 2)
       returning id
     `;
-    if (!session) {
-      throw new Error('class session insert returned no row');
-    }
-    const seat = (
-      extra: Partial<Parameters<typeof submitBooking>[1]> = {},
-    ) =>
-      bookPayload(world, atHour(world.date, 10), {
-        classSessionId: session.id,
-        ...extra,
-      });
+      if (!session) {
+        throw new Error('class session insert returned no row');
+      }
+      const seat = (extra: Partial<Parameters<typeof submitBooking>[1]> = {}) =>
+        bookPayload(world, atHour(world.date, 10), {
+          classSessionId: session.id,
+          ...extra,
+        });
 
-    expect(confirmed(await book(world, seat())).appointmentId).toBeTruthy();
-    expect(confirmed(await book(world, seat())).appointmentId).toBeTruthy();
+      expect(confirmed(await book(world, seat())).appointmentId).toBeTruthy();
+      expect(confirmed(await book(world, seat())).appointmentId).toBeTruthy();
 
-    const third = await book(world, seat());
-    expect(third.outcome).toBe('class_full');
+      const third = await book(world, seat());
+      expect(third.outcome).toBe('class_full');
 
-    const [attendees] = await sqlDirect<{ n: number }[]>`
+      const [attendees] = await sqlDirect<{ n: number }[]>`
       select count(*)::int as n from public.class_attendees
        where class_session_id = ${session.id} and status <> 'cancelled'
     `;
-    expect(attendees?.n).toBe(2);
-  }, TIMEOUT);
+      expect(attendees?.n).toBe(2);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('manage tokens', () => {
-  it('issue → read round-trips; wrong and expired tokens read null; preview math uses the stored policy', async () => {
-    const world = await setupBookable(await makeWorkspace());
-    const slot = atHour(world.date, 10);
-    const booked = confirmed(await book(world, bookPayload(world, slot)));
+  it(
+    'issue → read round-trips; wrong and expired tokens read null; preview math uses the stored policy',
+    async () => {
+      const world = await setupBookable(await makeWorkspace());
+      const slot = atHour(world.date, 10);
+      const booked = confirmed(await book(world, bookPayload(world, slot)));
 
-    const issued = await withPrivileged(({ db }) =>
-      issueManageToken({ tenantId: world.tenantId, db }, booked.appointmentId),
-    );
-    expect(issued.token.length).toBeGreaterThan(0);
-    expect(
-      Temporal.Instant.from(issued.expiresAt).epochNanoseconds,
-    ).toBe(
-      // Instant.add rejects date units; 30 days + the 60m service as minutes.
-      Temporal.Instant.from(slot).add({ minutes: 60 + 43200 }).epochNanoseconds,
-    );
+      const issued = await withPrivileged(({ db }) =>
+        issueManageToken(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
+      );
+      expect(issued.token.length).toBeGreaterThan(0);
+      expect(Temporal.Instant.from(issued.expiresAt).epochNanoseconds).toBe(
+        // Instant.add rejects date units; 30 days + the 60m service as minutes.
+        Temporal.Instant.from(slot).add({ minutes: 60 + 43200 })
+          .epochNanoseconds,
+      );
 
-    const view = await withPrivileged(({ db }) =>
-      getManageBooking({ tenantId: world.tenantId, db }, issued.token),
-    );
-    expect(view?.appointmentId).toBe(booked.appointmentId);
-    expect(view?.status).toBe('confirmed');
-    expect(view?.priceMinor).toBe(4500);
-    expect(view?.policyFreeCancelHours).toBe(24);
+      const view = await withPrivileged(({ db }) =>
+        getManageBooking({ tenantId: world.tenantId, db }, issued.token),
+      );
+      expect(view?.appointmentId).toBe(booked.appointmentId);
+      expect(view?.status).toBe('confirmed');
+      expect(view?.priceMinor).toBe(4500);
+      expect(view?.policyFreeCancelHours).toBe(24);
 
-    const wrong = await withPrivileged(({ db }) =>
-      getManageBooking({ tenantId: world.tenantId, db }, 'not-a-real-token'),
-    );
-    expect(wrong).toBeNull();
+      const wrong = await withPrivileged(({ db }) =>
+        getManageBooking({ tenantId: world.tenantId, db }, 'not-a-real-token'),
+      );
+      expect(wrong).toBeNull();
 
-    const expiredPlain = 'expired-token';
-    const expiredHash = createHash('sha256').update(expiredPlain).digest('hex');
-    await sqlDirect`
+      const expiredPlain = 'expired-token';
+      const expiredHash = createHash('sha256')
+        .update(expiredPlain)
+        .digest('hex');
+      await sqlDirect`
       insert into public.appointment_manage_tokens
         (tenant_id, appointment_id, token_hash, expires_at)
       values (${world.tenantId}, ${booked.appointmentId}, ${expiredHash},
               now() - interval '1 day')
     `;
-    const expired = await withPrivileged(({ db }) =>
-      getManageBooking({ tenantId: world.tenantId, db }, expiredPlain),
-    );
-    expect(expired).toBeNull();
+      const expired = await withPrivileged(({ db }) =>
+        getManageBooking({ tenantId: world.tenantId, db }, expiredPlain),
+      );
+      expect(expired).toBeNull();
 
-    const preview = await withPrivileged(({ db }) =>
-      previewCancellation({ tenantId: world.tenantId, db }, booked.appointmentId),
-    );
-    expect(preview.feeState).toBe('none-this-phase');
-    expect(preview.freeUntil).toBeTruthy();
-    expect(
-      Temporal.Instant.from(preview.freeUntil ?? '').epochNanoseconds,
-    ).toBe(
-      Temporal.Instant.from(slot).subtract({ hours: 24 }).epochNanoseconds,
-    );
-  }, TIMEOUT);
+      const preview = await withPrivileged(({ db }) =>
+        previewCancellation(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
+      );
+      expect(preview.feeState).toBe('none-this-phase');
+      expect(preview.freeUntil).toBeTruthy();
+      expect(
+        Temporal.Instant.from(preview.freeUntil ?? '').epochNanoseconds,
+      ).toBe(
+        Temporal.Instant.from(slot).subtract({ hours: 24 }).epochNanoseconds,
+      );
+    },
+    TIMEOUT,
+  );
 });
