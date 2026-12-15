@@ -131,7 +131,8 @@ export function InviteDialog({ appUrl, inviteMemberAction }: InviteDialogProps) 
               <Field id="inv-role" label="Role" required error={errors.role?.message}>
                 <Select id="inv-role" {...register('role')}>
                   {ROLES.map((role) => (
-86 lines omitted by truncation in display — file written in full by tool (see next read). Fetch with offset=87 to verify remainder.
+                    <option key={role} value={role}>
+                      {role}
 
                     </option>
                   ))}
