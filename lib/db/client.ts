@@ -14,8 +14,7 @@ import postgres from 'postgres';
 // phase lands a Drizzle schema. Creating clients is lazy, so importing
 // this module never connects or reads the environment at import time.
 const APP_DEFAULT_URL = 'postgres://bookwise_app@127.0.0.1:5432/bookwise';
-const DIRECT_DEFAULT_URL =
-  'postgres://postgres@127.0.0.1:5432/bookwise';
+const DIRECT_DEFAULT_URL = 'postgres://postgres@127.0.0.1:5432/bookwise';
 
 // .env.example ships empty values; empty means unset, not a bad URL.
 function nonEmpty(value: string | undefined): string | undefined {
@@ -23,8 +22,7 @@ function nonEmpty(value: string | undefined): string | undefined {
 }
 
 export function createDb(
-  databaseUrl: string = nonEmpty(process.env.DATABASE_URL) ??
-    APP_DEFAULT_URL,
+  databaseUrl: string = nonEmpty(process.env.DATABASE_URL) ?? APP_DEFAULT_URL,
 ) {
   return drizzle(postgres(databaseUrl));
 }

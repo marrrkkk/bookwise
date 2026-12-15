@@ -50,10 +50,7 @@ async function insertTenant(slug: string): Promise<string> {
   return row.id;
 }
 
-async function insertOwner(
-  tenantId: string,
-  userId: string,
-): Promise<string> {
+async function insertOwner(tenantId: string, userId: string): Promise<string> {
   const [row] = await sqlDirect<{ id: string }[]>`
     insert into public.members (tenant_id, user_id, email, display_name, role)
     values (${tenantId}, ${userId}, ${`wt-${randomUUID().slice(0, 8)}@example.test`}, 'Wt Owner', 'owner')
@@ -65,10 +62,7 @@ async function insertOwner(
   return row.id;
 }
 
-async function insertLocation(
-  tenantId: string,
-  name: string,
-): Promise<string> {
+async function insertLocation(tenantId: string, name: string): Promise<string> {
   const [row] = await sqlDirect<{ id: string }[]>`
     insert into public.locations (tenant_id, name, timezone)
     values (${tenantId}, ${name}, 'UTC')
@@ -239,8 +233,9 @@ describe('withTenant', () => {
 
   it('rejects a non-UUID tenantId before touching the database', async () => {
     await expect(
-      withTenant({ tenantId: 'not-a-uuid', actorType: 'member' }, async () =>
-        null,
+      withTenant(
+        { tenantId: 'not-a-uuid', actorType: 'member' },
+        async () => null,
       ),
     ).rejects.toThrow('withTenant: invalid tenantId');
   });

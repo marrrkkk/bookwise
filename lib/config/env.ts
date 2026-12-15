@@ -11,8 +11,7 @@ import { z } from 'zod';
 // App-role default (matches lib/db/client.ts): DATABASE_URL is the
 // RLS-subject connection; DATABASE_URL_DIRECT (superuser) is set by
 // scripts/db-init.sh locally and must be set wherever migrations run.
-const DEFAULT_DATABASE_URL =
-  'postgres://bookwise_app@127.0.0.1:5432/bookwise';
+const DEFAULT_DATABASE_URL = 'postgres://bookwise_app@127.0.0.1:5432/bookwise';
 const DEFAULT_APP_URL = 'http://localhost:3000';
 
 export interface PublicEnv {

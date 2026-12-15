@@ -76,9 +76,7 @@ export async function withTenant<T>(
       sql.raw(`set local app.tenant_id = ${sqlLiteral(input.tenantId)}`),
     );
     await tx.execute(
-      sql.raw(
-        `set local app.member_id = ${sqlLiteral(input.memberId ?? '')}`,
-      ),
+      sql.raw(`set local app.member_id = ${sqlLiteral(input.memberId ?? '')}`),
     );
     await tx.execute(
       sql.raw(`set local app.role = ${sqlLiteral(input.role ?? '')}`),

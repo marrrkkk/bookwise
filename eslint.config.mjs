@@ -181,10 +181,7 @@ export default [
     // here — tenancy.ts below is the sole privileged importer.
     files: ['lib/actions/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        { patterns: actionsDbImportPatterns },
-      ],
+      'no-restricted-imports': ['error', { patterns: actionsDbImportPatterns }],
     },
   },
   {
