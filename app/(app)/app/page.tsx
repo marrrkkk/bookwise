@@ -1,97 +1,80 @@
 import { redirect } from 'next/navigation';
-import { sql } from 'drizzle-orm';
-import { createTenantAction } from '@/lib/actions/tenancy';
-import { signOutAction } from '@/lib/actions/auth';
-import { resolveContext } from '@/lib/auth/guards';
-import { withPrivileged } from '@/lib/db/privileged';
-import { withTenant } from '@/lib/db/withTenant';
-import { UnauthenticatedError } from '@/lib/domain/tenancy/errors';
-import type { SessionContext } from '@/lib/auth/session';
-import { listReferenceData } from '@/lib/domain/tenancy/referenceData';
-import { CreateWorkspaceForm } from './create-workspace-form';
-import { SignOutButton } from './sign-out-button';
+import { getServerEnv } from '@/lib/config/env';
+import { loadOnboardingPageData } from '@/lib/actions/handlers';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { CopyField } from '@/components/ui/copy-field';
+import { PageHeader } from '@/components/ui/page-header';
+import { resolvePageContext } from './guard';
 
-// Minimal guarded workspace placeholder (Phase 3 replaces the shell):
-// member -> tenant/role summary via withTenant; signed-in with no
-// tenant -> create-workspace form fed by reference data read through
-// the sanctioned privileged path (no tenant context exists yet —
-// eslint carve-out for this exact file, lib/db/privileged.ts use 5).
+// Workspace home (inventory §1.2: /app redirects to onboarding while
+// setup is incomplete; calendar lands Phase 6): tenantless users
+// and businesses without hours+services go to onboarding; a
+// bookable business gets the Phase-1 home summary upgraded to a
+// tenant card with the booking link.
+
 export default async function AppHomePage() {
-  let ctx: SessionContext;
-  try {
-    ctx = await resolveContext();
-  } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      redirect('/login?next=/app');
-    }
-    throw error;
+  const ctx = await resolvePageContext();
+  if (!ctx.tenantId || !ctx.memberId) {
+    redirect('/app/onboarding');
   }
 
-  if (ctx.tenantId && ctx.memberId) {
-    const tenantId = ctx.tenantId;
-    const memberId = ctx.memberId;
-    const role = ctx.role;
-    const summary = await withTenant(
-      {
-        tenantId,
-        memberId,
-        role,
-        actorType: 'member',
-        userId: ctx.userId,
-      },
-      async (tenantCtx) => {
-        const tenants = (await tenantCtx.db.execute(sql`
-          select name from public.tenants where id = ${tenantId}
-        `)) as unknown as Array<{ name: string }>;
-        const members = (await tenantCtx.db.execute(sql`
-          select display_name from public.members where id = ${memberId}
-        `)) as unknown as Array<{ display_name: string }>;
-        return {
-          tenantName: tenants[0]?.name ?? 'Your workspace',
-          displayName: members[0]?.display_name ?? '',
-        };
-      },
-    );
-
-    return (
-      <div className="p-6">
-        <div className="flex flex-col items-start gap-3">
-          <h1 className="text-3xl font-semibold text-text-primary">
-            Signed in to {summary.tenantName}
-          </h1>
-          <p className="text-base text-text-secondary">{summary.displayName}</p>
-          {role ? (
-            <span className="inline-flex items-center rounded-full border border-border-default bg-bg-surface px-2 py-0.5 text-xs font-medium text-text-secondary">
-              {role}
-            </span>
-          ) : null}
-        </div>
-        <div className="mt-6">
-          <SignOutButton signOutAction={signOutAction} />
-        </div>
-      </div>
-    );
+  const loaded = await loadOnboardingPageData();
+  if (loaded.tenantless) {
+    redirect('/app/onboarding');
+  }
+  const { data } = loaded;
+  if (!data.facts.hasLocationWithHours || data.facts.serviceCount === 0) {
+    redirect('/app/onboarding');
   }
 
-  const options = await withPrivileged(({ db }) => listReferenceData(db));
+  const appUrl = getServerEnv().APP_URL.replace(/\/$/, '');
+  const bookingLink = `${appUrl}/b/${data.tenant.slug}`;
 
   return (
-    <div className="p-6">
-      <h1 className="text-3xl font-semibold text-text-primary">
-        Create your workspace
-      </h1>
-      <p className="mt-1 text-base text-text-secondary">
-        Tell Bookwise about your business. You can change all of this later in
-        settings.
-      </p>
-      <CreateWorkspaceForm
-        timeZones={options.timeZones}
-        currencies={options.currencies}
-        createTenantAction={createTenantAction}
+    <div className="flex w-full max-w-300 flex-col gap-6">
+      <PageHeader
+        title={data.tenant.name}
+        description={`Signed in as ${data.members.find((m) => m.id === ctx.memberId)?.displayName ?? ''}`}
       />
-      <div className="mt-6">
-        <SignOutButton signOutAction={signOutAction} />
-      </div>
+      <Card>
+        <CardHeader>
+          <h2 className="text-lg font-semibold text-text-primary">
+            Your booking page
+          </h2>
+        </CardHeader>
+        <CardBody>
+          <div className="flex flex-col gap-4">
+            <p className="text-base text-text-secondary">
+              You can take bookings now.
+            </p>
+            <CopyField
+              id="booking-link"
+              label="Booking link"
+              value={bookingLink}
+            />
+            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-text-secondary">Locations</dt>
+                <dd className="font-medium text-text-primary">
+                  {data.locations.length}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-secondary">Services</dt>
+                <dd className="font-medium text-text-primary">
+                  {data.facts.serviceCount}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-secondary">Team members</dt>
+                <dd className="font-medium text-text-primary">
+                  {data.facts.memberCount}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </CardBody>
+      </Card>
     </div>
   );
 }

@@ -239,6 +239,25 @@ function makeFakePort(opts: { hostedObfuscation?: boolean } = {}) {
     async resendConfirmation() {
       return { data: null, error: null };
     },
+    async mfaEnroll() {
+      return {
+        data: {
+          factorId: 'fake-factor',
+          secret: 'FAKESECRET',
+          uri: 'otpauth://totp/fake',
+        },
+        error: null,
+      };
+    },
+    async mfaVerify() {
+      return { data: null, error: null };
+    },
+    async mfaListFactors() {
+      return { data: [], error: null };
+    },
+    async mfaDisable() {
+      return { data: null, error: null };
+    },
   };
   return { port, calls, users };
 }

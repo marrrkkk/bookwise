@@ -1,0 +1,33 @@
+import type { ReactNode } from 'react';
+import { SettingsLayout } from '@/components/ui/settings-nav';
+import { resolvePageContext } from '../guard';
+import { SettingsNavClient } from './settings-nav-client';
+
+// Settings segment: nested nav (220px) + 720px content column via
+// SettingsLayout. Own-account roles (staff/front_desk/readonly per
+// inventory §3.1) and tenantless users see only Account; each
+// settings page re-guards its own surface (business/locations
+// require a tenant + settings:read visibility).
+
+export default async function SettingsSegmentLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const ctx = await resolvePageContext();
+  const fullSettings = ctx.role === 'owner' || ctx.role === 'manager';
+  const items = fullSettings
+    ? [
+        { label: 'Business', href: '/app/settings/business' },
+        { label: 'Locations', href: '/app/settings/locations' },
+        { label: 'Team roles', href: '/app/settings/team/roles' },
+        { label: 'Account', href: '/app/settings/account' },
+      ]
+    : [{ label: 'Account', href: '/app/settings/account' }];
+
+  return (
+    <SettingsLayout nav={<SettingsNavClient items={items} />}>
+      {children}
+    </SettingsLayout>
+  );
+}

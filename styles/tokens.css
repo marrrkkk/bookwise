@@ -568,3 +568,9 @@
     scroll-behavior: auto;
   }
 }
+
+/* Brand-colour preview swatch (settings): tenant-chosen colour arrives via the --bw-brand custom property set inline; a tenant colour is user data, not a palette token, so it cannot go through a colour utility. */
+.bw-brand-swatch {
+  background-color: var(--bw-brand, transparent);
+}
+

@@ -6,6 +6,8 @@ import { createSupabaseAuthPort } from '@/lib/auth/supabase/auth-port';
 import {
   acceptInvitationHandler,
   changePasswordHandler,
+  disableTwoFactorHandler,
+  enableTwoFactorHandler,
   requestMagicLinkHandler,
   requestPasswordResetHandler,
   resendConfirmationHandler,
@@ -15,6 +17,7 @@ import {
   signOutOtherDevicesHandler,
   signUpHandler,
   updateProfileHandler,
+  verifyTwoFactorHandler,
 } from './handlers';
 import type { ActionResult } from './result';
 
@@ -100,6 +103,36 @@ export async function updateProfileAction(
   const result = await updateProfileHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app');
+  }
+  return result;
+}
+
+export async function enableTwoFactorAction(): Promise<
+  ActionResult<{ factorId: string; secret: string; uri: string }>
+> {
+  const result = await enableTwoFactorHandler({ port: port() });
+  if (result.ok) {
+    revalidatePath('/app/settings/account');
+  }
+  return result;
+}
+
+export async function verifyTwoFactorAction(
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  const result = await verifyTwoFactorHandler({ port: port() }, raw);
+  if (result.ok) {
+    revalidatePath('/app/settings/account');
+  }
+  return result;
+}
+
+export async function disableTwoFactorAction(
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  const result = await disableTwoFactorHandler({ port: port() }, raw);
+  if (result.ok) {
+    revalidatePath('/app/settings/account');
   }
   return result;
 }
