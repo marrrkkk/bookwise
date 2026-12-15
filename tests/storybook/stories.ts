@@ -30,8 +30,7 @@ export interface StoryEntry {
 }
 
 export type StoryIndexResult =
-  | { entries: StoryEntry[]; error: null }
-  | { entries: []; error: string };
+  { entries: StoryEntry[]; error: null } | { entries: []; error: string };
 
 export function readStoryEntries(): StoryIndexResult {
   if (!existsSync(STORYBOOK_INDEX_PATH)) {
