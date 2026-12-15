@@ -79,10 +79,7 @@ export function requireCapability(
   ...capabilities: string[]
 ): void {
   if (!ctx.role) {
-    throw new ForbiddenError(
-      forbiddenMessage(capabilities),
-      capabilities[0],
-    );
+    throw new ForbiddenError(forbiddenMessage(capabilities), capabilities[0]);
   }
   for (const capability of capabilities) {
     if (!can(ctx.role, capability)) {

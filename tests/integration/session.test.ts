@@ -9,7 +9,10 @@ import {
 } from '../../lib/auth/guards';
 import { resolveSessionContext } from '../../lib/auth/session';
 import type { Membership } from '../../lib/auth/tenant-resolution';
-import { ForbiddenError, UnauthenticatedError } from '../../lib/domain/tenancy/errors';
+import {
+  ForbiddenError,
+  UnauthenticatedError,
+} from '../../lib/domain/tenancy/errors';
 import type { Role } from '../../lib/domain/tenancy/permissions';
 
 const USER_ID = '11111111-1111-1111-1111-111111111111';
@@ -171,9 +174,9 @@ describe('requireCapability', () => {
   });
 
   it('default message for other denials, including a null role', () => {
-    expect(() =>
-      requireCapability(ctxFor('readonly'), 'client:write'),
-    ).toThrow('You do not have permission to do that');
+    expect(() => requireCapability(ctxFor('readonly'), 'client:write')).toThrow(
+      'You do not have permission to do that',
+    );
     expect(() => requireCapability(ctxFor(null), 'client:write')).toThrow(
       'You do not have permission to do that',
     );

@@ -39,9 +39,7 @@ export interface SessionDeps {
 // result instead of resolving the session twice. Dynamic import keeps
 // next/headers (pulled in by the server client) out of the proxy path.
 async function defaultGetUser(): Promise<SessionUser | null> {
-  const { createSupabaseServerClient } = await import(
-    './supabase/server'
-  );
+  const { createSupabaseServerClient } = await import('./supabase/server');
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getUser();
   return data.user
