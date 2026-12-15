@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# PGDG apt layout: PG19 binaries are off-PATH in non-login shells.
+export PATH="/usr/lib/postgresql/19/bin:$PATH"
 export PGDATA=/workspaces/.pgdata
 if [ ! -f "$PGDATA/PG_VERSION" ]; then
   echo "Skipping Postgres start: $PGDATA not initialized yet (scripts/db-init.sh)."

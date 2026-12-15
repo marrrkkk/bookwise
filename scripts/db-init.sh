@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# PGDG apt layout: PG19 binaries are off-PATH in non-login shells.
+export PATH="/usr/lib/postgresql/19/bin:$PATH"
 export PGDATA=/workspaces/.pgdata
 
 [ -f "$PGDATA/PG_VERSION" ] || initdb --auth=trust --username=postgres -D "$PGDATA"

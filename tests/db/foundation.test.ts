@@ -132,7 +132,11 @@ describe('found-03 schema snapshot', () => {
       );
     }
 
-    const dump = await run('pg_dump', [
+    // PGDG apt layout: pg_dump lives off-PATH in non-login shells.
+    const pgDump = existsSync('/usr/lib/postgresql/19/bin/pg_dump')
+      ? '/usr/lib/postgresql/19/bin/pg_dump'
+      : 'pg_dump';
+    const dump = await run(pgDump, [
       '--schema-only',
       '--no-owner',
       '--no-privileges',
