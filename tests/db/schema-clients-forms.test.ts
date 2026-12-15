@@ -606,7 +606,7 @@ describe('forms schema (0031)', () => {
         () =>
           sqlDirect`
             insert into public.form_fields (tenant_id, form_id, type, label, options)
-            values (${world.tenantId}, ${formId}, 'multiselect', 'Pick many', ${'[]'}::jsonb)
+            values (${world.tenantId}, ${formId}, 'multiselect', 'Pick many', ${sqlDirect.json([])})
           `,
       );
       expect(refusedEmpty.code).toBe('23514');
@@ -614,7 +614,7 @@ describe('forms schema (0031)', () => {
       const [ok] = await sqlDirect<{ id: string }[]>`
         insert into public.form_fields (tenant_id, form_id, type, label, options)
         values (${world.tenantId}, ${formId}, 'select', 'Pick one',
-                ${JSON.stringify([{ value: 'a', label: 'A' }])}::jsonb)
+                ${sqlDirect.json([{ value: 'a', label: 'A' }])})
         returning id
       `;
       expect(ok?.id).toBeTruthy();
@@ -637,7 +637,7 @@ describe('forms schema (0031)', () => {
 
       const [row] = await sqlDirect<{ encrypted: boolean }[]>`
         insert into public.form_submissions (tenant_id, form_id, client_id, answers)
-        values (${world.tenantId}, ${formId}, ${world.clientId}, ${'{}'}::jsonb)
+        values (${world.tenantId}, ${formId}, ${world.clientId}, ${sqlDirect.json({})})
         returning encrypted
       `;
       expect(row?.encrypted).toBe(false);
