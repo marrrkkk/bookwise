@@ -154,9 +154,7 @@ export const updateBusinessSettingsInput = z.strictObject({
     .optional(),
   displayFont: z.enum(['system', 'editorial', 'geometric']).optional(),
   phone: z.string().trim().max(40).nullable().optional(),
-  email: z
-    .union([z.string().trim().max(254).email(), z.null()])
-    .optional(),
+  email: z.union([z.string().trim().max(254).email(), z.null()]).optional(),
   website: z.string().trim().max(2048).nullable().optional(),
   about: z.string().trim().max(2000).nullable().optional(),
   locale: z.string().trim().min(1).max(35).optional(),

@@ -5,7 +5,10 @@ import { EMPTY_WEEK_HOURS } from '../../lib/domain/tenancy/schema';
 describe('validateWeekHours', () => {
   it('accepts a normal week and sorts ranges', () => {
     const result = validateWeekHours({
-      mon: [['13:00', '17:00'], ['09:00', '12:00']],
+      mon: [
+        ['13:00', '17:00'],
+        ['09:00', '12:00'],
+      ],
       tue: [['09:00', '17:00']],
     });
     expect(result.ok).toBe(true);
@@ -36,7 +39,10 @@ describe('validateWeekHours', () => {
 
   it('rejects overlapping ranges within a day', () => {
     const result = validateWeekHours({
-      mon: [['09:00', '13:00'], ['12:00', '17:00']],
+      mon: [
+        ['09:00', '13:00'],
+        ['12:00', '17:00'],
+      ],
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/overlap.*Monday/);
@@ -44,7 +50,12 @@ describe('validateWeekHours', () => {
 
   it('allows adjacent ranges', () => {
     expect(
-      validateWeekHours({ mon: [['09:00', '12:00'], ['12:00', '17:00']] }).ok,
+      validateWeekHours({
+        mon: [
+          ['09:00', '12:00'],
+          ['12:00', '17:00'],
+        ],
+      }).ok,
     ).toBe(true);
   });
 
