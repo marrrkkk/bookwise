@@ -74,6 +74,32 @@ for (const vp of [
   await page.screenshot({ path: `${outPrefix}-${vp.name}.png`, fullPage: false });
   console.log(`=== viewport ${vp.name} ===`);
   console.log(JSON.stringify(data, null, 2));
+  // State measurements (protocol §3: normal → hover → focus-visible):
+  // record only changed properties vs the default measurement above.
+  const states = {};
+  const btnSel = 'button[type="submit"], button';
+  await page.hover(btnSel).catch(() => {});
+  await page.waitForTimeout(400);
+  states.buttonHover = await page.evaluate(MEASURE_FN);
+  await page.focus(btnSel).catch(() => {});
+  await page.waitForTimeout(300);
+  states.buttonFocus = await page.evaluate(MEASURE_FN);
+  await page.focus('input[type="email"], input[type="text"]').catch(() => {});
+  await page.waitForTimeout(300);
+  states.emailFocus = await page.evaluate(MEASURE_FN);
+  console.log(`=== states ${vp.name} (primaryButton/emailInput only) ===`);
+  console.log(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(states).map(([k, v]) => [
+          k,
+          { primaryButton: v.primaryButton, emailInput: v.emailInput },
+        ]),
+      ),
+      null,
+      2,
+    ),
+  );
   await page.close();
 }
 await browser.close();
