@@ -68,8 +68,10 @@ create table public.appointments (
   buffer_after_minutes  smallint not null default 0 check (buffer_after_minutes between 0 and 240),
   -- the occupied interval is materialised so the exclusion constraint cannot
   -- drift from the columns it derives from (see 05-scheduling-engine.md §4)
-  occupied_start_at    timestamptz generated always as (start_at - make_interval(mins => buffer_before_minutes)) stored,
-  occupied_end_at      timestamptz generated always as (end_at   + make_interval(mins => buffer_after_minutes))   stored,
+  -- int * interval (not make_interval, which is STABLE and rejected in
+  -- generation expressions with 42P17).
+  occupied_start_at    timestamptz generated always as (start_at - buffer_before_minutes * interval '1 minute') stored,
+  occupied_end_at      timestamptz generated always as (end_at   + buffer_after_minutes  * interval '1 minute') stored,
 
   -- frozen snapshot of what was sold
   duration_minutes     smallint not null check (duration_minutes between 5 and 1440),
