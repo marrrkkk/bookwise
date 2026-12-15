@@ -181,7 +181,7 @@ export default async function CalendarPage({
         locations={locations}
         services={services}
         categories={categories}
-        currency={settingsData.settings.currency}
+        currency={settingsData.settings?.currency ?? 'USD'}
         timeZone={timeZone}
         viewParam={viewRaw}
         dateParam={anchor}

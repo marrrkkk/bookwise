@@ -172,7 +172,7 @@ export function instantAtMinutes(
   return Temporal.PlainDateTime.from(
     `${plainDate}T${pad2(hour)}:${pad2(minute)}:00`,
   )
-    .toZonedDateTimeISO(timeZone)
+    .toZonedDateTime(timeZone)
     .toInstant()
     .toString();
 }
@@ -218,7 +218,7 @@ export function instantFromWall(
   timeZone: string,
 ): string {
   return Temporal.PlainDateTime.from(`${plainDate}T${wallTime}:00`)
-    .toZonedDateTimeISO(timeZone)
+    .toZonedDateTime(timeZone)
     .toInstant()
     .toString();
 }

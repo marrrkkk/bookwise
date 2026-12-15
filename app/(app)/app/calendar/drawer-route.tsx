@@ -80,7 +80,7 @@ export async function AppointmentDrawerRoute({
         name: location.name,
         timezone: location.timezone,
       }))}
-      currency={settingsData.settings.currency}
+      currency={settingsData.settings?.currency ?? 'USD'}
       variant={variant}
       appointmentHref={(appointmentId) =>
         variant === 'panel'

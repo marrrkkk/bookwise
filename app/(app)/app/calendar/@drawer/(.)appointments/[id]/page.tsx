@@ -1,4 +1,4 @@
-import { AppointmentDrawerRoute } from '../../../../drawer-route';
+import { AppointmentDrawerRoute } from '../../../drawer-route';
 
 // Intercepted drawer: soft-navigating to
 // /app/calendar/appointments/{id} from the calendar renders the
