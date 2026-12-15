@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { cookies } from 'next/headers';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import { DensityProvider } from '@/components/ui/density-provider';
+import { SkipLink } from '@/components/ui/skip-link';
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import {
   BW_DENSITY,
@@ -48,9 +49,18 @@ export default async function RootLayout({
       className={inter.variable + ' ' + mono.variable}
     >
       <body className="bg-bg-canvas text-text-primary font-sans antialiased">
+        {/* Skip link first (07 SC 2.4.1: first focusable element);
+            providers render no DOM, so DOM order starts here. The
+            single <main id="content"> is the skip/route-focus target
+            for every route (§8 focuses h1[tabindex=-1] in later
+            shells; Phase 2 targets main itself, hence outline-none
+            on the container rather than an interactive element). */}
+        <SkipLink />
         <ThemeProvider initialTheme={parseThemePref(themeCookie)}>
           <DensityProvider initialDensity={parseDensityPref(densityCookie)}>
-            {children}
+            <main id="content" tabIndex={-1} className="outline-none">
+              {children}
+            </main>
           </DensityProvider>
         </ThemeProvider>
       </body>

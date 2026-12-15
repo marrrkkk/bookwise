@@ -54,7 +54,7 @@ export default async function AppHomePage() {
     );
 
     return (
-      <main className="p-6">
+      <div className="p-6">
         <div className="flex flex-col items-start gap-3">
           <h1 className="text-3xl font-semibold text-text-primary">
             Signed in to {summary.tenantName}
@@ -71,14 +71,14 @@ export default async function AppHomePage() {
         <div className="mt-6">
           <SignOutButton signOutAction={signOutAction} />
         </div>
-      </main>
+      </div>
     );
   }
 
   const options = await withPrivileged(({ db }) => listReferenceData(db));
 
   return (
-    <main className="p-6">
+    <div className="p-6">
       <h1 className="text-3xl font-semibold text-text-primary">
         Create your workspace
       </h1>
@@ -94,6 +94,6 @@ export default async function AppHomePage() {
       <div className="mt-6">
         <SignOutButton signOutAction={signOutAction} />
       </div>
-    </main>
+    </div>
   );
 }
