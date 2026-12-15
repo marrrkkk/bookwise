@@ -15,8 +15,20 @@ function nonEmpty(value: string | undefined): string | undefined {
 let cachedPublicEnv: PublicEnv | undefined;
 
 export function getPublicEnv(): PublicEnv {
-  cachedPublicEnv ??= {
-    NEXT_PUBLIC_SUPABASE_URL: nonEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL),
+  if (cachedPublicEnv !== undefined) {
+    return cachedPublicEnv;
+  }
+  const url = nonEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  if (url !== undefined) {
+    try {
+      new URL(url);
+    } catch {
+      // Field name only, never the value (same contract as lib/config/env).
+      throw new Error('Invalid environment variables: NEXT_PUBLIC_SUPABASE_URL');
+    }
+  }
+  cachedPublicEnv = {
+    NEXT_PUBLIC_SUPABASE_URL: url,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: nonEmpty(
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     ),
