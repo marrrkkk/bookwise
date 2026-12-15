@@ -174,8 +174,16 @@ describe('withTenant', () => {
         `);
       });
     } catch (error) {
-      const err = error as { code?: string; message?: string };
-      caught = { code: err.code, message: err.message ?? String(error) };
+      let pg: { code?: string; message?: string } = error as never;
+      for (let hop = 0; hop < 3 && !pg.code; hop += 1) {
+        const next = (pg as { cause?: unknown }).cause as
+          | { code?: string; message?: string }
+          | undefined;
+        if (!next) break;
+        pg = next;
+      }
+      // drizzle wraps PG errors in .cause; the PG error carries code 42501.
+      caught = { code: pg.code, message: pg.message ?? String(error) };
     }
     expect(caught?.code).toBe('42501');
     expect(caught?.message).toContain('row-level security');
