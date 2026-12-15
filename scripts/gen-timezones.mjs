@@ -58,8 +58,7 @@ function formatInterval(value) {
     const minutes = num(value.minutes);
     const seconds = num(value.seconds) + num(value.milliseconds) / 1000;
     const pad = (n) => String(Math.abs(n)).padStart(2, '0');
-    const sign =
-      hours < 0 || minutes < 0 || seconds < 0 ? '-' : '';
+    const sign = hours < 0 || minutes < 0 || seconds < 0 ? '-' : '';
     const secText = Number.isInteger(seconds)
       ? pad(seconds)
       : Math.abs(seconds).toFixed(3).padStart(6, '0');
