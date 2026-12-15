@@ -263,7 +263,7 @@ component needs a `dark:` variant for colour.
 | `bg-active` | `neutral-4` | `neutral-5` |
 | `bg-selected` | `brand-3` | `brand-4` |
 | `bg-inverse` | `neutral-12` | `neutral-12` |
-| `bg-scrim` | alpha black 40% | alpha black 60% |
+| `bg-scrim` | `neutral-12` @ 40% | alpha black 60% |
 | `bg-skeleton` | `neutral-3` | `neutral-3` |
 | `text-primary` | `neutral-12` | `neutral-12` |
 | `text-secondary` | `neutral-11` | `neutral-11` |
@@ -273,7 +273,7 @@ component needs a `dark:` variant for colour.
 | `accent-solid` | `brand-9` | `brand-9` |
 | `border-subtle` | `neutral-6` | `neutral-6` |
 | `border-default` | `neutral-7` | `neutral-7` |
-| `border-focus` | `brand-8` | `brand-8` |
+| `border-focus` | `brand-9` | `brand-9` |
 | `shadow-sm` | `0 1px 2px oklch(0% 0 0 / 0.06)` | not used |
 | `shadow-lg` | `0 8px 24px oklch(0% 0 0 / 0.10)` | `0 8px 24px oklch(0% 0 0 / 0.55)` |
 

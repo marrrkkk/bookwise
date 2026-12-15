@@ -3,7 +3,7 @@
 // the script's output, diff-checked in CI (Task 4); the blueprint section 8
 // printed ratios are stale estimates and are not asserted here.
 // border-default is the section 8.1 exception: gated via the focus-ring
-// checks below, not on its own ratio (about 1.6 / 1.9 at required 3.0).
+// checks below, not on its own ratio (about 1.7 / 2.0 at required 3.0).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
