@@ -88,10 +88,12 @@ describe('0001 extensions and schemas', () => {
     `;
     expect(schemas[0]?.present).toBe(true);
 
-    const privileges = await sql<{
-      public_usage: boolean;
-      authenticated_usage: boolean;
-    }[]>`
+    const privileges = await sql<
+      {
+        public_usage: boolean;
+        authenticated_usage: boolean;
+      }[]
+    >`
       select
         has_schema_privilege('public', 'private', 'USAGE') as public_usage,
         has_schema_privilege('authenticated', 'private', 'USAGE')
