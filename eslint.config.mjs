@@ -1,0 +1,194 @@
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import tseslint from 'typescript-eslint';
+import bookwise from './tools/eslint/bookwise.mjs';
+
+// tests/lint/** appears in the rule blocks below only so the found-08..13
+// fixtures exercise the real config via scripts/lint-fixtures.mjs; the main
+// `lint` script never passes tests/, so fixtures cannot break real linting.
+const uiFiles = [
+  'app/**/*.{ts,tsx}',
+  'components/**/*.{ts,tsx}',
+  'tests/lint/**/*.{ts,tsx}',
+];
+
+// lib/db sources as written in an import: alias, ../lib/db, sibling ../db, ./lib/db.
+const dbImportPatterns = [
+  { regex: '^(@/)?lib/db(/.*)?$' },
+  { regex: '^(\\.\\./)+lib/db(/.*)?$' },
+  { regex: '^\\.\\./db(/.*)?$' },
+  { regex: '^\\./lib/db(/.*)?$' },
+];
+
+export default [
+  {
+    ignores: [
+      'node_modules/**',
+      '.next/**',
+      'storybook-static/**',
+      '.playwright/**',
+      'coverage/**',
+      '.superpowers/**',
+    ],
+  },
+  {
+    files: ['**/*.{js,mjs,ts,tsx}'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      // Espree+JSX for js/mjs; .ts/.tsx files get the TS parser in the next block.
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    plugins: {
+      'jsx-a11y': jsxA11y,
+      bookwise,
+    },
+    rules: {
+      'jsx-a11y/alt-text': 'error',
+      'jsx-a11y/anchor-has-content': 'error',
+      'jsx-a11y/heading-has-content': 'error',
+      'jsx-a11y/no-autofocus': 'error',
+    },
+  },
+  {
+    // TypeScript syntax parsing only — no type-aware/projectService rules;
+    // all Bookwise rules are AST/syntax rules. Espree stays for js/mjs above.
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      parser: tseslint.parser,
+    },
+  },
+  {
+    // found-08 arbitrary values, found-09 literal/palette colours,
+    // inline style colour, <img>, service-role key (10-frontend-architecture §4.3, §1).
+    // Literal className strings only; template-literal classNames are a known gap.
+    files: uiFiles,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='className'] Literal[value=/-\\[/]",
+          message:
+            'Arbitrary Tailwind values (p-[13px]) escape the token scale (found-08).',
+        },
+        {
+          selector: "JSXAttribute[name.name='className'] Literal[value=/#[0-9a-fA-F]{3,8}/]",
+          message: 'Literal hex colours escape the semantic tokens (found-09).',
+        },
+        {
+          selector:
+            "JSXAttribute[name.name='className'] Literal[value=/(bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|accent|divide|placeholder|caret)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand)-\\d{1,3}/]",
+          message: 'Palette colours (text-red-500) escape the semantic tokens (found-09).',
+        },
+        {
+          selector:
+            "JSXAttribute[name.name='style'] Property[key.name=/^(color|backgroundColor|borderColor)$/]",
+          message: 'Inline style colours escape the semantic tokens.',
+        },
+        {
+          selector: "JSXIdentifier[name='img']",
+          message: 'Use next/image instead of <img>.',
+        },
+        {
+          selector: "Identifier[name='SUPABASE_SERVICE_ROLE_KEY']",
+          message: 'The service-role key must never reach components or app code.',
+        },
+      ],
+      'bookwise/icon-only-button-aria-label': 'error',
+      'bookwise/require-autocomplete': 'error',
+    },
+  },
+  {
+    // found-12: Temporal only in domain/format code.
+    files: [
+      'lib/domain/**/*.{ts,tsx}',
+      'lib/format/**/*.{ts,tsx}',
+      'tests/lint/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'Date',
+          message: 'Use Temporal in lib/domain and lib/format (found-12).',
+        },
+      ],
+    },
+  },
+  {
+    // Components: never app/** or lib/actions/** (10-frontend-architecture §1),
+    // plus the lib/db allow-list (found-13).
+    files: ['components/**/*.{ts,tsx}', 'tests/lint/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...dbImportPatterns,
+            { regex: '^(@/)?app(/.*)?$' },
+            { regex: '^(\\.\\./)+app(/.*)?$' },
+            { regex: '^(@/)?lib/actions(/.*)?$' },
+            { regex: '^(\\.\\./)+lib/actions(/.*)?$' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // App: lib/db allow-list only (found-13).
+    files: ['app/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: dbImportPatterns }],
+    },
+  },
+  {
+    // lib/**: lib/db allow-list only (found-13); domain block below is a superset.
+    files: ['lib/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: dbImportPatterns }],
+    },
+  },
+  {
+    // Domain: framework-free (10-frontend-architecture §1) + lib/db allow-list.
+    files: ['lib/domain/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...dbImportPatterns,
+            { regex: '^(next|react|react-dom)(/.*)?$' },
+            { regex: '^(@/)?(components|app)(/.*)?$' },
+            { regex: '^(\\.\\./)+(components|app)(/.*)?$' },
+            { regex: '^(@/)?lib/integrations(/.*)?$' },
+            { regex: '^(\\.\\./)+lib/integrations(/.*)?$' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // lib/db allow-list: lib/db and lib/jobs may import lib/db.
+    files: ['lib/db/**/*.{ts,tsx}', 'lib/jobs/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': 'off',
+    },
+  },
+  {
+    // Money maths on *_minor values only inside lib/domain/money (T6).
+    files: [
+      'app/**/*.{ts,tsx}',
+      'components/**/*.{ts,tsx}',
+      'lib/**/*.{ts,tsx}',
+      'tests/lint/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'bookwise/no-money-math-outside-domain': 'error',
+    },
+  },
+  {
+    files: ['lib/domain/money/**/*.{ts,tsx}'],
+    rules: {
+      'bookwise/no-money-math-outside-domain': 'off',
+    },
+  },
+];

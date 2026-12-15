@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.local
+.pgdata/
+.playwright/
+coverage/
+.superpowers/
+.next/
+storybook-static/

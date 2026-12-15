@@ -1,0 +1,39 @@
+{
+  "name": "Bookwise",
+  // No `image` and no `dockerfile`: GitHub's default Linux image applies, which
+  // is *not* counted toward the storage quota ([S-24]). Node comes from .nvmrc
+  // in postCreateCommand, so the runtime is pinned by the repository.
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  "containerEnv": {
+    "NODE_OPTIONS": "--max-old-space-size=3072",
+    "PGDATA": "/workspaces/.pgdata",
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspaces/.playwright"
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "postAttachCommand": "bash .devcontainer/attach.sh",
+  "forwardPorts": [3000, 6006, 5432],
+  "portsAttributes": {
+    "3000": { "label": "Bookwise", "onAutoForward": "openBrowser", "visibility": "public" },
+    "6006": { "label": "Storybook", "onAutoForward": "silent", "visibility": "private" },
+    "5432": { "label": "Postgres", "onAutoForward": "ignore", "visibility": "private" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "typescript.tsdk": "node_modules/typescript/lib"
+      }
+    }
+  },
+  "remoteUser": "codespace"
+}
