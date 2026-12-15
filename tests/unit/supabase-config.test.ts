@@ -28,7 +28,9 @@ afterEach(() => {
   }
 });
 
-async function loadConfig(vars: Partial<Record<(typeof KEYS)[number], string>>) {
+async function loadConfig(
+  vars: Partial<Record<(typeof KEYS)[number], string>>,
+) {
   vi.resetModules();
   for (const key of KEYS) {
     const value = vars[key];

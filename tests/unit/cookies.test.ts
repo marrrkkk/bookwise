@@ -37,9 +37,9 @@ describe('mergeSetCookiesIntoHeader', () => {
   });
 
   it('preserves values containing = (base64 padding)', () => {
-    expect(
-      mergeSetCookiesIntoHeader('t=old', ['t=ab+c==; Path=/']),
-    ).toBe('t=ab+c==');
+    expect(mergeSetCookiesIntoHeader('t=old', ['t=ab+c==; Path=/'])).toBe(
+      't=ab+c==',
+    );
   });
 
   it('applies multiple set-cookies deterministically', () => {

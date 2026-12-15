@@ -107,9 +107,9 @@ describe('SupabaseAuthPort adapter (stubbed client)', () => {
       exchangeCalls: [],
       exchangeError: 'invalid code',
     });
-    await expect(failPort.exchangeCodeForSession('bad-code')).resolves.toEqual(
-      { error: 'invalid code' },
-    );
+    await expect(failPort.exchangeCodeForSession('bad-code')).resolves.toEqual({
+      error: 'invalid code',
+    });
   });
 
   it('getUser maps the verified user through the factory seam', async () => {
