@@ -220,7 +220,7 @@ export async function createLocation(
        ${input.city ?? null}, ${input.region ?? null},
        ${input.postalCode ?? null}, ${input.countryCode ?? null},
        ${input.phone ?? null}, ${input.email ?? null},
-       ${validated.hours}::jsonb)
+       ${JSON.stringify(validated.hours)}::jsonb)
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
   const locationId = inserted[0]?.id;
@@ -260,7 +260,7 @@ export async function updateLocation(
            country_code = ${input.countryCode ?? null},
            phone = ${input.phone ?? null},
            email = ${input.email ?? null},
-           hours = ${normalizedHours}::jsonb
+           hours = ${JSON.stringify(normalizedHours)}::jsonb
      where id = ${input.locationId} and tenant_id = ${ctx.tenantId}
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
