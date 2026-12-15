@@ -36,10 +36,6 @@ const nextConfig = {
   images: {
     formats: ['image/avif', 'image/webp'],
   },
-  // Cap Turbopack memory in the 2-core codespace so dev is not SIGKILLed (04 6.2).
-  turbopack: {
-    memoryLimit: 2048,
-  },
   async headers() {
     return [
       {

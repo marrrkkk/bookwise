@@ -331,7 +331,9 @@ runs eleven minutes. Running it in the codespace is for the phase gate, not for 
 ```js
 /** @type {import('next').NextConfig} */
 module.exports = {
-  experimental: { turbo: { memoryLimit: 2_048 } },
+  // Next 16 dev must never rewrite repo files: its AGENTS.md generation stays off (verified 15 Dec 2026).
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   webpack(config, { dev }) {
     if (dev) config.cache = { type: 'filesystem', maxMemoryGenerations: 1 };
     return config;
@@ -340,7 +342,10 @@ module.exports = {
 ```
 
 The default dev server can grow past 3 GB in a 2-core container with 8 GB and a Postgres beside it. The cap is what
-stops a `SIGKILL` mid-edit, which costs more time than it saves.
+stops a `SIGKILL` mid-edit, which costs more time than it saves. In Next 16 the Turbopack `memoryLimit` key no
+longer exists (unrecognized-key warning on 16.5, verified 15 Dec 2026); the operative cap is
+`NODE_OPTIONS=--max-old-space-size=3072` in `.devcontainer/devcontainer.json` `containerEnv`, plus the webpack
+filesystem-cache bound above for `--webpack` dev runs.
 
 ---
 
