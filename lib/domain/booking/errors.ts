@@ -1,0 +1,64 @@
+// Booking failures that cross to actions/UI. Codes mirror the workflow
+// failure table (07-workflows/01 §6.5): slot_taken is owned by the
+// scheduling domain (SlotUnavailableError, code 'SLOT_TAKEN') and is NOT
+// re-wrapped here; this union covers the outcomes booking itself raises.
+export type BookingErrorCode =
+  | 'SLOT_TAKEN'
+  | 'PAYMENT_REQUIRED'
+  | 'CLASS_FULL'
+  | 'GUEST_BOOKING_DISABLED'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'VALIDATION';
+
+// One alternative for a lost slot: an instant and, when a concrete staff
+// member was resolved, who is free then (null for an 'any' collapse).
+export interface SlotAlternative {
+  startAt: string;
+  staffProfileId: string | null;
+}
+
+export class BookingError extends Error {
+  readonly code: BookingErrorCode;
+  readonly alternatives?: SlotAlternative[];
+
+  constructor(
+    code: BookingErrorCode,
+    message: string,
+    alternatives?: SlotAlternative[],
+  ) {
+    super(message);
+    this.name = 'BookingError';
+    this.code = code;
+    this.alternatives = alternatives;
+  }
+}
+
+// Drizzle wraps PG errors in .cause; walk the chain for the SQLSTATE
+// (pattern from lib/domain/tenancy/createTenant.ts).
+export function pgSqlState(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let hop = 0; hop < 5 && current; hop += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string') {
+      return code;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+// The deepest message in the cause chain is the database's own wording
+// (e.g. the class capacity trigger's 'class session is full').
+export function pgErrorMessage(error: unknown): string {
+  let current: unknown = error;
+  let message = '';
+  for (let hop = 0; hop < 5 && current; hop += 1) {
+    const text = (current as { message?: unknown }).message;
+    if (typeof text === 'string' && text !== '') {
+      message = text;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return message === '' ? String(error) : message;
+}
