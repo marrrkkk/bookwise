@@ -11,7 +11,10 @@ import { cn } from './cn';
 // aria-invalid is normally set by Field; `invalid` here only drives
 // the danger border (a caller-passed aria-invalid still wins via
 // the props spread below).
-export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+// Omit<'prefix'>: the HTML prefix attribute (string) collides with
+// the ReactNode prefix slot below.
+export interface InputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
   prefix?: ReactNode;
   suffix?: ReactNode;
   invalid?: boolean;

@@ -40,8 +40,11 @@ describe('auth screens render (P8)', () => {
     expect(html).toContain('Sign in');
     expect(html).toContain('for="email"');
     expect(html).toContain('for="password"');
-    expect(html).toContain('autocomplete="email"');
-    expect(html).toContain('autocomplete="current-password"');
+    expect(html).toMatch(/autocomplete="email"/i);
+    // React DOM server renders autoComplete camelCase into string
+    // markup; the browser DOM property (lowercase) is authoritative,
+    // hence case-insensitive autocomplete assertions below.
+    expect(html).toMatch(/autocomplete="current-password"/i);
     expect(html).toContain('Continue with Google');
     expect(html).toContain('Forgot your password?');
   });
@@ -65,9 +68,9 @@ describe('auth screens render (P8)', () => {
       createElement(SignupForm, { signUpAction: vi.fn(okSignup) }),
     );
     expect(html).toContain('Create your account');
-    expect(html).toContain('autocomplete="name"');
-    expect(html).toContain('autocomplete="email"');
-    expect(html).toContain('autocomplete="new-password"');
+    expect(html).toMatch(/autocomplete="name"/i);
+    expect(html).toMatch(/autocomplete="email"/i);
+    expect(html).toMatch(/autocomplete="new-password"/i);
     expect(html).toContain('At least 8 characters.');
   });
 
@@ -78,7 +81,7 @@ describe('auth screens render (P8)', () => {
       }),
     );
     expect(html).toContain('Reset your password');
-    expect(html).toContain('autocomplete="email"');
+    expect(html).toMatch(/autocomplete="email"/i);
     expect(html).toContain('Send reset link');
   });
 
