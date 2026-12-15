@@ -690,7 +690,8 @@ export async function rescheduleByTokenHandler(
       if (isSlotTaken(error)) {
         // The new slot's neighbourhood, priced from the appointment
         // the token owns (service/location are snapshot fields there).
-        const view = ownedView;
+        // Widen: TS narrows closure-assigned lets to their initializer.
+        const view: ManageView | null = ownedView;
         if (!view) {
           return { ok: false, code: 'slot_taken', message: SLOT_TAKEN_MESSAGE };
         }
