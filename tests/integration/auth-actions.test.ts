@@ -758,8 +758,7 @@ describe('inviteMemberHandler gates (fix round 1)', () => {
     const readonlyMember = await insertMember(ws, 'readonly');
     const result = await inviteMemberHandler(
       {
-        resolveContext: async () =>
-          ctxFor(ws, readonlyMember, 'readonly'),
+        resolveContext: async () => ctxFor(ws, readonlyMember, 'readonly'),
       },
       { email: 'not-an-email', role: 'bogus-role' },
     );
@@ -819,9 +818,12 @@ describe('inviteMemberHandler gates (fix round 1)', () => {
 describe('createTenantHandler (fix round 1)', () => {
   it('no authenticated user + invalid payload -> unauthenticated BEFORE parse', async () => {
     const fake = makeFakePort(); // getUser() returns null
-    const result = await createTenantHandler({ port: fake.port }, {
-      bogus: true,
-    });
+    const result = await createTenantHandler(
+      { port: fake.port },
+      {
+        bogus: true,
+      },
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe('unauthenticated');
