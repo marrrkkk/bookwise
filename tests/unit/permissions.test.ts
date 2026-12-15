@@ -145,8 +145,8 @@ describe('auth-01 permission matrix', () => {
       writePatterns.some((pattern) => capability.includes(pattern)),
     );
     expect(writeCapabilities.length).toBeGreaterThan(0);
-    const readonlyWrite = capabilitiesForRole('readonly').filter(
-      (capability) => writeCapabilities.includes(capability),
+    const readonlyWrite = capabilitiesForRole('readonly').filter((capability) =>
+      writeCapabilities.includes(capability),
     );
     expect(readonlyWrite).toEqual([]);
     for (const capability of capabilitiesForRole('readonly')) {
@@ -176,9 +176,7 @@ describe('auth-01 permission matrix', () => {
   it('auth-01 ALL_CAPABILITIES is the sorted unique union', () => {
     expect(new Set(ALL_CAPABILITIES).size).toBe(ALL_CAPABILITIES.length);
     expect([...ALL_CAPABILITIES]).toEqual([...ALL_CAPABILITIES].sort());
-    const union = new Set(
-      ROLES.flatMap((role) => CAPABILITIES_BY_ROLE[role]),
-    );
+    const union = new Set(ROLES.flatMap((role) => CAPABILITIES_BY_ROLE[role]));
     expect(new Set(ALL_CAPABILITIES)).toEqual(union);
     expect(ALL_CAPABILITIES).toHaveLength(35);
   });

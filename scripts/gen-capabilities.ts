@@ -21,9 +21,7 @@ function sqlString(value: string): string {
  * `array[...]::text[]` per branch, `else '{}'::text[]` fallback.
  * Deterministic: one role per line; the file ends with a single newline.
  */
-export function generateSql(
-  matrix: Record<Role, readonly string[]>,
-): string {
+export function generateSql(matrix: Record<Role, readonly string[]>): string {
   const lines: string[] = [
     HEADER,
     'create or replace function private.capabilities_for_role(p_role public.member_role)',
@@ -87,7 +85,9 @@ export function main(): number {
       );
       return 1;
     }
-    console.log(`${summary} -> OK (supabase/capabilities.generated.sql in sync)`);
+    console.log(
+      `${summary} -> OK (supabase/capabilities.generated.sql in sync)`,
+    );
     return 0;
   }
 
