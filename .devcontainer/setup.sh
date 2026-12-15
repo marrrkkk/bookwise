@@ -19,12 +19,9 @@ npm ci
 # 4. Chromium only: 180 MB instead of 600 MB
 npx playwright install --with-deps chromium
 
-# 5. The database, if it does not exist yet (Task 3 lands db-init.sh; skip until then)
-if [ -f scripts/db-init.sh ]; then
-  bash scripts/db-init.sh
-else
-  echo "Skipping db-init: scripts/db-init.sh not present yet (Task 3)."
-fi
+# 5. The database: cluster, Supabase roles, bookwise DB, extensions
+#    (db-init also ensures .env.local carries DATABASE_URL)
+bash scripts/db-init.sh
 
 # 6. The environment file, with no secrets in the repository
 [ -f .env.local ] || cp .env.example .env.local

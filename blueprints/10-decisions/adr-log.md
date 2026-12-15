@@ -398,7 +398,7 @@ reference is committed, and no more than ten consecutive words of a reference's 
 
 ## ADR-0021 · Editor-only low-resource laptop, and stack floors at the latest versions
 
-**Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** npm registry `latest`, nodejs.org, postgresql.org,
+**Status:** Accepted, superseded **in part** by ADR-0022 and ADR-0023 (TypeScript and ESLint floors) · **Date:** 15 December 2026 · **Evidence:** npm registry `latest`, nodejs.org, postgresql.org,
 Stripe docs (checked 15 December 2026); `[S-23]`, `[S-24]`
 
 **Context.** ADR-0019 assumed the build runs from a phone with no laptop at all. The working machine is now a
