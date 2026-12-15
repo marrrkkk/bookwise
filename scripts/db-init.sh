@@ -30,7 +30,7 @@ SQL
 psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d postgres <<'SQL'
   do $$ begin
     if not exists (select 1 from pg_database where datname = 'bookwise') then
-      perform dblink_exec('dbname=postgres', 'create database bookwise');
+      perform dblink_exec('host=127.0.0.1 dbname=postgres', 'create database bookwise');
     end if;
   end $$;
 SQL
