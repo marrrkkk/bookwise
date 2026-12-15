@@ -45,8 +45,7 @@ const iconOnlyButton = {
           if (n.type === 'JSXText') return n.value.trim() !== '';
           if (n.type === 'JSXExpressionContainer')
             return n.expression.type !== 'JSXEmptyExpression';
-          if (Array.isArray(n.children))
-            return n.children.some(subtreeHasText);
+          if (Array.isArray(n.children)) return n.children.some(subtreeHasText);
           return false;
         };
         const hasText = node.children.some(subtreeHasText);

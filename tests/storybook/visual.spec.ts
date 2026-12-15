@@ -44,7 +44,13 @@ if (index.error !== null) {
       );
     });
   }
-  for (const title of ['UI/Button', 'UI/Input', 'UI/Card', 'UI/Avatar', 'UI/Badge']) {
+  for (const title of [
+    'UI/Button',
+    'UI/Input',
+    'UI/Card',
+    'UI/Avatar',
+    'UI/Badge',
+  ]) {
     const entry = representativeStory(entries, title);
     if (!entry) {
       continue;

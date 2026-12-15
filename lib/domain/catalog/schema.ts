@@ -115,9 +115,7 @@ const serviceFields = {
   name: z.string().trim().min(1).max(120),
   slug: serviceSlug.optional(),
   description: nullableText(2000),
-  imageUrl: z
-    .union([z.string().trim().max(2048), z.null()])
-    .optional(),
+  imageUrl: z.union([z.string().trim().max(2048), z.null()]).optional(),
   color: z.union([z.enum(STAFF_COLORS), z.null()]).optional(),
   kind: z.enum(SERVICE_KINDS).optional(),
   durationMinutes,
@@ -129,20 +127,14 @@ const serviceFields = {
     .optional(),
   taxInclusive: z.boolean().optional(),
   visibility: z.enum(SERVICE_VISIBILITIES).optional(),
-  minNoticeMinutes: z
-    .union([z.number().int().min(0), z.null()])
-    .optional(),
+  minNoticeMinutes: z.union([z.number().int().min(0), z.null()]).optional(),
   maxAdvanceDays: z
     .union([z.number().int().min(1).max(730), z.null()])
     .optional(),
-  maxPerClientPerDay: z
-    .union([z.number().int().min(1), z.null()])
-    .optional(),
+  maxPerClientPerDay: z.union([z.number().int().min(1), z.null()]).optional(),
   requiresApproval: z.boolean().optional(),
   depositMode: z.enum(DEPOSIT_MODES).optional(),
-  depositValueMinor: z
-    .union([z.number().int().min(0), z.null()])
-    .optional(),
+  depositValueMinor: z.union([z.number().int().min(0), z.null()]).optional(),
   depositPercentBps: z
     .union([z.number().int().min(0).max(10000), z.null()])
     .optional(),
@@ -283,16 +275,15 @@ export const setServiceStaffInput = z.strictObject({
         durationMinutes: z
           .union([z.number().int().min(5).max(1440), z.null()])
           .optional(),
-        priceMinor: z
-          .union([z.number().int().min(0), z.null()])
-          .optional(),
+        priceMinor: z.union([z.number().int().min(0), z.null()]).optional(),
         isAvailable: z.boolean().optional(),
       }),
     )
     .max(500),
 });
 export type SetServiceStaffInput = z.infer<typeof setServiceStaffInput>;
-export type ServiceStaffAssignment = SetServiceStaffInput['assignments'][number];
+export type ServiceStaffAssignment =
+  SetServiceStaffInput['assignments'][number];
 
 export const setServiceResourcesInput = z.strictObject({
   serviceId: z.string().trim().min(1),
@@ -305,9 +296,7 @@ export const setServiceResourcesInput = z.strictObject({
     )
     .max(500),
 });
-export type SetServiceResourcesInput = z.infer<
-  typeof setServiceResourcesInput
->;
+export type SetServiceResourcesInput = z.infer<typeof setServiceResourcesInput>;
 
 export const setServiceAddonsInput = z.strictObject({
   serviceId: z.string().trim().min(1),

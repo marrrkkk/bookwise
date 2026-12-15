@@ -1,9 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { TenantContext } from '../tenancy/context';
-import {
-  InvalidReferenceError,
-  NotFoundError,
-} from '../tenancy/errors';
+import { InvalidReferenceError, NotFoundError } from '../tenancy/errors';
 import { getTenantCurrencyExponent } from './createService';
 import { getService } from './services';
 import { InvalidPriceError, toMinorUnits } from './pricing';

@@ -1,8 +1,14 @@
 import { cookies } from 'next/headers';
-import { applyTemplateAction, createServiceAction } from '@/lib/actions/onboarding';
+import {
+  applyTemplateAction,
+  createServiceAction,
+} from '@/lib/actions/onboarding';
 import { inviteMemberAction } from '@/lib/actions/team';
 import { createTenantAction } from '@/lib/actions/tenancy';
-import { createLocationAction, updateLocationAction } from '@/lib/actions/settings';
+import {
+  createLocationAction,
+  updateLocationAction,
+} from '@/lib/actions/settings';
 import { loadOnboardingPageData } from '@/lib/actions/handlers';
 import { getServerEnv } from '@/lib/config/env';
 import {
@@ -72,7 +78,9 @@ export default async function OnboardingPage({
   }
 
   const parsedStep =
-    stepRaw === 'done' ? 'done' : Math.min(5, Math.max(1, Number(stepRaw) || 1));
+    stepRaw === 'done'
+      ? 'done'
+      : Math.min(5, Math.max(1, Number(stepRaw) || 1));
   const derived = deriveOnboardingProgress(loaded.data.facts, cookieState);
 
   return (

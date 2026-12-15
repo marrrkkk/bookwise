@@ -230,9 +230,7 @@ export function createSupabaseAuthPort(
       if (error || !data) {
         return { data: null, error: error?.message ?? 'Enroll failed' };
       }
-      const totp = data.totp as
-        | { secret?: string; uri?: string }
-        | undefined;
+      const totp = data.totp as { secret?: string; uri?: string } | undefined;
       if (!totp?.secret || !totp?.uri) {
         return { data: null, error: 'Enroll returned no secret' };
       }

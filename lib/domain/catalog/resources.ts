@@ -1,9 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { TenantContext } from '../tenancy/context';
-import {
-  InvalidReferenceError,
-  NotFoundError,
-} from '../tenancy/errors';
+import { InvalidReferenceError, NotFoundError } from '../tenancy/errors';
 import { getService } from './services';
 import type {
   CreateResourceInput,
@@ -230,7 +227,9 @@ export async function setServiceResources(
   await ctx.db.execute(sql`
     delete from public.service_resources where service_id = ${serviceId}
   `);
-  const byId = new Map(links.map((link) => [link.resourceId, link.requirement]));
+  const byId = new Map(
+    links.map((link) => [link.resourceId, link.requirement]),
+  );
   for (const resourceId of uniqueIds) {
     await ctx.db.execute(sql`
       insert into public.service_resources (service_id, resource_id, requirement)

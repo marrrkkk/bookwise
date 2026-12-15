@@ -62,7 +62,9 @@ export function BookingSettingsForm({
   const [pending, startTransition] = useTransition();
 
   const defaults: FormValues = {
-    slotGranularityMinutes: String(settings.slotGranularityMinutes) as FormValues['slotGranularityMinutes'],
+    slotGranularityMinutes: String(
+      settings.slotGranularityMinutes,
+    ) as FormValues['slotGranularityMinutes'],
     minNoticeMinutes: settings.minNoticeMinutes,
     maxAdvanceDays: settings.maxAdvanceDays,
     holdMinutes: settings.holdMinutes,
@@ -117,7 +119,9 @@ export function BookingSettingsForm({
       ['showUnavailableSlots', FIELD_LABELS.showUnavailableSlots as string],
       ['allowGuestBooking', FIELD_LABELS.allowGuestBooking as string],
     ];
-    return diff.filter(([field]) => values[field] !== defaults[field]).map(([, label]) => label);
+    return diff
+      .filter(([field]) => values[field] !== defaults[field])
+      .map(([, label]) => label);
   }
 
   function onSubmit(values: FormValues) {
@@ -153,7 +157,11 @@ export function BookingSettingsForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+    >
       {formError ? <Alert variant="danger">{formError}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
 
@@ -168,7 +176,10 @@ export function BookingSettingsForm({
         }
         error={errors.slotGranularityMinutes?.message}
       >
-        <Select id="booking-granularity" {...register('slotGranularityMinutes')}>
+        <Select
+          id="booking-granularity"
+          {...register('slotGranularityMinutes')}
+        >
           {GRANULARITIES.map((value) => (
             <option key={value} value={String(value)}>
               Every {value} minutes
@@ -189,7 +200,13 @@ export function BookingSettingsForm({
           }
           error={errors.minNoticeMinutes?.message}
         >
-          <Input id="booking-minnotice" type="number" min={0} inputMode="numeric" {...register('minNoticeMinutes', { valueAsNumber: true })} />
+          <Input
+            id="booking-minnotice"
+            type="number"
+            min={0}
+            inputMode="numeric"
+            {...register('minNoticeMinutes', { valueAsNumber: true })}
+          />
         </Field>
         <Field
           id="booking-maxadvance"
@@ -198,7 +215,14 @@ export function BookingSettingsForm({
           helper="How far ahead clients can book."
           error={errors.maxAdvanceDays?.message}
         >
-          <Input id="booking-maxadvance" type="number" min={1} max={730} inputMode="numeric" {...register('maxAdvanceDays', { valueAsNumber: true })} />
+          <Input
+            id="booking-maxadvance"
+            type="number"
+            min={1}
+            max={730}
+            inputMode="numeric"
+            {...register('maxAdvanceDays', { valueAsNumber: true })}
+          />
         </Field>
       </div>
 
@@ -218,7 +242,9 @@ export function BookingSettingsForm({
         description="Clients see which times are taken."
         checked={showUnavailable}
         onCheckedChange={(checked) =>
-          setValue('showUnavailableSlots', checked === true, { shouldDirty: true })
+          setValue('showUnavailableSlots', checked === true, {
+            shouldDirty: true,
+          })
         }
       />
 
@@ -244,9 +270,9 @@ export function BookingSettingsForm({
         {pendingGuestOff ? (
           <Alert variant="warning" title="Turn off guest booking?">
             <p>
-              Clients will have to create an account before they can
-              book. Most businesses lose bookings this way, and we
-              recommend leaving guest booking on.
+              Clients will have to create an account before they can book. Most
+              businesses lose bookings this way, and we recommend leaving guest
+              booking on.
             </p>
             <div className="mt-2 flex gap-2">
               <Button
@@ -280,12 +306,21 @@ export function BookingSettingsForm({
         helper="How long a time is held while a client completes a booking."
         error={errors.holdMinutes?.message}
       >
-        <Input id="booking-hold" type="number" min={5} max={30} inputMode="numeric" {...register('holdMinutes', { valueAsNumber: true })} />
+        <Input
+          id="booking-hold"
+          type="number"
+          min={5}
+          max={30}
+          inputMode="numeric"
+          {...register('holdMinutes', { valueAsNumber: true })}
+        />
       </Field>
 
       {isDirty ? (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-border-default bg-bg-surface px-4 py-3 shadow-md">
-          <p className="flex-1 text-sm font-medium text-text-primary">Unsaved changes</p>
+          <p className="flex-1 text-sm font-medium text-text-primary">
+            Unsaved changes
+          </p>
           <Button
             type="button"
             variant="secondary"

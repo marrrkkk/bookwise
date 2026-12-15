@@ -89,7 +89,10 @@ const createWorkspaceClientSchema = createTenantInput.extend({
     .string()
     .trim()
     .max(40)
-    .regex(/^([a-z0-9]+(?:-[a-z0-9]+)*)?$/, 'Use lowercase letters, numbers and hyphens')
+    .regex(
+      /^([a-z0-9]+(?:-[a-z0-9]+)*)?$/,
+      'Use lowercase letters, numbers and hyphens',
+    )
     .optional(),
 });
 
@@ -184,10 +187,7 @@ export function OnboardingForm(props: OnboardingFormProps) {
                   >
                     Back to setup
                   </Button>{' '}
-                  <Button
-                    type="button"
-                    onClick={() => router.push('/app')}
-                  >
+                  <Button type="button" onClick={() => router.push('/app')}>
                     Go to your workspace
                   </Button>
                 </div>
@@ -253,9 +253,7 @@ export function OnboardingForm(props: OnboardingFormProps) {
 
 interface StepProps extends OnboardingFormProps {
   pending: boolean;
-  startTransition: (
-    fn: () => void | Promise<void>,
-  ) => void;
+  startTransition: (fn: () => void | Promise<void>) => void;
 }
 
 function Step1Business({
@@ -286,19 +284,23 @@ function Step1Business({
         (referenceData.timeZones.includes('UTC')
           ? 'UTC'
           : (referenceData.timeZones[0] ?? '')),
-      currency: tenant?.currency ?? (referenceData.currencies[0]?.code ?? ''),
+      currency: tenant?.currency ?? referenceData.currencies[0]?.code ?? '',
       locale: tenant?.locale ?? 'en-US',
     },
   });
   const nameValue = watch('name');
   const slugValue = watch('slug');
-  const previewSlug = slugValue?.trim() ? slugValue.trim() : slugify(nameValue ?? '');
+  const previewSlug = slugValue?.trim()
+    ? slugValue.trim()
+    : slugify(nameValue ?? '');
 
   if (!tenantless && tenant) {
     return (
       <Card>
         <CardHeader>
-          <h1 className="text-2xl font-semibold text-text-primary">Your business</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">
+            Your business
+          </h1>
           <p className="text-sm text-text-secondary">
             This is the name on your booking page.
           </p>
@@ -352,7 +354,9 @@ function Step1Business({
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-2xl font-semibold text-text-primary">Your business</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">
+          Your business
+        </h1>
         <p className="text-sm text-text-secondary">
           This is the name on your booking page.
         </p>
@@ -364,8 +368,19 @@ function Step1Business({
           noValidate
           onSubmit={handleSubmit(onSubmit)}
         >
-          <Field id="ob-name" label="Business name" required error={errors.name?.message}>
-            <Input id="ob-name" type="text" autoComplete="organization" placeholder="Acme Barbers" {...register('name')} />
+          <Field
+            id="ob-name"
+            label="Business name"
+            required
+            error={errors.name?.message}
+          >
+            <Input
+              id="ob-name"
+              type="text"
+              autoComplete="organization"
+              placeholder="Acme Barbers"
+              {...register('name')}
+            />
           </Field>
           <Field
             id="ob-slug"
@@ -374,7 +389,13 @@ function Step1Business({
             helper={`Your booking page will be at /b/${previewSlug}. You can change it until your first booking, then it locks so client links keep working.`}
             error={errors.slug?.message}
           >
-            <Input id="ob-slug" type="text" autoComplete="off" placeholder={slugify(nameValue ?? '')} {...register('slug')} />
+            <Input
+              id="ob-slug"
+              type="text"
+              autoComplete="off"
+              placeholder={slugify(nameValue ?? '')}
+              {...register('slug')}
+            />
           </Field>
           <Field
             id="ob-timezone"
@@ -385,7 +406,9 @@ function Step1Business({
           >
             <Select id="ob-timezone" {...register('timezone')}>
               {referenceData.timeZones.map((zone) => (
-                <option key={zone} value={zone}>{zone}</option>
+                <option key={zone} value={zone}>
+                  {zone}
+                </option>
               ))}
             </Select>
           </Field>
@@ -404,7 +427,13 @@ function Step1Business({
               ))}
             </Select>
           </Field>
-          <Field id="ob-locale" label="Locale" required helper="Language and region, for example en-US." error={errors.locale?.message}>
+          <Field
+            id="ob-locale"
+            label="Locale"
+            required
+            helper="Language and region, for example en-US."
+            error={errors.locale?.message}
+          >
             <Input id="ob-locale" type="text" {...register('locale')} />
           </Field>
           <Button type="submit" loading={pending}>
@@ -443,7 +472,9 @@ function Step2Location({
         ? 'UTC'
         : (referenceData.timeZones[0] ?? '')),
   );
-  const [addressLine1, setAddressLine1] = useState(existing?.addressLine1 ?? '');
+  const [addressLine1, setAddressLine1] = useState(
+    existing?.addressLine1 ?? '',
+  );
   const [city, setCity] = useState(existing?.city ?? '');
   const [postalCode, setPostalCode] = useState(existing?.postalCode ?? '');
   const [countryCode, setCountryCode] = useState(existing?.countryCode ?? '');
@@ -461,9 +492,7 @@ function Step2Location({
       addressLine1: nullableOrNull(addressLine1),
       city: nullableOrNull(city),
       postalCode: nullableOrNull(postalCode),
-      countryCode: countryCode.trim()
-        ? countryCode.trim().toUpperCase()
-        : null,
+      countryCode: countryCode.trim() ? countryCode.trim().toUpperCase() : null,
       phone: nullableOrNull(phone),
       hours,
     };
@@ -486,7 +515,9 @@ function Step2Location({
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-2xl font-semibold text-text-primary">Where you work</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">
+          Where you work
+        </h1>
         <p className="text-sm text-text-secondary">
           Your hours here decide when you can be booked.
         </p>
@@ -498,36 +529,106 @@ function Step2Location({
             Location saved.
           </Alert>
         ) : null}
-        <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={onSubmit}>
+        <form
+          className="mt-4 flex flex-col gap-4"
+          noValidate
+          onSubmit={onSubmit}
+        >
           <Field id="loc-name" label="Location name" required>
-            <Input id="loc-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="loc-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </Field>
-          <Field id="loc-address" label="Address" required helper="Search is not available here — type the address; the free-text path is always available.">
-            <Input id="loc-address" type="text" autoComplete="street-address" value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} />
+          <Field
+            id="loc-address"
+            label="Address"
+            required
+            helper="Search is not available here — type the address; the free-text path is always available."
+          >
+            <Input
+              id="loc-address"
+              type="text"
+              autoComplete="street-address"
+              value={addressLine1}
+              onChange={(e) => setAddressLine1(e.target.value)}
+            />
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field id="loc-city" label="City">
-              <Input id="loc-city" type="text" autoComplete="address-level2" value={city} onChange={(e) => setCity(e.target.value)} />
+              <Input
+                id="loc-city"
+                type="text"
+                autoComplete="address-level2"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+              />
             </Field>
             <Field id="loc-postal" label="Postal code">
-              <Input id="loc-postal" type="text" autoComplete="postal-code" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} />
+              <Input
+                id="loc-postal"
+                type="text"
+                autoComplete="postal-code"
+                value={postalCode}
+                onChange={(e) => setPostalCode(e.target.value)}
+              />
             </Field>
-            <Field id="loc-country" label="Country code" helper="Two letters, for example GB.">
-              <Input id="loc-country" type="text" autoComplete="country" maxLength={2} value={countryCode} onChange={(e) => setCountryCode(e.target.value)} />
+            <Field
+              id="loc-country"
+              label="Country code"
+              helper="Two letters, for example GB."
+            >
+              <Input
+                id="loc-country"
+                type="text"
+                autoComplete="country"
+                maxLength={2}
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+              />
             </Field>
           </div>
           <Field id="loc-timezone" label="Time zone" required>
-            <Select id="loc-timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+            <Select
+              id="loc-timezone"
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+            >
               {referenceData.timeZones.map((zone) => (
-                <option key={zone} value={zone}>{zone}</option>
+                <option key={zone} value={zone}>
+                  {zone}
+                </option>
               ))}
             </Select>
           </Field>
-          <Field id="loc-phone" label="Phone" required helper="Shown on your booking page when there are no slots.">
-            <Input id="loc-phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Field
+            id="loc-phone"
+            label="Phone"
+            required
+            helper="Shown on your booking page when there are no slots."
+          >
+            <Input
+              id="loc-phone"
+              type="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
           </Field>
-          <Field id="loc-hours" label="Opening hours" required error={hoursError}>
-            <HoursEditor value={hours} onChange={setHours} idPrefix="loc-hours" disabled={pending} />
+          <Field
+            id="loc-hours"
+            label="Opening hours"
+            required
+            error={hoursError}
+          >
+            <HoursEditor
+              value={hours}
+              onChange={setHours}
+              idPrefix="loc-hours"
+              disabled={pending}
+            />
           </Field>
           <div className="flex items-center gap-2">
             <Button type="button" variant="secondary" onClick={onBack}>
@@ -630,7 +731,9 @@ function Step3Services({
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-2xl font-semibold text-text-primary">What you offer</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">
+          What you offer
+        </h1>
         <p className="text-sm text-text-secondary">
           You&apos;ll be bookable as soon as one service is published.
         </p>
@@ -679,22 +782,67 @@ function Step3Services({
               noValidate
               onSubmit={handleSubmit(onManualSubmit)}
             >
-              <Field id="svc-name" label="Service name" required error={errors.name?.message}>
+              <Field
+                id="svc-name"
+                label="Service name"
+                required
+                error={errors.name?.message}
+              >
                 <Input id="svc-name" type="text" {...register('name')} />
               </Field>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field id="svc-duration" label="Duration (minutes)" required error={errors.durationMinutes?.message}>
-                  <Input id="svc-duration" type="number" min={5} step={5} {...register('durationMinutes', { valueAsNumber: true })} />
+                <Field
+                  id="svc-duration"
+                  label="Duration (minutes)"
+                  required
+                  error={errors.durationMinutes?.message}
+                >
+                  <Input
+                    id="svc-duration"
+                    type="number"
+                    min={5}
+                    step={5}
+                    {...register('durationMinutes', { valueAsNumber: true })}
+                  />
                 </Field>
-                <Field id="svc-price" label="Price" required error={errors.priceMajor?.message}>
-                  <Input id="svc-price" type="text" inputMode="decimal" placeholder="45.00" {...register('priceMajor')} />
+                <Field
+                  id="svc-price"
+                  label="Price"
+                  required
+                  error={errors.priceMajor?.message}
+                >
+                  <Input
+                    id="svc-price"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="45.00"
+                    {...register('priceMajor')}
+                  />
                 </Field>
-                <Field id="svc-buffer" label="Buffer after (minutes)" error={errors.bufferAfterMinutes?.message}>
-                  <Input id="svc-buffer" type="number" min={0} step={5} {...register('bufferAfterMinutes', { valueAsNumber: true })} />
+                <Field
+                  id="svc-buffer"
+                  label="Buffer after (minutes)"
+                  error={errors.bufferAfterMinutes?.message}
+                >
+                  <Input
+                    id="svc-buffer"
+                    type="number"
+                    min={0}
+                    step={5}
+                    {...register('bufferAfterMinutes', { valueAsNumber: true })}
+                  />
                 </Field>
               </div>
-              <Field id="svc-category" label="Category (optional)" error={errors.categoryName?.message}>
-                <Input id="svc-category" type="text" {...register('categoryName')} />
+              <Field
+                id="svc-category"
+                label="Category (optional)"
+                error={errors.categoryName?.message}
+              >
+                <Input
+                  id="svc-category"
+                  type="text"
+                  {...register('categoryName')}
+                />
               </Field>
               <label className="flex items-center gap-2 text-sm text-text-primary">
                 <input type="checkbox" {...register('showOnBookingPage')} />
@@ -793,15 +941,40 @@ function Step4Invite({
           {formError ? <Alert variant="danger">{formError}</Alert> : null}
           {inviteLink ? (
             <div className="flex flex-col gap-3">
-              <Alert variant="success">Invitation created. Share this link:</Alert>
-              <CopyField id="invite-link" label="Invitation link" value={inviteLink} />
+              <Alert variant="success">
+                Invitation created. Share this link:
+              </Alert>
+              <CopyField
+                id="invite-link"
+                label="Invitation link"
+                value={inviteLink}
+              />
             </div>
           ) : (
-            <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit(onSubmit)}>
-              <Field id="inv-email" label="Email" required error={errors.email?.message}>
-                <Input id="inv-email" type="email" autoComplete="email" {...register('email')} />
+            <form
+              className="flex flex-col gap-4"
+              noValidate
+              onSubmit={handleSubmit(onSubmit)}
+            >
+              <Field
+                id="inv-email"
+                label="Email"
+                required
+                error={errors.email?.message}
+              >
+                <Input
+                  id="inv-email"
+                  type="email"
+                  autoComplete="email"
+                  {...register('email')}
+                />
               </Field>
-              <Field id="inv-role" label="Role" required error={errors.role?.message}>
+              <Field
+                id="inv-role"
+                label="Role"
+                required
+                error={errors.role?.message}
+              >
                 <Select id="inv-role" {...register('role')}>
                   {ROLES.map((role) => (
                     <option key={role} value={role}>

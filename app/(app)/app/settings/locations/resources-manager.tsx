@@ -88,7 +88,8 @@ export function ResourcesManager({
     return {
       name: state.name.trim(),
       kind: state.kind,
-      description: state.description.trim() === '' ? null : state.description.trim(),
+      description:
+        state.description.trim() === '' ? null : state.description.trim(),
     };
   }
 
@@ -158,7 +159,8 @@ export function ResourcesManager({
                     primary={resource.name}
                     secondary={
                       resource.description ??
-                      (KIND_LABELS[resource.kind] ?? resource.kind)
+                      KIND_LABELS[resource.kind] ??
+                      resource.kind
                     }
                     trailing={KIND_LABELS[resource.kind] ?? resource.kind}
                     chevron={false}
@@ -196,7 +198,11 @@ export function ResourcesManager({
                   </div>
                   {editingId === resource.id ? (
                     <div className="border-t border-border-subtle px-4 py-4">
-                      {fields(editState, setEditState, `edit-res-${resource.id}`)}
+                      {fields(
+                        editState,
+                        setEditState,
+                        `edit-res-${resource.id}`,
+                      )}
                       <div className="mt-4">
                         <Button
                           type="button"

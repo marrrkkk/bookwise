@@ -43,7 +43,10 @@ const ROLE_LABELS: Record<string, string> = {
   readonly: 'Read-only',
 };
 
-export function InviteDialog({ appUrl, inviteMemberAction }: InviteDialogProps) {
+export function InviteDialog({
+  appUrl,
+  inviteMemberAction,
+}: InviteDialogProps) {
   const [open, setOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -125,15 +128,29 @@ export function InviteDialog({ appUrl, inviteMemberAction }: InviteDialogProps) 
               onSubmit={handleSubmit(onSubmit)}
             >
               {formError ? <Alert variant="danger">{formError}</Alert> : null}
-              <Field id="invite-email" label="Email" required error={errors.email?.message}>
-                <Input id="invite-email" type="email" autoComplete="email" {...register('email')} />
+              <Field
+                id="invite-email"
+                label="Email"
+                required
+                error={errors.email?.message}
+              >
+                <Input
+                  id="invite-email"
+                  type="email"
+                  autoComplete="email"
+                  {...register('email')}
+                />
               </Field>
-              <Field id="inv-role" label="Role" required error={errors.role?.message}>
+              <Field
+                id="inv-role"
+                label="Role"
+                required
+                error={errors.role?.message}
+              >
                 <Select id="inv-role" {...register('role')}>
                   {ROLES.map((role) => (
                     <option key={role} value={role}>
                       {role}
-
                     </option>
                   ))}
                 </Select>

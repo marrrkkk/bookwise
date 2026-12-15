@@ -5,9 +5,7 @@ import { useState, useTransition } from 'react';
 import { HoursEditor } from '@/components/onboarding/hours-editor';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  ConfirmDialog,
-} from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ListRow } from '@/components/ui/list-row';
@@ -52,9 +50,7 @@ const DAY_SUMMARY: Array<[keyof WeekHours, string]> = [
 ];
 
 function hoursSummary(hours: WeekHours): string {
-  const openDays = DAY_SUMMARY.filter(
-    ([day]) => (hours[day]?.length ?? 0) > 0,
-  );
+  const openDays = DAY_SUMMARY.filter(([day]) => (hours[day]?.length ?? 0) > 0);
   if (openDays.length === 0) {
     return 'No opening hours set';
   }
@@ -77,7 +73,10 @@ interface LocationFormState {
   hours: WeekHours;
 }
 
-function formFrom(location: LocationRecord | null, timeZones: string[]): LocationFormState {
+function formFrom(
+  location: LocationRecord | null,
+  timeZones: string[],
+): LocationFormState {
   return {
     name: location?.name ?? '',
     timezone:
@@ -110,34 +109,89 @@ function LocationFields({
   return (
     <div className="flex flex-col gap-4">
       <Field id={`${idPrefix}-name`} label="Location name" required>
-        <Input id={`${idPrefix}-name`} type="text" value={state.name} onChange={(e) => set({ name: e.target.value })} />
+        <Input
+          id={`${idPrefix}-name`}
+          type="text"
+          value={state.name}
+          onChange={(e) => set({ name: e.target.value })}
+        />
       </Field>
       <Field id={`${idPrefix}-address`} label="Address">
-        <Input id={`${idPrefix}-address`} type="text" autoComplete="street-address" value={state.addressLine1} onChange={(e) => set({ addressLine1: e.target.value })} />
+        <Input
+          id={`${idPrefix}-address`}
+          type="text"
+          autoComplete="street-address"
+          value={state.addressLine1}
+          onChange={(e) => set({ addressLine1: e.target.value })}
+        />
       </Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field id={`${idPrefix}-city`} label="City">
-          <Input id={`${idPrefix}-city`} type="text" autoComplete="address-level2" value={state.city} onChange={(e) => set({ city: e.target.value })} />
+          <Input
+            id={`${idPrefix}-city`}
+            type="text"
+            autoComplete="address-level2"
+            value={state.city}
+            onChange={(e) => set({ city: e.target.value })}
+          />
         </Field>
         <Field id={`${idPrefix}-postal`} label="Postal code">
-          <Input id={`${idPrefix}-postal`} type="text" autoComplete="postal-code" value={state.postalCode} onChange={(e) => set({ postalCode: e.target.value })} />
+          <Input
+            id={`${idPrefix}-postal`}
+            type="text"
+            autoComplete="postal-code"
+            value={state.postalCode}
+            onChange={(e) => set({ postalCode: e.target.value })}
+          />
         </Field>
-        <Field id={`${idPrefix}-country`} label="Country code" helper="Two letters, for example GB.">
-          <Input id={`${idPrefix}-country`} type="text" autoComplete="country" maxLength={2} value={state.countryCode} onChange={(e) => set({ countryCode: e.target.value })} />
+        <Field
+          id={`${idPrefix}-country`}
+          label="Country code"
+          helper="Two letters, for example GB."
+        >
+          <Input
+            id={`${idPrefix}-country`}
+            type="text"
+            autoComplete="country"
+            maxLength={2}
+            value={state.countryCode}
+            onChange={(e) => set({ countryCode: e.target.value })}
+          />
         </Field>
       </div>
       <Field id={`${idPrefix}-timezone`} label="Time zone" required>
-        <Select id={`${idPrefix}-timezone`} value={state.timezone} onChange={(e) => set({ timezone: e.target.value })}>
+        <Select
+          id={`${idPrefix}-timezone`}
+          value={state.timezone}
+          onChange={(e) => set({ timezone: e.target.value })}
+        >
           {timeZones.map((zone) => (
-            <option key={zone} value={zone}>{zone}</option>
+            <option key={zone} value={zone}>
+              {zone}
+            </option>
           ))}
         </Select>
       </Field>
       <Field id={`${idPrefix}-phone`} label="Phone">
-        <Input id={`${idPrefix}-phone`} type="tel" autoComplete="tel" value={state.phone} onChange={(e) => set({ phone: e.target.value })} />
+        <Input
+          id={`${idPrefix}-phone`}
+          type="tel"
+          autoComplete="tel"
+          value={state.phone}
+          onChange={(e) => set({ phone: e.target.value })}
+        />
       </Field>
-      <Field id={`${idPrefix}-hours`} label="Opening hours" required error={hoursError}>
-        <HoursEditor value={state.hours} onChange={(hours) => set({ hours })} idPrefix={`${idPrefix}-hours`} />
+      <Field
+        id={`${idPrefix}-hours`}
+        label="Opening hours"
+        required
+        error={hoursError}
+      >
+        <HoursEditor
+          value={state.hours}
+          onChange={(hours) => set({ hours })}
+          idPrefix={`${idPrefix}-hours`}
+        />
       </Field>
     </div>
   );
@@ -172,7 +226,9 @@ export function LocationsManager({
     formFrom(null, timeZones),
   );
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editStates, setEditStates] = useState<Record<string, LocationFormState>>({});
+  const [editStates, setEditStates] = useState<
+    Record<string, LocationFormState>
+  >({});
   const [formError, setFormError] = useState<string | null>(null);
   const [hoursError, setHoursError] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
@@ -328,7 +384,11 @@ export function LocationsManager({
         </div>
       ) : (
         <div>
-          <Button type="button" variant="secondary" onClick={() => setAdding(true)}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setAdding(true)}
+          >
             Add a location
           </Button>
         </div>

@@ -69,16 +69,13 @@ function validateBookingSettings(
       input.slotGranularityMinutes,
     )
   ) {
-    fieldErrors.slotGranularityMinutes =
-      'Choose a slot step from the list';
+    fieldErrors.slotGranularityMinutes = 'Choose a slot step from the list';
   }
   if (
     input.minNoticeMinutes !== undefined &&
-    (!Number.isInteger(input.minNoticeMinutes) ||
-      input.minNoticeMinutes < 0)
+    (!Number.isInteger(input.minNoticeMinutes) || input.minNoticeMinutes < 0)
   ) {
-    fieldErrors.minNoticeMinutes =
-      'Notice must be 0 or more minutes';
+    fieldErrors.minNoticeMinutes = 'Notice must be 0 or more minutes';
   }
   if (
     input.maxAdvanceDays !== undefined &&

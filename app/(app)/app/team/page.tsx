@@ -7,11 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { PageHeader } from '@/components/ui/page-header';
-import {
-  canAccess,
-  DESTINATIONS,
-  primaryActionFor,
-} from '@/lib/ui/nav';
+import { canAccess, DESTINATIONS, primaryActionFor } from '@/lib/ui/nav';
 import { requireTenantContext } from '../guard';
 import { InviteDialog } from './invite-dialog';
 
@@ -55,7 +51,10 @@ export default async function TeamPage() {
         description="Everyone who works here, their role and services."
         actions={
           inviteAction ? (
-            <InviteDialog appUrl={appUrl} inviteMemberAction={inviteMemberAction} />
+            <InviteDialog
+              appUrl={appUrl}
+              inviteMemberAction={inviteMemberAction}
+            />
           ) : undefined
         }
       />

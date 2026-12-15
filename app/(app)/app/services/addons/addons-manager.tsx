@@ -119,7 +119,11 @@ export function AddonsManager({
               }
             />
           </Field>
-          <Field id={`${idPrefix}-price`} label={`Price (${currency})`} required>
+          <Field
+            id={`${idPrefix}-price`}
+            label={`Price (${currency})`}
+            required
+          >
             <Input
               id={`${idPrefix}-price`}
               type="text"
@@ -165,7 +169,10 @@ export function AddonsManager({
                       setEditState({
                         name: addon.name,
                         durationMinutes: String(addon.durationMinutes),
-                        priceMajor: toMajorString(addon.priceMinorUnits, currency),
+                        priceMajor: toMajorString(
+                          addon.priceMinorUnits,
+                          currency,
+                        ),
                       });
                     }
                   }}
@@ -211,8 +218,8 @@ export function AddonsManager({
         ))}
         {active.length === 0 ? (
           <p className="px-4 py-6 text-sm text-text-secondary">
-            No add-ons yet. Add-ons are extras clients can add to a
-            service, like a scalp massage.
+            No add-ons yet. Add-ons are extras clients can add to a service,
+            like a scalp massage.
           </p>
         ) : null}
       </div>
@@ -269,7 +276,11 @@ export function AddonsManager({
           </div>
         ) : (
           <div>
-            <Button type="button" variant="secondary" onClick={() => setAdding(true)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAdding(true)}
+            >
               Add an add-on
             </Button>
           </div>

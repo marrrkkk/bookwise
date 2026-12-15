@@ -39,12 +39,28 @@ const COLOR_CLASSES: Record<string, string> = {
 };
 
 export function BasicsPanel({ form, readOnly, categories }: EditorPanelsProps) {
-  const { register, watch, setValue, formState: { errors } } = form;
+  const {
+    register,
+    watch,
+    setValue,
+    formState: { errors },
+  } = form;
   const color = watch('color');
   return (
     <div className="flex flex-col gap-4">
-      <Field id="svc-name" label="Service name" required error={errors.name?.message}>
-        <Input id="svc-name" type="text" placeholder="Haircut" disabled={readOnly} {...register('name')} />
+      <Field
+        id="svc-name"
+        label="Service name"
+        required
+        error={errors.name?.message}
+      >
+        <Input
+          id="svc-name"
+          type="text"
+          placeholder="Haircut"
+          disabled={readOnly}
+          {...register('name')}
+        />
       </Field>
       <Field
         id="svc-slug"
@@ -52,10 +68,25 @@ export function BasicsPanel({ form, readOnly, categories }: EditorPanelsProps) {
         helper="Used in your booking page link for this service. Leave blank to create it from the name."
         error={errors.slug?.message}
       >
-        <Input id="svc-slug" type="text" autoComplete="off" placeholder="haircut" disabled={readOnly} {...register('slug')} />
+        <Input
+          id="svc-slug"
+          type="text"
+          autoComplete="off"
+          placeholder="haircut"
+          disabled={readOnly}
+          {...register('slug')}
+        />
       </Field>
-      <Field id="svc-category" label="Category (optional)" error={errors.categoryId?.message}>
-        <Select id="svc-category" disabled={readOnly} {...register('categoryId')}>
+      <Field
+        id="svc-category"
+        label="Category (optional)"
+        error={errors.categoryId?.message}
+      >
+        <Select
+          id="svc-category"
+          disabled={readOnly}
+          {...register('categoryId')}
+        >
           <option value="">No category</option>
           {categories
             .filter((c) => !c.archivedAt)
@@ -66,15 +97,42 @@ export function BasicsPanel({ form, readOnly, categories }: EditorPanelsProps) {
             ))}
         </Select>
       </Field>
-      <Field id="svc-description" label="Description (optional)" error={errors.description?.message}>
-        <Textarea id="svc-description" rows={3} disabled={readOnly} placeholder="What clients should expect" {...register('description')} />
+      <Field
+        id="svc-description"
+        label="Description (optional)"
+        error={errors.description?.message}
+      >
+        <Textarea
+          id="svc-description"
+          rows={3}
+          disabled={readOnly}
+          placeholder="What clients should expect"
+          {...register('description')}
+        />
       </Field>
-      <Field id="svc-image" label="Image URL (optional)" error={errors.imageUrl?.message}>
-        <Input id="svc-image" type="text" autoComplete="off" placeholder="https://…" disabled={readOnly} {...register('imageUrl')} />
+      <Field
+        id="svc-image"
+        label="Image URL (optional)"
+        error={errors.imageUrl?.message}
+      >
+        <Input
+          id="svc-image"
+          type="text"
+          autoComplete="off"
+          placeholder="https://…"
+          disabled={readOnly}
+          {...register('imageUrl')}
+        />
       </Field>
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-text-primary">Colour (optional)</p>
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Service colour">
+        <p className="text-sm font-medium text-text-primary">
+          Colour (optional)
+        </p>
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Service colour"
+        >
           <button
             type="button"
             aria-pressed={color === ''}
@@ -95,9 +153,7 @@ export function BasicsPanel({ form, readOnly, categories }: EditorPanelsProps) {
               aria-label={`Colour ${option}`}
               aria-pressed={color === option}
               disabled={readOnly}
-              onClick={() =>
-                setValue('color', option, { shouldDirty: true })
-              }
+              onClick={() => setValue('color', option, { shouldDirty: true })}
               className={cn(
                 'flex h-8 w-8 items-center justify-center rounded-full disabled:cursor-not-allowed',
                 color === option &&
@@ -124,7 +180,12 @@ export function BasicsPanel({ form, readOnly, categories }: EditorPanelsProps) {
 }
 
 export function PricingPanel({ form, readOnly, currency }: EditorPanelsProps) {
-  const { register, watch, setValue, formState: { errors } } = form;
+  const {
+    register,
+    watch,
+    setValue,
+    formState: { errors },
+  } = form;
   const taxInclusive = watch('taxInclusive');
   return (
     <div className="flex flex-col gap-4">
@@ -176,7 +237,11 @@ export function PricingPanel({ form, readOnly, currency }: EditorPanelsProps) {
 }
 
 export function DurationPanel({ form, readOnly }: EditorPanelsProps) {
-  const { register, watch, formState: { errors } } = form;
+  const {
+    register,
+    watch,
+    formState: { errors },
+  } = form;
   const kind = watch('kind');
   return (
     <div className="flex flex-col gap-4">
@@ -187,14 +252,43 @@ export function DurationPanel({ form, readOnly }: EditorPanelsProps) {
         helper="How long the appointment takes, in multiples of 5 minutes."
         error={errors.durationMinutes?.message}
       >
-        <Input id="svc-duration" type="number" step={5} min={5} disabled={readOnly} {...register('durationMinutes', { valueAsNumber: true })} />
+        <Input
+          id="svc-duration"
+          type="number"
+          step={5}
+          min={5}
+          disabled={readOnly}
+          {...register('durationMinutes', { valueAsNumber: true })}
+        />
       </Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field id="svc-bufferbefore" label="Buffer before (minutes)" error={errors.bufferBeforeMinutes?.message}>
-          <Input id="svc-bufferbefore" type="number" min={0} max={240} disabled={readOnly} {...register('bufferBeforeMinutes', { valueAsNumber: true })} />
+        <Field
+          id="svc-bufferbefore"
+          label="Buffer before (minutes)"
+          error={errors.bufferBeforeMinutes?.message}
+        >
+          <Input
+            id="svc-bufferbefore"
+            type="number"
+            min={0}
+            max={240}
+            disabled={readOnly}
+            {...register('bufferBeforeMinutes', { valueAsNumber: true })}
+          />
         </Field>
-        <Field id="svc-bufferafter" label="Buffer after (minutes)" error={errors.bufferAfterMinutes?.message}>
-          <Input id="svc-bufferafter" type="number" min={0} max={240} disabled={readOnly} {...register('bufferAfterMinutes', { valueAsNumber: true })} />
+        <Field
+          id="svc-bufferafter"
+          label="Buffer after (minutes)"
+          error={errors.bufferAfterMinutes?.message}
+        >
+          <Input
+            id="svc-bufferafter"
+            type="number"
+            min={0}
+            max={240}
+            disabled={readOnly}
+            {...register('bufferAfterMinutes', { valueAsNumber: true })}
+          />
         </Field>
       </div>
       {kind === 'class' ? (
@@ -205,7 +299,13 @@ export function DurationPanel({ form, readOnly }: EditorPanelsProps) {
           helper="How many people can book this class at once. Classes need at least 2."
           error={errors.capacity?.message}
         >
-          <Input id="svc-capacity" type="number" min={2} disabled={readOnly} {...register('capacity', { valueAsNumber: true })} />
+          <Input
+            id="svc-capacity"
+            type="number"
+            min={2}
+            disabled={readOnly}
+            {...register('capacity', { valueAsNumber: true })}
+          />
         </Field>
       ) : null}
     </div>
@@ -213,7 +313,12 @@ export function DurationPanel({ form, readOnly }: EditorPanelsProps) {
 }
 
 export function RulesPanel({ form, readOnly }: EditorPanelsProps) {
-  const { register, watch, setValue, formState: { errors } } = form;
+  const {
+    register,
+    watch,
+    setValue,
+    formState: { errors },
+  } = form;
   const requiresApproval = watch('requiresApproval');
   return (
     <div className="flex flex-col gap-4">
@@ -224,7 +329,11 @@ export function RulesPanel({ form, readOnly }: EditorPanelsProps) {
         helper="Public appears on your booking page. Link only is bookable from a direct link but hidden from listings. Hidden can't be booked online."
         error={errors.visibility?.message}
       >
-        <Select id="svc-visibility" disabled={readOnly} {...register('visibility')}>
+        <Select
+          id="svc-visibility"
+          disabled={readOnly}
+          {...register('visibility')}
+        >
           <option value="public">Public</option>
           <option value="link">Link only</option>
           <option value="hidden">Hidden</option>
@@ -237,7 +346,15 @@ export function RulesPanel({ form, readOnly }: EditorPanelsProps) {
           helper="Minutes before the start clients must book. Blank uses your booking settings."
           error={errors.minNoticeMinutes?.message}
         >
-          <Input id="svc-minnotice" type="number" min={0} inputMode="numeric" placeholder="Booking settings" disabled={readOnly} {...register('minNoticeMinutes')} />
+          <Input
+            id="svc-minnotice"
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder="Booking settings"
+            disabled={readOnly}
+            {...register('minNoticeMinutes')}
+          />
         </Field>
         <Field
           id="svc-maxadvance"
@@ -245,7 +362,16 @@ export function RulesPanel({ form, readOnly }: EditorPanelsProps) {
           helper="Days ahead clients can book. Blank uses your booking settings."
           error={errors.maxAdvanceDays?.message}
         >
-          <Input id="svc-maxadvance" type="number" min={1} max={730} inputMode="numeric" placeholder="Booking settings" disabled={readOnly} {...register('maxAdvanceDays')} />
+          <Input
+            id="svc-maxadvance"
+            type="number"
+            min={1}
+            max={730}
+            inputMode="numeric"
+            placeholder="Booking settings"
+            disabled={readOnly}
+            {...register('maxAdvanceDays')}
+          />
         </Field>
       </div>
       <Field
@@ -254,7 +380,14 @@ export function RulesPanel({ form, readOnly }: EditorPanelsProps) {
         helper="Blank means no per-client daily limit for this service."
         error={errors.maxPerClientPerDay?.message}
       >
-        <Input id="svc-maxperday" type="number" min={1} inputMode="numeric" disabled={readOnly} {...register('maxPerClientPerDay')} />
+        <Input
+          id="svc-maxperday"
+          type="number"
+          min={1}
+          inputMode="numeric"
+          disabled={readOnly}
+          {...register('maxPerClientPerDay')}
+        />
       </Field>
       <Switch
         id="svc-approval"
@@ -292,12 +425,25 @@ export function FormsPanel({ readOnly }: EditorPanelsProps) {
 }
 
 export function DepositPanel({ form, readOnly, currency }: EditorPanelsProps) {
-  const { register, watch, formState: { errors } } = form;
+  const {
+    register,
+    watch,
+    formState: { errors },
+  } = form;
   const mode = watch('depositMode');
   return (
     <div className="flex flex-col gap-4">
-      <Field id="svc-depositmode" label="Deposit" required error={errors.depositMode?.message}>
-        <Select id="svc-depositmode" disabled={readOnly} {...register('depositMode')}>
+      <Field
+        id="svc-depositmode"
+        label="Deposit"
+        required
+        error={errors.depositMode?.message}
+      >
+        <Select
+          id="svc-depositmode"
+          disabled={readOnly}
+          {...register('depositMode')}
+        >
           <option value="none">No deposit</option>
           <option value="fixed">Fixed amount</option>
           <option value="percent">Percentage of the price</option>
@@ -312,7 +458,15 @@ export function DepositPanel({ form, readOnly, currency }: EditorPanelsProps) {
           helper="Taken when the client books."
           error={errors.depositValueMajor?.message}
         >
-          <Input id="svc-depositvalue" type="text" inputMode="decimal" autoComplete="off" placeholder="20.00" disabled={readOnly} {...register('depositValueMajor')} />
+          <Input
+            id="svc-depositvalue"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="20.00"
+            disabled={readOnly}
+            {...register('depositValueMajor')}
+          />
         </Field>
       ) : null}
       {mode === 'percent' ? (
@@ -323,7 +477,15 @@ export function DepositPanel({ form, readOnly, currency }: EditorPanelsProps) {
           helper="Percentage of the price taken when the client books, from 1 to 100."
           error={errors.depositPercent?.message}
         >
-          <Input id="svc-depositpercent" type="number" min={1} max={100} inputMode="numeric" disabled={readOnly} {...register('depositPercent')} />
+          <Input
+            id="svc-depositpercent"
+            type="number"
+            min={1}
+            max={100}
+            inputMode="numeric"
+            disabled={readOnly}
+            {...register('depositPercent')}
+          />
         </Field>
       ) : null}
       {mode === 'full' ? (
@@ -333,8 +495,8 @@ export function DepositPanel({ form, readOnly, currency }: EditorPanelsProps) {
       ) : null}
       {mode === 'none' ? (
         <p className="text-sm text-text-secondary">
-          Clients pay nothing online for this service. Payment is
-          taken at the visit.
+          Clients pay nothing online for this service. Payment is taken at the
+          visit.
         </p>
       ) : null}
     </div>

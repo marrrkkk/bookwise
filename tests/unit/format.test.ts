@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { formatDuration } from '../../lib/format/duration';
-import { currencyExponent, formatMoney, toMajorString } from '../../lib/format/money';
+import {
+  currencyExponent,
+  formatMoney,
+  toMajorString,
+} from '../../lib/format/money';
 
 // lib/format minimal Phase-4 surface (MASTERPROMPT §3.3): display
 // formatting only. Money maths stays in lib/domain (Phase 9).

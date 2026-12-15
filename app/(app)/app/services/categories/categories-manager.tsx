@@ -120,7 +120,11 @@ export function CategoriesManager({
                     disabled={pending || index === 0}
                     onClick={() => move(category, -1)}
                   >
-                    <ChevronUp aria-hidden="true" size={16} strokeWidth={1.75} />
+                    <ChevronUp
+                      aria-hidden="true"
+                      size={16}
+                      strokeWidth={1.75}
+                    />
                   </IconButton>
                   <IconButton
                     type="button"
@@ -130,7 +134,11 @@ export function CategoriesManager({
                     disabled={pending || index === active.length - 1}
                     onClick={() => move(category, 1)}
                   >
-                    <ChevronDown aria-hidden="true" size={16} strokeWidth={1.75} />
+                    <ChevronDown
+                      aria-hidden="true"
+                      size={16}
+                      strokeWidth={1.75}
+                    />
                   </IconButton>
                 </div>
               ) : null}
@@ -167,7 +175,11 @@ export function CategoriesManager({
             ) : null}
             {editingId === category.id ? (
               <div className="flex flex-col gap-4 border-t border-border-subtle px-4 py-4">
-                <Field id={`cat-name-${category.id}`} label="Category name" required>
+                <Field
+                  id={`cat-name-${category.id}`}
+                  label="Category name"
+                  required
+                >
                   <Input
                     id={`cat-name-${category.id}`}
                     type="text"
@@ -175,7 +187,10 @@ export function CategoriesManager({
                     onChange={(e) => setEditName(e.target.value)}
                   />
                 </Field>
-                <Field id={`cat-desc-${category.id}`} label="Description (optional)">
+                <Field
+                  id={`cat-desc-${category.id}`}
+                  label="Description (optional)"
+                >
                   <Textarea
                     id={`cat-desc-${category.id}`}
                     rows={2}
@@ -212,8 +227,8 @@ export function CategoriesManager({
         ))}
         {active.length === 0 ? (
           <p className="px-4 py-6 text-sm text-text-secondary">
-            No categories yet. Categories group services on your
-            booking page — add one, or leave services uncategorised.
+            No categories yet. Categories group services on your booking page —
+            add one, or leave services uncategorised.
           </p>
         ) : null}
       </div>
@@ -292,7 +307,11 @@ export function CategoriesManager({
           </div>
         ) : (
           <div>
-            <Button type="button" variant="secondary" onClick={() => setAdding(true)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAdding(true)}
+            >
               Add a category
             </Button>
           </div>

@@ -204,7 +204,9 @@ export async function enrollTotp(
 ): Promise<AuthFlowResult<MfaEnrollResult>> {
   const { data, error } = await port.mfaEnroll();
   if (error || !data) {
-    return fail('Two-factor setup is not available right now. Try again later.');
+    return fail(
+      'Two-factor setup is not available right now. Try again later.',
+    );
   }
   return { ok: true, data };
 }
@@ -229,7 +231,9 @@ export async function listTotpFactors(
 ): Promise<AuthFlowResult<MfaFactor[]>> {
   const { data, error } = await port.mfaListFactors();
   if (error) {
-    return fail('Two-factor setup is not available right now. Try again later.');
+    return fail(
+      'Two-factor setup is not available right now. Try again later.',
+    );
   }
   return { ok: true, data };
 }

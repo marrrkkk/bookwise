@@ -57,10 +57,7 @@ function titleForPath(
   let best: Destination | undefined;
   for (const destination of destinations) {
     const href = hrefForRole(role, destination);
-    if (
-      pathname === href ||
-      pathname.startsWith(`${href}/`)
-    ) {
+    if (pathname === href || pathname.startsWith(`${href}/`)) {
       if (!best || href.length > hrefForRole(role, best).length) {
         best = destination;
       }
@@ -148,7 +145,9 @@ export function WorkspaceShell({
       >
         <DropdownMenuRadioItem value="light">Light theme</DropdownMenuRadioItem>
         <DropdownMenuRadioItem value="dark">Dark theme</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="system">System theme</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="system">
+          System theme
+        </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
       <button
@@ -178,10 +177,7 @@ export function WorkspaceShell({
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          title={title}
-          actions={role ? undefined : accountMenu}
-        />
+        <TopBar title={title} actions={role ? undefined : accountMenu} />
         <div className="flex flex-col gap-4 px-4 pt-4 pb-20 md:px-6 md:pt-6 md:pb-6">
           {showReadonlyNotice ? (
             <Alert variant="info">{READONLY_NOTICE}</Alert>

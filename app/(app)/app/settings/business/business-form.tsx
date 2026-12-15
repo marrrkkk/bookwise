@@ -57,7 +57,10 @@ const businessFormSchema = z.object({
     .trim()
     .min(1)
     .max(40)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens'),
+    .regex(
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+      'Use lowercase letters, numbers and hyphens',
+    ),
   logoUrl: z.string().trim().max(2048),
   brandColor: z.union([
     z.literal(''),
@@ -170,12 +173,26 @@ export function BusinessSettingsForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+    >
       {formError ? <Alert variant="danger">{formError}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
 
-      <Field id="biz-name" label="Business name" required error={errors.name?.message}>
-        <Input id="biz-name" type="text" autoComplete="organization" {...register('name')} />
+      <Field
+        id="biz-name"
+        label="Business name"
+        required
+        error={errors.name?.message}
+      >
+        <Input
+          id="biz-name"
+          type="text"
+          autoComplete="organization"
+          {...register('name')}
+        />
       </Field>
       <Field
         id="biz-slug"
@@ -184,38 +201,74 @@ export function BusinessSettingsForm({
         helper="You can change this until your first booking, then it locks so client links keep working."
         error={errors.slug?.message}
       >
-        <Input id="biz-slug" type="text" autoComplete="off" {...register('slug')} />
+        <Input
+          id="biz-slug"
+          type="text"
+          autoComplete="off"
+          {...register('slug')}
+        />
       </Field>
-      <Field id="biz-logo" label="Logo URL (optional)" error={errors.logoUrl?.message}>
-        <Input id="biz-logo" type="text" autoComplete="off" placeholder="https://…" {...register('logoUrl')} />
+      <Field
+        id="biz-logo"
+        label="Logo URL (optional)"
+        error={errors.logoUrl?.message}
+      >
+        <Input
+          id="biz-logo"
+          type="text"
+          autoComplete="off"
+          placeholder="https://…"
+          {...register('logoUrl')}
+        />
       </Field>
 
       <div className="flex flex-col gap-2">
         <div className="flex items-end gap-3">
           <div className="flex-1">
-            <Field id="biz-brand" label="Brand colour" error={errors.brandColor?.message}>
-              <Input id="biz-brand" type="text" autoComplete="off" placeholder="#1a73e8" {...register('brandColor')} />
+            <Field
+              id="biz-brand"
+              label="Brand colour"
+              error={errors.brandColor?.message}
+            >
+              <Input
+                id="biz-brand"
+                type="text"
+                autoComplete="off"
+                placeholder="#1a73e8"
+                {...register('brandColor')}
+              />
             </Field>
           </div>
           <input
             type="color"
             aria-label="Brand colour picker"
             value={brandIsHex ? brandColor : '#000000'}
-            onChange={(event) => setValue('brandColor', event.target.value, { shouldDirty: true })}
+            onChange={(event) =>
+              setValue('brandColor', event.target.value, { shouldDirty: true })
+            }
             className="h-9 w-14 shrink-0 cursor-pointer rounded-sm border border-border-default bg-bg-input p-1"
           />
           <span
             aria-hidden="true"
             className="bw-brand-swatch h-9 w-14 shrink-0 rounded-sm border border-border-default"
-            style={{ '--bw-brand': brandIsHex ? brandColor : 'transparent' } as CSSProperties}
+            style={
+              {
+                '--bw-brand': brandIsHex ? brandColor : 'transparent',
+              } as CSSProperties
+            }
           />
         </div>
         <p className="text-xs text-text-secondary">
-          White text sits on this colour on your booking page, so pale colours are refused with the measured contrast.
+          White text sits on this colour on your booking page, so pale colours
+          are refused with the measured contrast.
         </p>
       </div>
 
-      <Field id="biz-font" label="Display font" error={errors.displayFont?.message}>
+      <Field
+        id="biz-font"
+        label="Display font"
+        error={errors.displayFont?.message}
+      >
         <Select id="biz-font" {...register('displayFont')}>
           <option value="system">System</option>
           <option value="editorial">Editorial</option>
@@ -231,7 +284,9 @@ export function BusinessSettingsForm({
       >
         <Select id="biz-timezone" {...register('timezone')}>
           {timeZones.map((zone) => (
-            <option key={zone} value={zone}>{zone}</option>
+            <option key={zone} value={zone}>
+              {zone}
+            </option>
           ))}
         </Select>
       </Field>
@@ -250,25 +305,63 @@ export function BusinessSettingsForm({
           ))}
         </Select>
       </Field>
-      <Field id="biz-locale" label="Locale" required error={errors.locale?.message}>
+      <Field
+        id="biz-locale"
+        label="Locale"
+        required
+        error={errors.locale?.message}
+      >
         <Input id="biz-locale" type="text" {...register('locale')} />
       </Field>
-      <Field id="biz-phone" label="Phone (optional)" error={errors.phone?.message}>
-        <Input id="biz-phone" type="tel" autoComplete="tel" {...register('phone')} />
+      <Field
+        id="biz-phone"
+        label="Phone (optional)"
+        error={errors.phone?.message}
+      >
+        <Input
+          id="biz-phone"
+          type="tel"
+          autoComplete="tel"
+          {...register('phone')}
+        />
       </Field>
-      <Field id="biz-email" label="Email (optional)" error={errors.email?.message}>
-        <Input id="biz-email" type="email" autoComplete="email" {...register('email')} />
+      <Field
+        id="biz-email"
+        label="Email (optional)"
+        error={errors.email?.message}
+      >
+        <Input
+          id="biz-email"
+          type="email"
+          autoComplete="email"
+          {...register('email')}
+        />
       </Field>
-      <Field id="biz-website" label="Website (optional)" error={errors.website?.message}>
-        <Input id="biz-website" type="text" autoComplete="url" {...register('website')} />
+      <Field
+        id="biz-website"
+        label="Website (optional)"
+        error={errors.website?.message}
+      >
+        <Input
+          id="biz-website"
+          type="text"
+          autoComplete="url"
+          {...register('website')}
+        />
       </Field>
-      <Field id="biz-about" label="About (optional)" error={errors.about?.message}>
+      <Field
+        id="biz-about"
+        label="About (optional)"
+        error={errors.about?.message}
+      >
         <Textarea id="biz-about" rows={4} {...register('about')} />
       </Field>
 
       {isDirty ? (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-border-default bg-bg-surface px-4 py-3 shadow-md">
-          <p className="flex-1 text-sm font-medium text-text-primary">Unsaved changes</p>
+          <p className="flex-1 text-sm font-medium text-text-primary">
+            Unsaved changes
+          </p>
           <Button
             type="button"
             variant="secondary"

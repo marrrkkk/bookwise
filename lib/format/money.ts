@@ -8,7 +8,15 @@
 // to 2. Callers who know the exponent (from the loader) pass it in.
 
 const ZERO_EXPONENT = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK']);
-const THREE_EXPONENT = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
+const THREE_EXPONENT = new Set([
+  'BHD',
+  'IQD',
+  'JOD',
+  'KWD',
+  'LYD',
+  'OMR',
+  'TND',
+]);
 
 export function currencyExponent(currency: string, exponent?: number): number {
   if (exponent !== undefined) {
@@ -65,9 +73,7 @@ export function formatMoney(
   const { negative, whole, fraction } = splitMinor(minorUnits, exp);
   const sign = negative ? '-' : '';
   if (!/^[A-Z]{3}$/.test(currency.toUpperCase())) {
-    return fraction === ''
-      ? `${sign}${whole}`
-      : `${sign}${whole}.${fraction}`;
+    return fraction === '' ? `${sign}${whole}` : `${sign}${whole}.${fraction}`;
   }
   const displayValue = Number(
     fraction === '' ? `${sign}${whole}` : `${sign}${whole}.${fraction}`,

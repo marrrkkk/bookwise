@@ -45,7 +45,9 @@ export function TwoFactorForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [enrolled, setEnrolled] = useState<Enrolled | null>(null);
   const [code, setCode] = useState('');
-  const [confirmingDisableId, setConfirmingDisableId] = useState<string | null>(null);
+  const [confirmingDisableId, setConfirmingDisableId] = useState<string | null>(
+    null,
+  );
   const [pending, startTransition] = useTransition();
 
   const unverified = factors.find((factor) => factor.status !== 'verified');
@@ -133,7 +135,9 @@ export function TwoFactorForm({
                 Authenticator app
                 {factor.friendlyName ? ` — ${factor.friendlyName}` : ''}
               </span>
-              <Badge tone={factor.status === 'verified' ? 'success' : 'warning'}>
+              <Badge
+                tone={factor.status === 'verified' ? 'success' : 'warning'}
+              >
                 {factor.status === 'verified' ? 'On' : 'Not finished'}
               </Badge>
               {confirmingDisableId === factor.id ? (

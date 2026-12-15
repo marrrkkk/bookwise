@@ -13,12 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
 } from '@/components/ui/dialog';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { ActionResult } from '@/lib/actions/result';
 import { formatDuration } from '@/lib/format/duration';
 import { formatMoney, toMajorString } from '@/lib/format/money';
@@ -32,7 +27,11 @@ import {
   PricingPanel,
   RulesPanel,
 } from './service-editor-panels';
-import { AddonsPanel, ResourcesPanel, StaffPanel } from './service-editor-links';
+import {
+  AddonsPanel,
+  ResourcesPanel,
+  StaffPanel,
+} from './service-editor-links';
 import {
   addonsPayload,
   defaultsFromData,
@@ -125,9 +124,7 @@ export function ServiceEditor(props: ServiceEditorProps) {
       : 'the service price',
   };
 
-  function linkFailure(
-    result: ActionResult<unknown>,
-  ): string | null {
+  function linkFailure(result: ActionResult<unknown>): string | null {
     return result.ok ? null : result.message;
   }
 
@@ -233,10 +230,7 @@ export function ServiceEditor(props: ServiceEditorProps) {
       startTransition(() => void doSave(values));
       return;
     }
-    const initialMajor = toMajorString(
-      service.priceMinorUnits,
-      data.currency,
-    );
+    const initialMajor = toMajorString(service.priceMinorUnits, data.currency);
     const priceChanged = values.priceMajor.trim() !== initialMajor;
     const durationChanged = values.durationMinutes !== service.durationMinutes;
     if (!priceChanged && !durationChanged) {
@@ -373,9 +367,8 @@ export function ServiceEditor(props: ServiceEditorProps) {
             Archive this service
           </p>
           <p className="text-sm text-text-secondary">
-            It disappears from your booking page. Bookings already
-            made keep their details, and you can restore it from the
-            services list.
+            It disappears from your booking page. Bookings already made keep
+            their details, and you can restore it from the services list.
           </p>
           <div>
             <Button
@@ -425,8 +418,8 @@ export function ServiceEditor(props: ServiceEditorProps) {
           ) : null}
           {preview && preview.affectedCount > 0 ? (
             <Alert variant="warning">
-              Each affected booking needs a decision — keep it as it
-              is, or move it — before these changes can be saved.
+              Each affected booking needs a decision — keep it as it is, or move
+              it — before these changes can be saved.
             </Alert>
           ) : null}
           <DialogFooter>

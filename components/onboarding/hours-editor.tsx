@@ -74,10 +74,7 @@ export function HoursEditor({
       );
     });
 
-  function setDayRanges(
-    day: WeekDay,
-    ranges: Array<[string, string]>,
-  ): void {
+  function setDayRanges(day: WeekDay, ranges: Array<[string, string]>): void {
     if (sameEveryDay && day === 'mon') {
       const next: WeekHours = { ...EMPTY_WEEK_HOURS };
       for (const each of WEEK_DAYS) {
@@ -95,7 +92,10 @@ export function HoursEditor({
     if (!checked) {
       return;
     }
-    const source = mondayRanges.length > 0 ? mondayRanges : [['09:00', '17:00'] as [string, string]];
+    const source =
+      mondayRanges.length > 0
+        ? mondayRanges
+        : [['09:00', '17:00'] as [string, string]];
     const next: WeekHours = { ...EMPTY_WEEK_HOURS };
     for (const day of WEEK_DAYS) {
       next[day] = source.map((range) => [...range] as [string, string]);
@@ -107,9 +107,7 @@ export function HoursEditor({
     const next: WeekHours = { ...value };
     for (const day of WEEK_DAYS) {
       if (mondayRanges.length > 0) {
-        next[day] = mondayRanges.map(
-          (range) => [...range] as [string, string],
-        );
+        next[day] = mondayRanges.map((range) => [...range] as [string, string]);
       } else {
         delete next[day];
       }
@@ -175,9 +173,7 @@ export function HoursEditor({
                         ['09:00', '17:00'] as [string, string],
                       ])
                     }
-                    icon={
-                      <Plus aria-hidden="true" className="h-4 w-4" />
-                    }
+                    icon={<Plus aria-hidden="true" className="h-4 w-4" />}
                   >
                     Add hours
                   </Button>
@@ -189,7 +185,10 @@ export function HoursEditor({
                       key={`${dayId}-range-${index}`}
                       className="flex items-center gap-2 pl-27"
                     >
-                      <label className="sr-only" htmlFor={`${dayId}-${index}-start`}>
+                      <label
+                        className="sr-only"
+                        htmlFor={`${dayId}-${index}-start`}
+                      >
                         {DAY_LABELS[day]} opening time
                       </label>
                       <Input
@@ -214,7 +213,10 @@ export function HoursEditor({
                       <span aria-hidden="true" className="text-text-secondary">
                         –
                       </span>
-                      <label className="sr-only" htmlFor={`${dayId}-${index}-end`}>
+                      <label
+                        className="sr-only"
+                        htmlFor={`${dayId}-${index}-end`}
+                      >
                         {DAY_LABELS[day]} closing time
                       </label>
                       <Input
@@ -231,7 +233,7 @@ export function HoursEditor({
                                     string,
                                     string,
                                   ])
-                                  : current,
+                                : current,
                             ),
                           )
                         }
@@ -248,9 +250,7 @@ export function HoursEditor({
                             ranges.filter((_, i) => i !== index),
                           )
                         }
-                        icon={
-                          <X aria-hidden="true" className="h-4 w-4" />
-                        }
+                        icon={<X aria-hidden="true" className="h-4 w-4" />}
                       >
                         Remove
                       </Button>

@@ -108,7 +108,9 @@ describe('deriveOnboardingProgress', () => {
 
 describe('parseOnboardingCookie', () => {
   it('parses valid state', () => {
-    expect(parseOnboardingCookie('{"step4":"skipped","step5":"later"}')).toEqual({
+    expect(
+      parseOnboardingCookie('{"step4":"skipped","step5":"later"}'),
+    ).toEqual({
       step4: 'skipped',
       step5: 'later',
     });
@@ -117,7 +119,9 @@ describe('parseOnboardingCookie', () => {
   it('tolerates garbage and wrong shapes', () => {
     expect(parseOnboardingCookie('not json')).toEqual({});
     expect(parseOnboardingCookie('[1,2]')).toEqual({});
-    expect(parseOnboardingCookie('{"step4":"done","step5":"gold"}')).toEqual({});
+    expect(parseOnboardingCookie('{"step4":"done","step5":"gold"}')).toEqual(
+      {},
+    );
     expect(parseOnboardingCookie(null)).toEqual({});
     expect(parseOnboardingCookie(undefined)).toEqual({});
   });

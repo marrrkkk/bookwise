@@ -23,9 +23,11 @@ const ROLE_LABELS: Record<string, string> = {
 
 const ROLE_DESCRIPTIONS: Record<string, string> = {
   owner: 'Full control, including billing, payments and deleting the business.',
-  manager: 'Runs the business day to day. Cannot access billing or delete the business.',
+  manager:
+    'Runs the business day to day. Cannot access billing or delete the business.',
   staff: 'Own appointments and own clients; can offer bookable services.',
-  front_desk: 'Books and manages appointments and clients for the whole business.',
+  front_desk:
+    'Books and manages appointments and clients for the whole business.',
   readonly: 'Can look at everything listed, change nothing.',
 };
 
@@ -86,7 +88,9 @@ export default async function TeamRolesPage() {
                 }
                 return (
                   <div key={group} className="flex flex-col gap-1">
-                    <h3 className="text-sm font-medium text-text-primary">{group}</h3>
+                    <h3 className="text-sm font-medium text-text-primary">
+                      {group}
+                    </h3>
                     <ul className="flex flex-wrap gap-x-4 gap-y-1">
                       {inGroup.map((capability) => (
                         <li

@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm';
 import type { TenantContext } from '../tenancy/context';
 import { listLocations, type LocationRecord } from '../tenancy/locations';
-import { loadBusinessSettings, type BusinessSettingsRecord } from '../tenancy/updateBusinessSettings';
+import {
+  loadBusinessSettings,
+  type BusinessSettingsRecord,
+} from '../tenancy/updateBusinessSettings';
 import type { OnboardingFacts } from './progress';
 
 // Onboarding page data (plain server read, not an action): one
@@ -91,9 +94,8 @@ export async function loadOnboardingData(
   `)) as unknown as Array<{ n: number }>;
   const pendingInvitationCount = invitationRows[0]?.n ?? 0;
 
-  const hasLocationWithHours = locations.some(
-    (location) =>
-      Object.values(location.hours).some((ranges) => ranges.length > 0),
+  const hasLocationWithHours = locations.some((location) =>
+    Object.values(location.hours).some((ranges) => ranges.length > 0),
   );
 
   return {

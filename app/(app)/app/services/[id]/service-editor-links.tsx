@@ -37,16 +37,27 @@ export interface LinksPanelsProps {
 }
 
 export function StaffPanel(props: LinksPanelsProps) {
-  const { form, readOnly, staff, currency, serviceDurationMinutes, servicePriceMajor } = props;
-  const { watch, setValue, formState: { errors } } = form;
+  const {
+    form,
+    readOnly,
+    staff,
+    currency,
+    serviceDurationMinutes,
+    servicePriceMajor,
+  } = props;
+  const {
+    watch,
+    setValue,
+    formState: { errors },
+  } = form;
   const rows = watch('staff');
   void errors;
 
   if (staff.length === 0) {
     return (
       <p className="text-sm text-text-secondary">
-        No bookable staff yet. Anyone with a staff profile appears
-        here so you can assign them to this service.
+        No bookable staff yet. Anyone with a staff profile appears here so you
+        can assign them to this service.
       </p>
     );
   }
@@ -66,9 +77,7 @@ export function StaffPanel(props: LinksPanelsProps) {
             <div className="flex items-center gap-3">
               <Avatar
                 name={person.displayName}
-                color={
-                  (person.color ?? undefined) as AvatarColor | undefined
-                }
+                color={(person.color ?? undefined) as AvatarColor | undefined}
                 size={32}
               />
               <Checkbox
@@ -180,8 +189,8 @@ export function ResourcesPanel(props: LinksPanelsProps) {
   if (resources.filter((r) => !r.archivedAt).length === 0) {
     return (
       <p className="text-sm text-text-secondary">
-        No resources exist yet. Add rooms, chairs or equipment under
-        Settings → Locations, then link them here.
+        No resources exist yet. Add rooms, chairs or equipment under Settings →
+        Locations, then link them here.
       </p>
     );
   }
@@ -232,8 +241,7 @@ export function ResourcesPanel(props: LinksPanelsProps) {
                           next[index] = {
                             ...row,
                             requirement: event.target.value as
-                              | 'required'
-                              | 'optional',
+                              'required' | 'optional',
                           };
                           setValue('resources', next, { shouldDirty: true });
                         }}
@@ -262,8 +270,8 @@ export function AddonsPanel(props: LinksPanelsProps) {
   if (addons.length === 0) {
     return (
       <p className="text-sm text-text-secondary">
-        No add-ons exist yet. Create them under Services → Add-ons,
-        then link the ones clients can add to this service.
+        No add-ons exist yet. Create them under Services → Add-ons, then link
+        the ones clients can add to this service.
       </p>
     );
   }

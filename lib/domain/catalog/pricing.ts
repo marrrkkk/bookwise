@@ -43,8 +43,7 @@ export function toMinorUnits(amountMajor: string, exponent: number): number {
   const droppedFraction = fractionDigits.slice(exponent);
   const scaled = BigInt(wholeDigits + keptFraction || '0');
   const roundedUp =
-    droppedFraction.length > 0 &&
-    (droppedFraction[0] as string) >= '5';
+    droppedFraction.length > 0 && (droppedFraction[0] as string) >= '5';
   const minor = roundedUp ? scaled + 1n : scaled;
   if (minor > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new InvalidPriceError('That price is too large');

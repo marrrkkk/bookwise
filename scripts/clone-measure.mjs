@@ -26,8 +26,15 @@ const MEASURE_FN = () => {
     return {
       tag: el.tagName,
       type: el.getAttribute('type'),
-      text: (el.innerText || el.getAttribute('placeholder') || '').trim().slice(0, 60),
-      rect: { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top) },
+      text: (el.innerText || el.getAttribute('placeholder') || '')
+        .trim()
+        .slice(0, 60),
+      rect: {
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        x: Math.round(r.left),
+        y: Math.round(r.top),
+      },
       fontSize: cs.fontSize,
       fontWeight: cs.fontWeight,
       lineHeight: cs.lineHeight,
@@ -41,14 +48,24 @@ const MEASURE_FN = () => {
       border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`,
     };
   };
-  const buttons = [...document.querySelectorAll('button, [role="button"], input[type="submit"]')];
+  const buttons = [
+    ...document.querySelectorAll(
+      'button, [role="button"], input[type="submit"]',
+    ),
+  ];
   const primary =
     buttons.find((b) => b.getAttribute('type') === 'submit') ??
-    buttons.find((b) => /continue|sign in|log in|get started/i.test(b.innerText || '')) ??
+    buttons.find((b) =>
+      /continue|sign in|log in|get started/i.test(b.innerText || ''),
+    ) ??
     buttons[0] ??
     null;
-  const email =
-    pick(['input[type="email"]', 'input[name="email"]', 'input[autocomplete="email"]', 'input[type="text"]']);
+  const email = pick([
+    'input[type="email"]',
+    'input[name="email"]',
+    'input[autocomplete="email"]',
+    'input[type="text"]',
+  ]);
   const password = pick(['input[type="password"]']);
   return {
     url: location.href,
@@ -56,7 +73,9 @@ const MEASURE_FN = () => {
     primaryButton: describe(primary),
     emailInput: describe(email),
     passwordInput: describe(password),
-    allButtons: buttons.slice(0, 6).map((b) => (b.innerText || '').trim().slice(0, 40)),
+    allButtons: buttons
+      .slice(0, 6)
+      .map((b) => (b.innerText || '').trim().slice(0, 40)),
   };
 };
 
@@ -65,13 +84,20 @@ for (const vp of [
   { name: '1440', width: 1440, height: 900 },
   { name: '390', width: 390, height: 844 },
 ]) {
-  const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
-  await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 }).catch(async () => {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  const page = await browser.newPage({
+    viewport: { width: vp.width, height: vp.height },
   });
+  await page
+    .goto(url, { waitUntil: 'networkidle', timeout: 45000 })
+    .catch(async () => {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    });
   await page.waitForTimeout(2500);
   const data = await page.evaluate(MEASURE_FN);
-  await page.screenshot({ path: `${outPrefix}-${vp.name}.png`, fullPage: false });
+  await page.screenshot({
+    path: `${outPrefix}-${vp.name}.png`,
+    fullPage: false,
+  });
   console.log(`=== viewport ${vp.name} ===`);
   console.log(JSON.stringify(data, null, 2));
   // State measurements (protocol §3: normal → hover → focus-visible):

@@ -6,7 +6,11 @@ import { SkeletonRow } from '@/components/ui/skeleton';
 
 export default function AppLoading() {
   return (
-    <div role="status" aria-label="Loading" className="flex w-full flex-col gap-4">
+    <div
+      role="status"
+      aria-label="Loading"
+      className="flex w-full flex-col gap-4"
+    >
       <span className="sr-only">Loading</span>
       <div className="flex flex-col gap-3 rounded-md border border-border-subtle bg-bg-surface px-4 py-4">
         <SkeletonRow />

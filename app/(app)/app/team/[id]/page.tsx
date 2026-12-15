@@ -76,7 +76,9 @@ export default async function MemberDetailPage({
         description={member.email}
         actions={
           <span className="flex items-center gap-2">
-            <Badge tone="neutral">{ROLE_LABELS[member.role] ?? member.role}</Badge>
+            <Badge tone="neutral">
+              {ROLE_LABELS[member.role] ?? member.role}
+            </Badge>
             {member.deactivatedAt ? (
               <Badge tone="warning">Deactivated</Badge>
             ) : null}

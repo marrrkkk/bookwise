@@ -703,10 +703,7 @@ export async function deactivateMemberHandler(
     if (parsed.data.memberId === ctx.memberId) {
       const runPrivileged = deps.runPrivileged ?? withPrivileged;
       const result = await runPrivileged(async ({ db }) =>
-        deactivateMember(
-          { ...input, db },
-          parsed.data,
-        ),
+        deactivateMember({ ...input, db }, parsed.data),
       );
       return { ok: true, data: result };
     }
@@ -778,9 +775,7 @@ export async function updateMemberHandler(
 export async function updateBusinessSettingsHandler(
   deps: TeamActionDeps,
   raw: unknown,
-): Promise<
-  ActionResult<Awaited<ReturnType<typeof updateBusinessSettings>>>
-> {
+): Promise<ActionResult<Awaited<ReturnType<typeof updateBusinessSettings>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
     requireCapability(ctx, 'settings:write');
@@ -1012,9 +1007,7 @@ export async function setServiceStaffHandler(
 export async function setServiceResourcesHandler(
   deps: TeamActionDeps,
   raw: unknown,
-): Promise<
-  ActionResult<Awaited<ReturnType<typeof setServiceResources>>>
-> {
+): Promise<ActionResult<Awaited<ReturnType<typeof setServiceResources>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
     requireCapability(ctx, 'service:write');
@@ -1245,9 +1238,7 @@ export async function archiveResourceHandler(
 export async function updateBookingSettingsHandler(
   deps: TeamActionDeps,
   raw: unknown,
-): Promise<
-  ActionResult<Awaited<ReturnType<typeof updateBookingSettings>>>
-> {
+): Promise<ActionResult<Awaited<ReturnType<typeof updateBookingSettings>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
     requireCapability(ctx, 'settings:write');
@@ -1276,11 +1267,7 @@ export async function previewServiceChangeHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
-      previewServiceChange(
-        tenantCtx,
-        parsed.data.serviceId,
-        parsed.data.patch,
-      ),
+      previewServiceChange(tenantCtx, parsed.data.serviceId, parsed.data.patch),
     );
     return { ok: true, data: result };
   });
@@ -1369,9 +1356,7 @@ export interface ShellData {
   tenantName: string | null;
 }
 
-export async function loadShellData(
-  deps: LoaderDeps = {},
-): Promise<ShellData> {
+export async function loadShellData(deps: LoaderDeps = {}): Promise<ShellData> {
   const ctx = await (deps.resolveContext ?? defaultResolveContext)();
   if (!ctx.userId) {
     throw new UnauthenticatedError();
@@ -1604,10 +1589,15 @@ export async function loadServiceEditorData(
   return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
     const service = await getService(tenantCtx, serviceId);
     const locations = await listLocations(tenantCtx);
-    const resourcesByLocation: Record<string, Awaited<ReturnType<typeof listResourcesByLocation>>> = {};
+    const resourcesByLocation: Record<
+      string,
+      Awaited<ReturnType<typeof listResourcesByLocation>>
+    > = {};
     for (const location of locations) {
-      resourcesByLocation[location.id] =
-        await listResourcesByLocation(tenantCtx, location.id);
+      resourcesByLocation[location.id] = await listResourcesByLocation(
+        tenantCtx,
+        location.id,
+      );
     }
     return {
       service,
@@ -1615,10 +1605,7 @@ export async function loadServiceEditorData(
       addons: await listAddons(tenantCtx),
       addonLinks: await listServiceAddons(tenantCtx, serviceId),
       resourceLinks: await listServiceResources(tenantCtx, serviceId),
-      staffAssignments: await listServiceStaffAssignments(
-        tenantCtx,
-        serviceId,
-      ),
+      staffAssignments: await listServiceStaffAssignments(tenantCtx, serviceId),
       locations,
       resourcesByLocation,
     };

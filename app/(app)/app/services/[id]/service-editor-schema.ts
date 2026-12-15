@@ -11,19 +11,17 @@ import type { ServiceEditorData } from '../catalog-types';
 // 0-10000 bps, advance 1-730, deposit consistency).
 
 const optInt = (min: number, max: number, message: string) =>
-  z
-    .string()
-    .refine((value) => {
-      const trimmed = value.trim();
-      if (trimmed === '') {
-        return true;
-      }
-      if (!/^\d+$/.test(trimmed)) {
-        return false;
-      }
-      const parsed = Number(trimmed);
-      return parsed >= min && parsed <= max;
-    }, message);
+  z.string().refine((value) => {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      return true;
+    }
+    if (!/^\d+$/.test(trimmed)) {
+      return false;
+    }
+    const parsed = Number(trimmed);
+    return parsed >= min && parsed <= max;
+  }, message);
 
 export const staffRowSchema = z.object({
   staffProfileId: z.string(),
@@ -31,7 +29,10 @@ export const staffRowSchema = z.object({
   durationMinutes: optInt(5, 1440, 'Duration override must be 5–1440 minutes'),
   priceMajor: z.union([
     z.literal(''),
-    z.string().trim().regex(/^\d+(\.\d+)?$/, 'Enter a price like 45.00'),
+    z
+      .string()
+      .trim()
+      .regex(/^\d+(\.\d+)?$/, 'Enter a price like 45.00'),
   ]),
   isAvailable: z.boolean(),
 });
@@ -56,12 +57,25 @@ export const serviceEditorSchema = z
         .string()
         .trim()
         .max(40)
-        .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens'),
+        .regex(
+          /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+          'Use lowercase letters, numbers and hyphens',
+        ),
     ]),
     categoryId: z.string(),
     description: z.string().trim().max(2000),
     imageUrl: z.string().trim().max(2048),
-    color: z.enum(['', 'data-1', 'data-2', 'data-3', 'data-4', 'data-5', 'data-6', 'data-7', 'data-8']),
+    color: z.enum([
+      '',
+      'data-1',
+      'data-2',
+      'data-3',
+      'data-4',
+      'data-5',
+      'data-6',
+      'data-7',
+      'data-8',
+    ]),
     kind: z.enum(['appointment', 'class']),
     priceMajor: z
       .string()
@@ -74,19 +88,33 @@ export const serviceEditorSchema = z
       .int('Enter whole minutes')
       .min(5, 'Duration must be at least 5 minutes')
       .max(1440, 'Duration must be at most 1440 minutes')
-      .refine((value) => value % 5 === 0, 'Duration must be a multiple of 5 minutes'),
+      .refine(
+        (value) => value % 5 === 0,
+        'Duration must be a multiple of 5 minutes',
+      ),
     bufferBeforeMinutes: z.number().int().min(0).max(240),
     bufferAfterMinutes: z.number().int().min(0).max(240),
     capacity: z.number().int().min(1).max(999),
     visibility: z.enum(['public', 'link', 'hidden']),
-    minNoticeMinutes: optInt(0, 100000, 'Minimum notice must be 0 or more minutes'),
-    maxAdvanceDays: optInt(1, 730, 'Maximum advance must be between 1 and 730 days'),
+    minNoticeMinutes: optInt(
+      0,
+      100000,
+      'Minimum notice must be 0 or more minutes',
+    ),
+    maxAdvanceDays: optInt(
+      1,
+      730,
+      'Maximum advance must be between 1 and 730 days',
+    ),
     maxPerClientPerDay: optInt(1, 999, 'Enter 1 or more bookings per day'),
     requiresApproval: z.boolean(),
     depositMode: z.enum(['none', 'fixed', 'percent', 'full']),
     depositValueMajor: z.union([
       z.literal(''),
-      z.string().trim().regex(/^\d+(\.\d+)?$/, 'Enter an amount like 20.00'),
+      z
+        .string()
+        .trim()
+        .regex(/^\d+(\.\d+)?$/, 'Enter an amount like 20.00'),
     ]),
     depositPercent: optInt(1, 100, 'Enter a percentage between 1 and 100'),
     staff: z.array(staffRowSchema),
@@ -101,14 +129,20 @@ export const serviceEditorSchema = z
         message: 'Classes need a capacity of at least 2',
       });
     }
-    if (values.depositMode === 'fixed' && values.depositValueMajor.trim() === '') {
+    if (
+      values.depositMode === 'fixed' &&
+      values.depositValueMajor.trim() === ''
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['depositValueMajor'],
         message: 'Enter the deposit amount',
       });
     }
-    if (values.depositMode === 'percent' && values.depositPercent.trim() === '') {
+    if (
+      values.depositMode === 'percent' &&
+      values.depositPercent.trim() === ''
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['depositPercent'],
@@ -201,9 +235,10 @@ export function defaultsFromData(data: ServiceEditorData): ServiceEditorValues {
         : String(service.maxPerClientPerDay),
     requiresApproval: service?.requiresApproval ?? false,
     depositMode: service?.depositMode ?? 'none',
-    depositValueMajor: service?.depositValueMinorUnits == null
-      ? ''
-      : toMajorString(service.depositValueMinorUnits, data.currency),
+    depositValueMajor:
+      service?.depositValueMinorUnits == null
+        ? ''
+        : toMajorString(service.depositValueMinorUnits, data.currency),
     depositPercent:
       service?.depositPercentBps == null
         ? ''
@@ -252,7 +287,8 @@ export function servicePayload(values: ServiceEditorValues) {
     name: values.name.trim(),
     ...(slug ? { slug } : {}),
     categoryId: values.categoryId === '' ? null : values.categoryId,
-    description: values.description.trim() === '' ? null : values.description.trim(),
+    description:
+      values.description.trim() === '' ? null : values.description.trim(),
     imageUrl: values.imageUrl.trim() === '' ? null : values.imageUrl.trim(),
     color: values.color === '' ? null : values.color,
     kind: values.kind,

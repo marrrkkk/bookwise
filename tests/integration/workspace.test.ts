@@ -64,7 +64,9 @@ async function deleteTenantWithMembers(id: string): Promise<void> {
   }
 }
 
-async function makeWorkspace(opts: { currency?: string } = {}): Promise<Workspace> {
+async function makeWorkspace(
+  opts: { currency?: string } = {},
+): Promise<Workspace> {
   const suffix = randomUUID().slice(0, 8);
   const ownerUserId = randomUUID();
   const ownerEmail = `owner-${suffix}@example.test`;
@@ -368,7 +370,9 @@ describe('business settings seams', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe('validation_failed');
-      expect(result.fieldErrors?.brandColor).toMatch(/White text on this colour is \d+\.\d:1/);
+      expect(result.fieldErrors?.brandColor).toMatch(
+        /White text on this colour is \d+\.\d:1/,
+      );
     }
   });
 
@@ -429,7 +433,12 @@ describe('locations CRUD + hours validation', () => {
       { resolveContext: async () => ownerCtx(ws) },
       {
         ...basePayload,
-        hours: { mon: [['09:00', '13:00'], ['12:00', '17:00']] },
+        hours: {
+          mon: [
+            ['09:00', '13:00'],
+            ['12:00', '17:00'],
+          ],
+        },
       },
     );
     expect(result.ok).toBe(false);

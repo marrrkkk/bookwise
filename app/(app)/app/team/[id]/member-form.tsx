@@ -12,7 +12,11 @@ import { Section } from '@/components/ui/section';
 import { Select } from '@/components/ui/select';
 import type { ActionResult } from '@/lib/actions/result';
 import type { MemberRecord } from '@/lib/domain/tenancy/members';
-import { capabilitiesForRole, ROLES, type Role } from '@/lib/domain/tenancy/permissions';
+import {
+  capabilitiesForRole,
+  ROLES,
+  type Role,
+} from '@/lib/domain/tenancy/permissions';
 import { STAFF_COLORS } from '@/lib/domain/tenancy/schema';
 
 // Member detail sections (07-workflows/05 §2.8/§3): profile facts,
@@ -31,9 +35,7 @@ export interface MemberFormProps {
   updateMemberAction: (
     raw: unknown,
   ) => Promise<ActionResult<{ memberId: string }>>;
-  changeMemberRoleAction: (
-    raw: unknown,
-  ) => Promise<
+  changeMemberRoleAction: (raw: unknown) => Promise<
     ActionResult<{
       memberId: string;
       previousRole: string;
@@ -45,9 +47,7 @@ export interface MemberFormProps {
   setStaffServicesAction: (
     raw: unknown,
   ) => Promise<ActionResult<{ memberId: string; serviceIds: string[] }>>;
-  deactivateMemberAction: (
-    raw: unknown,
-  ) => Promise<
+  deactivateMemberAction: (raw: unknown) => Promise<
     ActionResult<{
       memberId: string;
       alreadyDeactivated: boolean;
@@ -76,11 +76,13 @@ function roleDeltaText(member: MemberRecord, next: Role): string {
   const parts: string[] = [];
   if (next === 'manager' && member.role !== 'manager') {
     parts.push(
-      'Managers can see all appointments, all clients and revenue, and change settings. They can\'t access billing or delete the business.',
+      "Managers can see all appointments, all clients and revenue, and change settings. They can't access billing or delete the business.",
     );
   }
   if (next === 'owner') {
-    parts.push('Owners can delete the business and manage billing and payments.');
+    parts.push(
+      'Owners can delete the business and manage billing and payments.',
+    );
   }
   if (added.length > 0) {
     parts.push(`Adds: ${added.join(', ')}.`);
@@ -112,7 +114,8 @@ export function MemberForm(props: MemberFormProps) {
   const [confirmingDeactivate, setConfirmingDeactivate] = useState(false);
 
   const roleChanged = selectedRole !== member.role;
-  const isLastOwner = member.role === 'owner' && ownerCount <= 1 && !member.deactivatedAt;
+  const isLastOwner =
+    member.role === 'owner' && ownerCount <= 1 && !member.deactivatedAt;
 
   function saveProfile() {
     setProfileError(null);
@@ -175,7 +178,9 @@ export function MemberForm(props: MemberFormProps) {
   function deactivate() {
     setLifecycleError(null);
     startTransition(async () => {
-      const result = await props.deactivateMemberAction({ memberId: member.id });
+      const result = await props.deactivateMemberAction({
+        memberId: member.id,
+      });
       if (!result.ok) {
         setLifecycleError(result.message);
         setConfirmingDeactivate(false);
@@ -193,7 +198,9 @@ export function MemberForm(props: MemberFormProps) {
   function reactivate() {
     setLifecycleError(null);
     startTransition(async () => {
-      const result = await props.reactivateMemberAction({ memberId: member.id });
+      const result = await props.reactivateMemberAction({
+        memberId: member.id,
+      });
       if (!result.ok) {
         setLifecycleError(result.message);
         return;
@@ -227,10 +234,15 @@ export function MemberForm(props: MemberFormProps) {
 
   return (
     <div className="flex flex-col gap-8">
-      <Section heading="Profile" description="Name shown across the workspace and booking page.">
+      <Section
+        heading="Profile"
+        description="Name shown across the workspace and booking page."
+      >
         <div className="flex flex-col gap-4">
           {profileError ? <Alert variant="danger">{profileError}</Alert> : null}
-          {profileNotice ? <Alert variant="success">{profileNotice}</Alert> : null}
+          {profileNotice ? (
+            <Alert variant="success">{profileNotice}</Alert>
+          ) : null}
           <Field id="member-name" label="Display name" required>
             <Input
               id="member-name"
@@ -243,7 +255,11 @@ export function MemberForm(props: MemberFormProps) {
           {member.staffProfileId ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-text-primary">Colour</p>
-              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Staff colour">
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Staff colour"
+              >
                 {STAFF_COLORS.map((option) => (
                   <button
                     key={option}
@@ -306,14 +322,14 @@ export function MemberForm(props: MemberFormProps) {
           </Field>
           {roleChanged ? (
             <Alert variant="info">
-              {member.displayName} is a {ROLE_LABELS[member.role].toLowerCase()}.{' '}
-              {roleDeltaText(member, selectedRole)}
+              {member.displayName} is a {ROLE_LABELS[member.role].toLowerCase()}
+              . {roleDeltaText(member, selectedRole)}
             </Alert>
           ) : null}
           {isLastOwner && roleChanged && selectedRole !== 'owner' ? (
             <Alert variant="warning">
-              This business must keep at least one active owner. Promote
-              another owner first.
+              This business must keep at least one active owner. Promote another
+              owner first.
             </Alert>
           ) : null}
           {props.canChangeRole && !isSelf && roleChanged ? (
@@ -331,8 +347,12 @@ export function MemberForm(props: MemberFormProps) {
         description="Services this member can be booked for."
       >
         <div className="flex flex-col gap-4">
-          {servicesError ? <Alert variant="danger">{servicesError}</Alert> : null}
-          {servicesNotice ? <Alert variant="success">{servicesNotice}</Alert> : null}
+          {servicesError ? (
+            <Alert variant="danger">{servicesError}</Alert>
+          ) : null}
+          {servicesNotice ? (
+            <Alert variant="success">{servicesNotice}</Alert>
+          ) : null}
           {member.staffProfileId ? (
             <>
               <div className="flex flex-col gap-2">
@@ -361,7 +381,11 @@ export function MemberForm(props: MemberFormProps) {
               </div>
               {props.canWriteTeam && services.length > 0 ? (
                 <div>
-                  <Button type="button" loading={pending} onClick={saveServices}>
+                  <Button
+                    type="button"
+                    loading={pending}
+                    onClick={saveServices}
+                  >
                     Save services
                   </Button>
                 </div>
@@ -377,7 +401,9 @@ export function MemberForm(props: MemberFormProps) {
 
       <Section heading="Access">
         <div className="flex flex-col gap-4">
-          {lifecycleError ? <Alert variant="danger">{lifecycleError}</Alert> : null}
+          {lifecycleError ? (
+            <Alert variant="danger">{lifecycleError}</Alert>
+          ) : null}
           {member.deactivatedAt ? (
             <>
               <p className="text-sm text-text-secondary">

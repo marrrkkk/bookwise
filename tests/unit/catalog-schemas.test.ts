@@ -23,9 +23,8 @@ function fieldKeys(error: { issues: Array<{ path: PropertyKey[] }> }) {
 describe('createServiceCatalogInput deposit consistency', () => {
   it('none with no amounts passes; none with an amount fails on that field', () => {
     expect(
-      createServiceCatalogInput.safeParse(
-        baseService({ depositMode: 'none' }),
-      ).success,
+      createServiceCatalogInput.safeParse(baseService({ depositMode: 'none' }))
+        .success,
     ).toBe(true);
     const badValue = createServiceCatalogInput.safeParse(
       baseService({ depositMode: 'none', depositValueMinor: 100 }),
@@ -82,9 +81,8 @@ describe('createServiceCatalogInput deposit consistency', () => {
       ).success,
     ).toBe(true);
     expect(
-      createServiceCatalogInput.safeParse(
-        baseService({ depositMode: 'full' }),
-      ).success,
+      createServiceCatalogInput.safeParse(baseService({ depositMode: 'full' }))
+        .success,
     ).toBe(true);
   });
 
@@ -167,7 +165,13 @@ describe('createServiceCatalogInput ranges and formats', () => {
       createServiceCatalogInput.safeParse(baseService({ slug: 'hair-cut-2' }))
         .success,
     ).toBe(true);
-    for (const bad of ['Hair Cut', '-lead', 'trail-', 'double--hyphen', 'UPPER']) {
+    for (const bad of [
+      'Hair Cut',
+      '-lead',
+      'trail-',
+      'double--hyphen',
+      'UPPER',
+    ]) {
       expect(
         createServiceCatalogInput.safeParse(baseService({ slug: bad })).success,
         `slug ${bad}`,

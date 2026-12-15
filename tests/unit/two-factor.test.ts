@@ -11,7 +11,9 @@ import {
 // returns secret+URI once, verify forwards code+factorId and maps
 // provider errors to one honest sentence, disable forwards the id.
 
-function makeFakePort(opts: { verifyError?: string; enrollError?: string } = {}) {
+function makeFakePort(
+  opts: { verifyError?: string; enrollError?: string } = {},
+) {
   const calls = {
     enroll: 0,
     verify: [] as Array<{ factorId: string; code: string }>,
@@ -82,7 +84,9 @@ describe('two-factor domain flows', () => {
       code: ' 123456 ',
     });
     expect(result).toEqual({ ok: true, data: null });
-    expect(fake.calls.verify).toEqual([{ factorId: 'factor-1', code: '123456' }]);
+    expect(fake.calls.verify).toEqual([
+      { factorId: 'factor-1', code: '123456' },
+    ]);
   });
 
   it('verify rejects non-6-digit codes without calling the port', async () => {

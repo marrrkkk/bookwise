@@ -12,28 +12,84 @@ import { readStoryEntries } from './stories';
 // Storybook, so there the file leg is the enforced check (with a loud
 // skip note) and the Playwright harness covers the index after build.
 const REGISTRY = [
-  { name: 'button', file: 'components/ui/button.stories.tsx', title: 'UI/Button' },
-  { name: 'icon-button', file: 'components/ui/icon-button.stories.tsx', title: 'UI/Icon Button' },
+  {
+    name: 'button',
+    file: 'components/ui/button.stories.tsx',
+    title: 'UI/Button',
+  },
+  {
+    name: 'icon-button',
+    file: 'components/ui/icon-button.stories.tsx',
+    title: 'UI/Icon Button',
+  },
   { name: 'link', file: 'components/ui/link.stories.tsx', title: 'UI/Link' },
   { name: 'input', file: 'components/ui/input.stories.tsx', title: 'UI/Input' },
-  { name: 'textarea', file: 'components/ui/textarea.stories.tsx', title: 'UI/Textarea' },
-  { name: 'select', file: 'components/ui/select.stories.tsx', title: 'UI/Select' },
-  { name: 'checkbox', file: 'components/ui/checkbox.stories.tsx', title: 'UI/Checkbox' },
+  {
+    name: 'textarea',
+    file: 'components/ui/textarea.stories.tsx',
+    title: 'UI/Textarea',
+  },
+  {
+    name: 'select',
+    file: 'components/ui/select.stories.tsx',
+    title: 'UI/Select',
+  },
+  {
+    name: 'checkbox',
+    file: 'components/ui/checkbox.stories.tsx',
+    title: 'UI/Checkbox',
+  },
   { name: 'radio', file: 'components/ui/radio.stories.tsx', title: 'UI/Radio' },
-  { name: 'switch', file: 'components/ui/switch.stories.tsx', title: 'UI/Switch' },
-  { name: 'avatar', file: 'components/ui/avatar.stories.tsx', title: 'UI/Avatar' },
+  {
+    name: 'switch',
+    file: 'components/ui/switch.stories.tsx',
+    title: 'UI/Switch',
+  },
+  {
+    name: 'avatar',
+    file: 'components/ui/avatar.stories.tsx',
+    title: 'UI/Avatar',
+  },
   { name: 'badge', file: 'components/ui/badge.stories.tsx', title: 'UI/Badge' },
   { name: 'card', file: 'components/ui/card.stories.tsx', title: 'UI/Card' },
-  { name: 'skeleton', file: 'components/ui/skeleton.stories.tsx', title: 'UI/Skeleton' },
-  { name: 'separator', file: 'components/ui/separator.stories.tsx', title: 'UI/Separator' },
-  { name: 'tooltip', file: 'components/ui/tooltip.stories.tsx', title: 'UI/Tooltip' },
-  { name: 'spinner', file: 'components/ui/spinner.stories.tsx', title: 'UI/Spinner' },
+  {
+    name: 'skeleton',
+    file: 'components/ui/skeleton.stories.tsx',
+    title: 'UI/Skeleton',
+  },
+  {
+    name: 'separator',
+    file: 'components/ui/separator.stories.tsx',
+    title: 'UI/Separator',
+  },
+  {
+    name: 'tooltip',
+    file: 'components/ui/tooltip.stories.tsx',
+    title: 'UI/Tooltip',
+  },
+  {
+    name: 'spinner',
+    file: 'components/ui/spinner.stories.tsx',
+    title: 'UI/Spinner',
+  },
   { name: 'field', file: 'components/ui/field.stories.tsx', title: 'UI/Field' },
   { name: 'alert', file: 'components/ui/alert.stories.tsx', title: 'UI/Alert' },
-  { name: 'skip-link', file: 'components/ui/skip-link.stories.tsx', title: 'UI/SkipLink' },
-  { name: 'live-region', file: 'components/ui/live-region.stories.tsx', title: 'UI/LiveRegion' },
+  {
+    name: 'skip-link',
+    file: 'components/ui/skip-link.stories.tsx',
+    title: 'UI/SkipLink',
+  },
+  {
+    name: 'live-region',
+    file: 'components/ui/live-region.stories.tsx',
+    title: 'UI/LiveRegion',
+  },
   { name: 'form', file: 'components/ui/form.stories.tsx', title: 'UI/Form' },
-  { name: 'foundation', file: 'components/foundation.stories.tsx', title: 'Foundation/Tokens' },
+  {
+    name: 'foundation',
+    file: 'components/foundation.stories.tsx',
+    title: 'Foundation/Tokens',
+  },
 ] as const;
 
 const repoRoot = path.resolve(

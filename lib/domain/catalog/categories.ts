@@ -1,10 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { TenantContext } from '../tenancy/context';
 import { InvalidReferenceError, NotFoundError } from '../tenancy/errors';
-import type {
-  CreateCategoryInput,
-  UpdateCategoryInput,
-} from './schema';
+import type { CreateCategoryInput, UpdateCategoryInput } from './schema';
 
 // Service categories (0005): tenant-scoped CRUD with position
 // ordering. Archiving (not deleting) keeps services' category_id

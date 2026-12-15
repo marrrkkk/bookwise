@@ -31,7 +31,8 @@ export default async function ServicesPage() {
     );
   }
 
-  const loaded = (await loadServicesPageData()) as unknown as Partial<ServicesPageData>;
+  const loaded =
+    (await loadServicesPageData()) as unknown as Partial<ServicesPageData>;
   const services = loaded.services ?? [];
   const categories = loaded.categories ?? [];
   const currency = loaded.currency ?? '';

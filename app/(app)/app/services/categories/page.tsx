@@ -29,7 +29,8 @@ export default async function CategoriesPage() {
     );
   }
 
-  const loaded = (await loadCategoriesPageData()) as unknown as Partial<CategoriesPageData>;
+  const loaded =
+    (await loadCategoriesPageData()) as unknown as Partial<CategoriesPageData>;
 
   return (
     <div className="flex w-full max-w-180 flex-col gap-6">

@@ -2,10 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { TenantContext } from './context';
 import { ConflictError, ForbiddenError, NotFoundError } from './errors';
 import { countActiveOwners, loadMember } from './members';
-import {
-  capabilitiesForRole,
-  type Role,
-} from './permissions';
+import { capabilitiesForRole, type Role } from './permissions';
 import type { ChangeMemberRoleInput } from './schema';
 
 // Role changes (07-workflows/05 §3): the action asserts team:role

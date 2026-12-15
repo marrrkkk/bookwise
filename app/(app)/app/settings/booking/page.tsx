@@ -24,7 +24,8 @@ export default async function BookingSettingsPage() {
     );
   }
 
-  const loaded = (await loadBookingSettingsPageData()) as unknown as Partial<BookingSettingsPageData>;
+  const loaded =
+    (await loadBookingSettingsPageData()) as unknown as Partial<BookingSettingsPageData>;
   const settings = loaded.settings;
   if (!settings) {
     return (

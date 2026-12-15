@@ -102,9 +102,7 @@ async function serviceIdsByProfile(
   return byProfile;
 }
 
-export async function listMembers(
-  ctx: TenantContext,
-): Promise<MemberRecord[]> {
+export async function listMembers(ctx: TenantContext): Promise<MemberRecord[]> {
   const rows = (await ctx.db.execute(sql`
     select ${MEMBER_COLUMNS}
       from public.members m
@@ -151,9 +149,7 @@ export async function loadMember(
   );
 }
 
-export async function countActiveOwners(
-  ctx: TenantContext,
-): Promise<number> {
+export async function countActiveOwners(ctx: TenantContext): Promise<number> {
   const rows = (await ctx.db.execute(sql`
     select count(*)::int as n
       from public.members

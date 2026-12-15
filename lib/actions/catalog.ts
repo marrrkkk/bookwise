@@ -43,9 +43,7 @@ export async function createServiceAction(
 
 export async function updateServiceAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ serviceId: string; changedFields: string[] }>
-> {
+): Promise<ActionResult<{ serviceId: string; changedFields: string[] }>> {
   const result = await updateServiceHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/services');
@@ -85,9 +83,7 @@ export async function reorderServicesAction(
 
 export async function setServiceStaffAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ serviceId: string; staffProfileIds: string[] }>
-> {
+): Promise<ActionResult<{ serviceId: string; staffProfileIds: string[] }>> {
   const result = await setServiceStaffHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/services');
@@ -97,9 +93,7 @@ export async function setServiceStaffAction(
 
 export async function setServiceResourcesAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ serviceId: string; resourceIds: string[] }>
-> {
+): Promise<ActionResult<{ serviceId: string; resourceIds: string[] }>> {
   const result = await setServiceResourcesHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/services');
@@ -130,9 +124,7 @@ export async function createCategoryAction(
 
 export async function updateCategoryAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ categoryId: string; changedFields: string[] }>
-> {
+): Promise<ActionResult<{ categoryId: string; changedFields: string[] }>> {
   const result = await updateCategoryHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/services');
@@ -208,9 +200,7 @@ export async function createResourceAction(
 
 export async function updateResourceAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ resourceId: string; changedFields: string[] }>
-> {
+): Promise<ActionResult<{ resourceId: string; changedFields: string[] }>> {
   const result = await updateResourceHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/services');
@@ -228,9 +218,7 @@ export async function archiveResourceAction(
   return result;
 }
 
-export async function previewServiceChangeAction(
-  raw: unknown,
-): Promise<
+export async function previewServiceChangeAction(raw: unknown): Promise<
   ActionResult<{
     affectedCount: number;
     affected: Array<{ id: string; startAt: string }>;

@@ -11,7 +11,10 @@ import { useDensity } from '@/components/ui/density-provider';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { useTheme, type ThemeContextValue } from '@/components/ui/theme-provider';
+import {
+  useTheme,
+  type ThemeContextValue,
+} from '@/components/ui/theme-provider';
 import type { ActionResult } from '@/lib/actions/result';
 import type { AccountMember } from '@/lib/actions/handlers';
 import {
@@ -87,17 +90,33 @@ export function ProfileForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+    >
       {formError ? <Alert variant="danger">{formError}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
-      <Field id="acct-name" label="Display name" required error={errors.displayName?.message}>
-        <Input id="acct-name" type="text" autoComplete="name" {...register('displayName')} />
+      <Field
+        id="acct-name"
+        label="Display name"
+        required
+        error={errors.displayName?.message}
+      >
+        <Input
+          id="acct-name"
+          type="text"
+          autoComplete="name"
+          {...register('displayName')}
+        />
       </Field>
       <Field id="acct-tz" label="Time zone" error={errors.timezone?.message}>
         <Select id="acct-tz" {...register('timezone')}>
           <option value="">Same as business</option>
           {timeZones.map((zone) => (
-            <option key={zone} value={zone}>{zone}</option>
+            <option key={zone} value={zone}>
+              {zone}
+            </option>
           ))}
         </Select>
       </Field>
@@ -223,14 +242,38 @@ export function PasswordForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+    >
       {formError ? <Alert variant="danger">{formError}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
-      <Field id="pw-new" label="New password" required error={errors.password?.message}>
-        <Input id="pw-new" type="password" autoComplete="new-password" {...register('password')} />
+      <Field
+        id="pw-new"
+        label="New password"
+        required
+        error={errors.password?.message}
+      >
+        <Input
+          id="pw-new"
+          type="password"
+          autoComplete="new-password"
+          {...register('password')}
+        />
       </Field>
-      <Field id="pw-confirm" label="Repeat new password" required error={errors.confirm?.message}>
-        <Input id="pw-confirm" type="password" autoComplete="new-password" {...register('confirm')} />
+      <Field
+        id="pw-confirm"
+        label="Repeat new password"
+        required
+        error={errors.confirm?.message}
+      >
+        <Input
+          id="pw-confirm"
+          type="password"
+          autoComplete="new-password"
+          {...register('confirm')}
+        />
       </Field>
       <div>
         <Button type="submit" loading={pending}>
@@ -268,7 +311,9 @@ export function SignOutOthersButton({
                 setError(result.message);
                 return;
               }
-              setNotice('Other sessions signed out. This browser stays signed in.');
+              setNotice(
+                'Other sessions signed out. This browser stays signed in.',
+              );
             })
           }
         >

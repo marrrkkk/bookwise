@@ -52,9 +52,7 @@ export async function updateLocationAction(
 
 export async function deleteLocationAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ deleted: true; futureAppointments: number }>
-> {
+): Promise<ActionResult<{ deleted: true; futureAppointments: number }>> {
   const result = await deleteLocationHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/settings/locations');

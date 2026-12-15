@@ -56,7 +56,10 @@ export default async function AccountSettingsPage() {
         )}
       </Section>
 
-      <Section heading="Preferences" description="Theme and density apply on this device right away.">
+      <Section
+        heading="Preferences"
+        description="Theme and density apply on this device right away."
+      >
         <PreferencesForm
           hasMember={data.member !== null}
           updateAccountAction={updateAccountAction}
@@ -77,8 +80,13 @@ export default async function AccountSettingsPage() {
         />
       </Section>
 
-      <Section heading="Sessions" description="Sign out everywhere else while keeping this browser signed in.">
-        <SignOutOthersButton signOutOtherDevicesAction={signOutOtherDevicesAction} />
+      <Section
+        heading="Sessions"
+        description="Sign out everywhere else while keeping this browser signed in."
+      >
+        <SignOutOthersButton
+          signOutOtherDevicesAction={signOutOtherDevicesAction}
+        />
       </Section>
     </div>
   );

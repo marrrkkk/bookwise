@@ -95,8 +95,7 @@ const DAY_LABELS: Record<WeekDay, string> = {
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export type WeekHoursValidation =
-  | { ok: true; hours: WeekHours }
-  | { ok: false; message: string };
+  { ok: true; hours: WeekHours } | { ok: false; message: string };
 
 // Pure hours validation (§2.2 consequence pattern input): every range
 // is HH:MM with end after start, and ranges within a day do not

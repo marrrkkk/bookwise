@@ -94,11 +94,27 @@ export interface DerivedOnboardingProgress {
 }
 
 const STEP_COPY: Array<{ label: string; description: string }> = [
-  { label: 'Your business', description: 'This is the name on your booking page.' },
-  { label: 'Where you work', description: 'Your hours here decide when you can be booked.' },
-  { label: 'What you offer', description: "You'll be bookable as soon as one service is published." },
-  { label: 'Who works', description: "You can add colleagues later; it isn't needed to take a booking." },
-  { label: 'Get paid', description: 'Optional. You can take deposits later in Settings.' },
+  {
+    label: 'Your business',
+    description: 'This is the name on your booking page.',
+  },
+  {
+    label: 'Where you work',
+    description: 'Your hours here decide when you can be booked.',
+  },
+  {
+    label: 'What you offer',
+    description: "You'll be bookable as soon as one service is published.",
+  },
+  {
+    label: 'Who works',
+    description:
+      "You can add colleagues later; it isn't needed to take a booking.",
+  },
+  {
+    label: 'Get paid',
+    description: 'Optional. You can take deposits later in Settings.',
+  },
 ];
 
 export function deriveOnboardingProgress(
@@ -150,8 +166,7 @@ export function deriveOnboardingProgress(
     done[2] === true &&
     (done[3] === true || skipped[3] === true) &&
     (done[4] === true || skipped[4] === true);
-  const bookable =
-    done[0] === true && done[1] === true && done[2] === true;
+  const bookable = done[0] === true && done[1] === true && done[2] === true;
 
   return {
     steps,

@@ -1,9 +1,6 @@
 import type { TenantContext } from '../tenancy/context';
 import { ConflictError } from '../tenancy/errors';
-import {
-  CLASS_CAPACITY,
-  templateForSegment,
-} from '../onboarding/templates';
+import { CLASS_CAPACITY, templateForSegment } from '../onboarding/templates';
 import type { ServiceSegment } from '../tenancy/schema';
 import {
   findOrCreateCategory,

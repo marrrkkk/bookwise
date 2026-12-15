@@ -1,11 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { brandColorContrastError } from './brandColor';
 import type { TenantContext } from './context';
-import {
-  ConflictError,
-  InvalidReferenceError,
-  SlugTakenError,
-} from './errors';
+import { ConflictError, InvalidReferenceError, SlugTakenError } from './errors';
 import type { UpdateBusinessSettingsInput } from './schema';
 
 // Business settings (07-workflows/05 §2.1): allow-listed tenant
@@ -206,10 +202,9 @@ export async function updateBusinessSettings(
   if (input.currency !== undefined && input.currency !== current.currency) {
     const visits = await relationRowCount(ctx, 'visits');
     if (visits > 0) {
-      throw new ConflictError(
-        'Currency is immutable after the first payment',
-        { currency: 'Currency is immutable after the first payment' },
-      );
+      throw new ConflictError('Currency is immutable after the first payment', {
+        currency: 'Currency is immutable after the first payment',
+      });
     }
   }
 
@@ -218,8 +213,11 @@ export async function updateBusinessSettings(
   for (const [field, column] of Object.entries(FIELD_COLUMNS)) {
     const value = (input as Record<string, unknown>)[field];
     if (value !== undefined) {
-      fragments.push(sql.raw(column) // column names are the allow-list above, never client input
-        .append(sql` = ${value}`));
+      fragments.push(
+        sql
+          .raw(column) // column names are the allow-list above, never client input
+          .append(sql` = ${value}`),
+      );
       changedFields.push(field);
     }
   }

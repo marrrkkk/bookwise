@@ -26,7 +26,10 @@ import type { SessionContext } from '../../lib/auth/session';
 import { getDb, getDirectDb } from '../../lib/db/client';
 import { withPrivileged } from '../../lib/db/privileged';
 import { withTenant } from '../../lib/db/withTenant';
-import { listServiceAddons, occupiedMinutes } from '../../lib/domain/catalog/addons';
+import {
+  listServiceAddons,
+  occupiedMinutes,
+} from '../../lib/domain/catalog/addons';
 import { getService, listServices } from '../../lib/domain/catalog/services';
 import { createTenant } from '../../lib/domain/tenancy/createTenant';
 import { updateBookingSettings } from '../../lib/domain/tenancy/bookingSettings';

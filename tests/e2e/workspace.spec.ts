@@ -23,7 +23,9 @@ test.describe('unauthenticated workspace redirects', () => {
     test(`${path} redirects to login with next preserved`, async ({ page }) => {
       await page.goto(path);
       const expectedNext = encodeURIComponent(path);
-      await expect(page).toHaveURL(new RegExp(`/login\\?next=${expectedNext}$`));
+      await expect(page).toHaveURL(
+        new RegExp(`/login\\?next=${expectedNext}$`),
+      );
       await expect(
         page.getByRole('heading', { name: 'Sign in' }),
       ).toBeVisible();

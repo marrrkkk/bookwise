@@ -28,7 +28,8 @@ export default async function AddonsPage() {
     );
   }
 
-  const loaded = (await loadAddonsPageData()) as unknown as Partial<AddonsPageData>;
+  const loaded =
+    (await loadAddonsPageData()) as unknown as Partial<AddonsPageData>;
 
   return (
     <div className="flex w-full max-w-180 flex-col gap-6">

@@ -2,12 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type DragEvent } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  GripVertical,
-  Scissors,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Scissors } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -310,16 +305,18 @@ export function ServicesList({
                             )
                           }
                         >
-                          <ChevronUp aria-hidden="true" size={16} strokeWidth={1.75} />
+                          <ChevronUp
+                            aria-hidden="true"
+                            size={16}
+                            strokeWidth={1.75}
+                          />
                         </IconButton>
                         <IconButton
                           type="button"
                           variant="ghost"
                           size="sm"
                           aria-label={`Move ${service.name} down`}
-                          disabled={
-                            pending || index === group.items.length - 1
-                          }
+                          disabled={pending || index === group.items.length - 1}
                           onClick={() =>
                             persistOrder(
                               flattenedWith(
@@ -329,7 +326,11 @@ export function ServicesList({
                             )
                           }
                         >
-                          <ChevronDown aria-hidden="true" size={16} strokeWidth={1.75} />
+                          <ChevronDown
+                            aria-hidden="true"
+                            size={16}
+                            strokeWidth={1.75}
+                          />
                         </IconButton>
                       </span>
                     </div>
@@ -390,9 +391,7 @@ export function ServicesList({
                 <div className="min-w-0 flex-1">
                   <ListRow
                     primary={
-                      <span className="text-text-tertiary">
-                        {service.name}
-                      </span>
+                      <span className="text-text-tertiary">{service.name}</span>
                     }
                     secondary={`${formatDuration(service.durationMinutes)} · ${formatMoney(service.priceMinorUnits, currency)}`}
                     chevron={false}

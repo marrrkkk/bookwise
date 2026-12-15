@@ -25,9 +25,7 @@ export async function inviteMemberAction(
   return result;
 }
 
-export async function changeMemberRoleAction(
-  raw: unknown,
-): Promise<
+export async function changeMemberRoleAction(raw: unknown): Promise<
   ActionResult<{
     memberId: string;
     previousRole: string;
@@ -43,9 +41,7 @@ export async function changeMemberRoleAction(
   return result;
 }
 
-export async function deactivateMemberAction(
-  raw: unknown,
-): Promise<
+export async function deactivateMemberAction(raw: unknown): Promise<
   ActionResult<{
     memberId: string;
     alreadyDeactivated: boolean;
@@ -61,9 +57,7 @@ export async function deactivateMemberAction(
 
 export async function reactivateMemberAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ memberId: string; alreadyActive: boolean }>
-> {
+): Promise<ActionResult<{ memberId: string; alreadyActive: boolean }>> {
   const result = await reactivateMemberHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/team');
@@ -73,9 +67,7 @@ export async function reactivateMemberAction(
 
 export async function setStaffServicesAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ memberId: string; serviceIds: string[] }>
-> {
+): Promise<ActionResult<{ memberId: string; serviceIds: string[] }>> {
   const result = await setStaffServicesHandler({}, raw);
   if (result.ok) {
     revalidatePath('/app/team');
