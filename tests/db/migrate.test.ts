@@ -67,6 +67,7 @@ function runMigrate(args: string[]): Promise<CommandResult> {
         env: {
           ...process.env,
           DATABASE_URL: TEST_DATABASE_URL,
+          DATABASE_URL_DIRECT: TEST_DATABASE_URL,
           MIGRATIONS_DIR: tmpDir,
         },
       },

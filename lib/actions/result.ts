@@ -1,0 +1,97 @@
+import { ZodError } from 'zod';
+import {
+  ForbiddenError,
+  UnauthenticatedError,
+} from '@/lib/domain/tenancy/errors';
+
+// Server-action result contract (06-api/01-conventions §5.3): actions
+// return this shape and never throw to the client. runAction converts
+// thrown typed errors; validationFailure is the early-return form for
+// safeParse failures inside an action body.
+export const ERROR_CODES = [
+  'invalid_request',
+  'validation_failed',
+  'unauthenticated',
+  'forbidden',
+  'not_found',
+  'conflict',
+  'slot_taken',
+  'already_cancelled',
+  'already_completed',
+  'class_full',
+  'gone',
+  'idempotency_key_reuse',
+  'payment_required',
+  'policy_violation',
+  'rate_limited',
+  'internal_error',
+  'maintenance',
+  'provider_unavailable',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export type ActionResult<T> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      code: ErrorCode;
+      message: string;
+      fieldErrors?: Record<string, string>;
+      details?: unknown;
+    };
+
+export function validationFailure(error: ZodError): ActionResult<never> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join('.');
+    if (!Object.hasOwn(fieldErrors, key)) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return {
+    ok: false,
+    code: 'validation_failed',
+    message: error.issues[0]?.message ?? 'Check the highlighted fields',
+    fieldErrors,
+  };
+}
+
+export async function runAction<T>(
+  fn: () => Promise<ActionResult<T>>,
+): Promise<ActionResult<T>> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof ForbiddenError) {
+      // The capability stays server-side; only the human message crosses.
+      return { ok: false, code: 'forbidden', message: error.message };
+    }
+    if (error instanceof UnauthenticatedError) {
+      return {
+        ok: false,
+        code: 'unauthenticated',
+        message: 'Sign in to continue',
+      };
+    }
+    if (error instanceof ZodError) {
+      return validationFailure(error);
+    }
+    const requestId = crypto.randomUUID();
+    // Names/messages only — never values or payloads (no PII in logs).
+    console.error(
+      JSON.stringify({
+        request_id: requestId,
+        err_name: error instanceof Error ? error.name : 'UnknownError',
+        err_message:
+          error instanceof Error ? error.message : 'non-Error thrown',
+      }),
+    );
+    return {
+      ok: false,
+      code: 'internal_error',
+      message: 'Something broke on our side',
+      details: { request_id: requestId },
+    };
+  }
+}

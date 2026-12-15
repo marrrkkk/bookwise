@@ -14,8 +14,11 @@ import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { isUuidV7, newId } from '../../lib/db/ids';
 
+// Superuser connection (DDL probe + pg_dump below): DIRECT preferred.
 const DATABASE_URL =
-  process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5432/bookwise';
+  process.env.DATABASE_URL_DIRECT ??
+  process.env.DATABASE_URL ??
+  'postgres://postgres@127.0.0.1:5432/bookwise';
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../..',

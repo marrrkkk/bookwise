@@ -24,7 +24,14 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'create role service_role nologin';
   end if;
+  if not exists (select 1 from pg_roles where rolname = 'bookwise_app') then
+    execute 'create role bookwise_app login';
+  end if;
 end $$;
+-- App pool role (Phase 1 P5): login + membership in authenticated, so
+-- the app connection is RLS-subject and `set local role authenticated`
+-- is legal. Re-granting membership is a no-op; safe every run.
+grant authenticated to bookwise_app;
 SQL
 
 # DEV/CI-ONLY Supabase auth shim — NEVER on hosted Supabase, where the real
@@ -66,17 +73,38 @@ psql -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 -d bookwise \
 # No-op when bookwise inherited the shim from template1 (the fresh-DB case).
 apply_auth_shim bookwise
 
-# Ensure .env.local carries DATABASE_URL; never overwrite a non-empty value.
-DATABASE_URL_VALUE='postgres://postgres@127.0.0.1:5432/bookwise'
+# Ensure .env.local carries the split connection URLs (Phase 1 P5):
+# DATABASE_URL is the RLS-subject app role (bookwise_app locally);
+# DATABASE_URL_DIRECT is the superuser URL for migrations/seed/privileged.
+# Each is filled only when unset/empty, except DATABASE_URL also migrates
+# a Phase-0 `postgres`-user value to bookwise_app; any other custom
+# non-empty value is preserved. Never touch other keys.
+APP_DATABASE_URL_VALUE='postgres://bookwise_app@127.0.0.1:5432/bookwise'
+DIRECT_DATABASE_URL_VALUE='postgres://postgres@127.0.0.1:5432/bookwise'
 if [ ! -f .env.local ]; then
   cp .env.example .env.local
 fi
-if grep -q '^DATABASE_URL=[^[:space:]]' .env.local; then
-  :
-elif grep -q '^DATABASE_URL=' .env.local; then
-  sed -i "s|^DATABASE_URL=.*|DATABASE_URL=$DATABASE_URL_VALUE|" .env.local
-else
-  printf 'DATABASE_URL=%s\n' "$DATABASE_URL_VALUE" >> .env.local
-fi
+
+# $1 = key, $2 = value, $3 = 'yes' to also replace a postgres-user value.
+ensure_db_url() {
+  local key="$1" value="$2" migrate_postgres="$3"
+  local current='' userinfo='' url_user=''
+  if grep -q "^${key}=[^[:space:]]" .env.local; then
+    if [ "$migrate_postgres" = 'yes' ]; then
+      current=$(grep "^${key}=" .env.local | head -n 1 | cut -d= -f2- || true)
+      userinfo=$(printf '%s' "$current" | sed -n 's|^[a-zA-Z][a-zA-Z0-9+.-]*://\([^@/]*\)@.*|\1|p')
+      url_user="${userinfo%%:*}"
+      if [ "$url_user" = 'postgres' ]; then
+        sed -i "s|^${key}=.*|${key}=${value}|" .env.local
+      fi
+    fi
+  elif grep -q "^${key}=" .env.local; then
+    sed -i "s|^${key}=.*|${key}=${value}|" .env.local
+  else
+    printf '%s=%s\n' "$key" "$value" >> .env.local
+  fi
+}
+ensure_db_url DATABASE_URL "$APP_DATABASE_URL_VALUE" yes
+ensure_db_url DATABASE_URL_DIRECT "$DIRECT_DATABASE_URL_VALUE" no
 
 echo "Postgres ready on 127.0.0.1:5432, database bookwise."

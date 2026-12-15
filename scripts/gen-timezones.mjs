@@ -4,8 +4,8 @@
 // Run: node scripts/gen-timezones.mjs
 // Rewrites only the section between the BEGIN/END GENERATED markers;
 // if the file or markers do not exist yet, the file/section is created.
-// DATABASE_URL comes from .env.local via scripts/env.mjs (same loader
-// pattern as scripts/seed.ts), falling back to the local default.
+// Connection URL (DIRECT preferred, then DATABASE_URL, then the local
+// default) comes from .env.local via scripts/env.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +68,9 @@ function formatInterval(value) {
 }
 
 const sql = postgres(
-  process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5432/bookwise',
+  process.env.DATABASE_URL_DIRECT ??
+    process.env.DATABASE_URL ??
+    'postgres://postgres@127.0.0.1:5432/bookwise',
 );
 
 try {

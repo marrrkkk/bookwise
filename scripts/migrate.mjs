@@ -23,8 +23,9 @@
 //
 // Migration files come from MIGRATIONS_DIR when set (tests point it at a
 // temp dir), else supabase/migrations resolved relative to this script's
-// repo root, never the CWD. DATABASE_URL falls back to the local default
-// after .env.local loading (scripts/env.mjs).
+// repo root, never the CWD. Connection URL: DATABASE_URL_DIRECT first
+// (migrations are superuser work), then DATABASE_URL, then the local
+// superuser default — after .env.local loading (scripts/env.mjs).
 //
 // After applying (and in --check mode, which applies nothing): the found-05
 // asserts — the four 0001 extensions exist and every public table has RLS
@@ -38,7 +39,9 @@ import postgres from 'postgres';
 import './env.mjs';
 
 const DATABASE_URL =
-  process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5432/bookwise';
+  process.env.DATABASE_URL_DIRECT ??
+  process.env.DATABASE_URL ??
+  'postgres://postgres@127.0.0.1:5432/bookwise';
 const REQUIRED_EXTENSIONS = ['pgcrypto', 'btree_gist', 'citext', 'pg_trgm'];
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = process.env.MIGRATIONS_DIR

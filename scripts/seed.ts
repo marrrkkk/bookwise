@@ -8,7 +8,8 @@ import './env.mjs';
 // beyond tenants lands with the phases that create those tables; this
 // runner only upserts the tenants themselves. Currencies are
 // USD/PHP/GBP (seeded by migration 0002) and time zones must exist in
-// public.time_zones (seeded by migration 0022).
+// public.time_zones (seeded by migration 0022). Connects via
+// DATABASE_URL_DIRECT (superuser) when set: seed inserts bypass RLS.
 export const SEED_TENANTS = [
   {
     name: 'Acme Barbers',
@@ -32,7 +33,9 @@ export const SEED_TENANTS = [
 
 async function main() {
   const sql = postgres(
-    process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5432/bookwise',
+    process.env.DATABASE_URL_DIRECT ??
+      process.env.DATABASE_URL ??
+      'postgres://postgres@127.0.0.1:5432/bookwise',
   );
   try {
     const rows = await sql<{ regclass: string | null }[]>`

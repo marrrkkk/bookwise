@@ -8,7 +8,11 @@ import { z } from 'zod';
 // property access like env.SUPABASE_SERVICE_ROLE_KEY — there is no renamed
 // alias (e.g. `serviceKey`) for the secret to slip past it under.
 
-const DEFAULT_DATABASE_URL = 'postgres://postgres@127.0.0.1:5432/bookwise';
+// App-role default (matches lib/db/client.ts): DATABASE_URL is the
+// RLS-subject connection; DATABASE_URL_DIRECT (superuser) is set by
+// scripts/db-init.sh locally and must be set wherever migrations run.
+const DEFAULT_DATABASE_URL =
+  'postgres://bookwise_app@127.0.0.1:5432/bookwise';
 const DEFAULT_APP_URL = 'http://localhost:3000';
 
 export interface PublicEnv {

@@ -8,7 +8,9 @@ import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const DATABASE_URL =
-  process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5432/bookwise';
+  process.env.DATABASE_URL_DIRECT ??
+  process.env.DATABASE_URL ??
+  'postgres://postgres@127.0.0.1:5432/bookwise';
 
 const sql = postgres(DATABASE_URL);
 

@@ -19,6 +19,24 @@ const dbImportPatterns = [
   { regex: '^\\./lib/db(/.*)?$' },
 ];
 
+// lib/actions may import the withTenant helper (the only connection
+// path) but never the raw client or barrel; lib/actions/tenancy.ts
+// alone may also import privileged (tenant creation / invitation-
+// token lookup, Ruling 6). Exact subpaths only — deeper paths and the
+// bare barrel stay banned (negative lookahead on the exact subpath).
+const actionsDbImportPatterns = [
+  { regex: '^(@/)?lib/db(/(?!withTenant$).*)?$' },
+  { regex: '^(\\.\\./)+lib/db(/(?!withTenant$).*)?$' },
+  { regex: '^\\.\\./db(/(?!withTenant$).*)?$' },
+  { regex: '^\\./lib/db(/(?!withTenant$).*)?$' },
+];
+const privilegedDbImportPatterns = [
+  { regex: '^(@/)?lib/db(/(?!(withTenant|privileged)$).*)?$' },
+  { regex: '^(\\.\\./)+lib/db(/(?!(withTenant|privileged)$).*)?$' },
+  { regex: '^\\.\\./db(/(?!(withTenant|privileged)$).*)?$' },
+  { regex: '^\\./lib/db(/(?!(withTenant|privileged)$).*)?$' },
+];
+
 export default [
   {
     ignores: [
@@ -158,6 +176,28 @@ export default [
     },
   },
   {
+    // lib/actions: withTenant is the sanctioned connection path
+    // (exact subpath only); the raw client and privileged stay banned
+    // here — tenancy.ts below is the sole privileged importer.
+    files: ['lib/actions/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: actionsDbImportPatterns },
+      ],
+    },
+  },
+  {
+    // Tenant creation + invitation-token lookup ONLY (Ruling 6).
+    files: ['lib/actions/tenancy.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
     // Domain + format: framework-free (10-frontend-architecture §1) + lib/db allow-list.
     files: ['lib/domain/**/*.{ts,tsx}', 'lib/format/**/*.{ts,tsx}'],
     rules: {
@@ -186,9 +226,17 @@ export default [
           patterns: [
             { regex: '^(@/)?(app|components)(/.*)?$' },
             { regex: '^(\\.\\./)+(app|components)(/.*)?$' },
-            { regex: '^(@/)?lib/(actions|domain|format)(/.*)?$' },
-            { regex: '^(\\.\\./)+lib/(actions|domain|format)(/.*)?$' },
-            { regex: '^\\.\\./(actions|domain|format)(/.*)?$' },
+            { regex: '^(@/)?lib/(actions|format)(/.*)?$' },
+            // domain/tenancy/context is the one allowed domain import:
+            // a pure types + closed-const-lists leaf shared with lib/db.
+            { regex: '^(@/)?lib/domain$' },
+            { regex: '^(@/)?lib/domain/(?!tenancy/context$)' },
+            { regex: '^(\\.\\./)+lib/(actions|format)(/.*)?$' },
+            { regex: '^(\\.\\./)+lib/domain$' },
+            { regex: '^(\\.\\./)+lib/domain/(?!tenancy/context$)' },
+            { regex: '^\\.\\./(actions|format)(/.*)?$' },
+            { regex: '^\\.\\./domain$' },
+            { regex: '^\\.\\./domain/(?!tenancy/context$)' },
           ],
         },
       ],
