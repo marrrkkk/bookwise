@@ -22,7 +22,7 @@ the same pull request. "I prefer X" is not a reason; a measured limitation is.
 | Migrations | **Drizzle Kit** (SQL-first, checked-in `.sql`) | current | Migrations are reviewed as SQL. The ORM is a typing convenience, never the schema's owner |
 | Query layer | **Drizzle ORM** for typed queries + raw SQL for the scheduling and reporting queries | current | Hand-written SQL wherever the query planner matters; no abstraction over the availability query |
 | Validation | **zod** | current | — |
-| Auth | **Supabase Auth** (email+password, Google OAuth, magic link) with server-side session verification | current | Managed, and — decisively — its JWT is what RLS policies read `[S-4]`. Rolling our own auth would mean either bypassing RLS or duplicating identity |
+| Auth | **Supabase Auth** (email+password, Google OAuth, magic link) with server-side session verification via `@supabase/ssr` (ADR-0025) | `@supabase/supabase-js` 2.120.0 + `@supabase/ssr` 0.12.7 | Managed, and — decisively — its JWT is what RLS policies read `[S-4]`. Rolling our own auth would mean either bypassing RLS or duplicating identity; `@supabase/ssr` is the standard App Router cookie/refresh plumbing on top of supabase-js |
 | Hosting | **Vercel** (app) + **Supabase** (Postgres, auth, storage, realtime) | — | Managed Postgres with PITR and a pooler; no infrastructure to operate |
 | Payments | **Stripe Connect** (Express accounts) + Payment Intents, Setup Intents, Checkout/Elements | API `2026-11-18.endive` | The tenant is the merchant of record; Bookwise never holds funds `[S-18]` |
 | Email | **Amazon SES** behind an adapter (`lib/comms/email`) | — | Cheap at volume, and the adapter means a swap to Resend costs one file |

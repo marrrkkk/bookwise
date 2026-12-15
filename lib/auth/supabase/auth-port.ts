@@ -1,0 +1,106 @@
+import type { User } from '@supabase/supabase-js';
+import { createSupabaseServerClient } from './server';
+
+// The auth boundary domain code (P7) depends on — never on supabase-js
+// directly. Results are discriminated minimal shapes: failures carry the
+// provider's error message string in `error` (null on success) and
+// methods do not throw for auth failures. The one throw that propagates
+// is supabase-env misconfiguration from the client factory (G3): that is
+// a deployment error, not an auth outcome.
+export interface AuthPortUser {
+  id: string;
+  email: string | null;
+}
+
+export type AuthOutcome<T> = { data: T; error: string | null };
+
+export type AuthSignOutScope = 'global' | 'local' | 'others';
+
+export interface SupabaseAuthPort {
+  signInWithPassword(
+    email: string,
+    password: string,
+  ): Promise<AuthOutcome<AuthPortUser | null>>;
+  signUp(
+    email: string,
+    password: string,
+    redirectTo?: string,
+  ): Promise<AuthOutcome<AuthPortUser | null>>;
+  signInWithOtpMagicLink(
+    email: string,
+    redirectTo: string,
+  ): Promise<AuthOutcome<null>>;
+  signOut(scope?: AuthSignOutScope): Promise<AuthOutcome<null>>;
+  getUser(): Promise<AuthPortUser | null>;
+  requestPasswordReset(
+    email: string,
+    redirectTo: string,
+  ): Promise<AuthOutcome<null>>;
+  updatePassword(newPassword: string): Promise<AuthOutcome<null>>;
+}
+
+function toAuthUser(user: User | null | undefined): AuthPortUser | null {
+  return user ? { id: user.id, email: user.email ?? null } : null;
+}
+
+export function createSupabaseAuthPort(): SupabaseAuthPort {
+  return {
+    async signInWithPassword(email, password) {
+      const supabase = await createSupabaseServerClient();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      return { data: toAuthUser(data.user), error: error?.message ?? null };
+    },
+
+    async signUp(email, password, redirectTo) {
+      const supabase = await createSupabaseServerClient();
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: redirectTo ? { emailRedirectTo: redirectTo } : undefined,
+      });
+      return { data: toAuthUser(data.user), error: error?.message ?? null };
+    },
+
+    async signInWithOtpMagicLink(email, redirectTo) {
+      const supabase = await createSupabaseServerClient();
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: redirectTo },
+      });
+      return { data: null, error: error?.message ?? null };
+    },
+
+    async signOut(scope) {
+      const supabase = await createSupabaseServerClient();
+      const { error } = await supabase.auth.signOut(
+        scope ? { scope } : undefined,
+      );
+      return { data: null, error: error?.message ?? null };
+    },
+
+    async getUser() {
+      const supabase = await createSupabaseServerClient();
+      const { data } = await supabase.auth.getUser();
+      return toAuthUser(data.user);
+    },
+
+    async requestPasswordReset(email, redirectTo) {
+      const supabase = await createSupabaseServerClient();
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo,
+      });
+      return { data: null, error: error?.message ?? null };
+    },
+
+    async updatePassword(newPassword) {
+      const supabase = await createSupabaseServerClient();
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      return { data: null, error: error?.message ?? null };
+    },
+  };
+}

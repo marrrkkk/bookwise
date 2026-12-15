@@ -59,7 +59,9 @@ const publicEnvSchema = z.object({
 });
 
 const serverEnvSchema = publicEnvSchema.extend({
-  DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
+  // URL-validated (G3): a malformed DATABASE_URL fails at boot with the
+  // field name only, never the value. Empty still means unset (default).
+  DATABASE_URL: urlValue('must be a valid URL').default(DEFAULT_DATABASE_URL),
   DATABASE_URL_DIRECT: z.string().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   APP_URL: urlValue('must be a valid URL').default(DEFAULT_APP_URL),

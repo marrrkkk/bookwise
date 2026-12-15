@@ -1,10 +1,10 @@
 // found-07 bundle guard: fail CI if a service-role marker reaches the client
 // bundle (.next/static). Patterns are deliberately narrow — the env-var name
-// literal, the "role":"service_role" JWT claim (spacing variants), and
-// JWT-shaped strings — so legitimate client code that merely mentions roles
-// cannot false-positive (a bare `service_role` grep would, once the Supabase
-// client ships). True key-prefix scanning lands with hosted keys at the
-// Phase 1 milestone.
+// literal, the new sb_secret_ key prefix, an unencoded "role":"service_role"
+// claim, and JWT-shaped strings whose decoded payload actually carries
+// role=service_role (G4). Anon-role publishable JWTs are legitimate client
+// material and pass; a bare `service_role` grep would false-positive on
+// legitimate client code that merely mentions roles.
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,14 +27,36 @@ const PATTERNS = [
     regex: /SUPABASE_SERVICE_ROLE_KEY/,
   },
   {
+    name: 'sb_secret_ key prefix',
+    regex: /sb_secret_/,
+  },
+  {
     name: '"role":"service_role" JWT claim',
     regex: /"role"\s*:\s*"service_role"/,
   },
-  {
-    name: 'JWT-shaped token',
-    regex: /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/,
-  },
 ];
+
+// JWT-shaped strings are flagged only when the decoded payload carries
+// role=service_role (G4): publishable anon JWTs are expected in client
+// bundles. Decode is best-effort — an undecodable segment is not, by
+// itself, a service-role leak.
+const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{8,}\.([A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]+/g;
+
+function hasServiceRoleJwt(contents) {
+  for (const match of contents.matchAll(JWT_SHAPE)) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(match[1], 'base64url').toString('utf8'),
+      );
+      if (payload?.role === 'service_role') {
+        return true;
+      }
+    } catch {
+      // Not decodable JSON: not evidence of a service-role JWT.
+    }
+  }
+  return false;
+}
 
 async function collectFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -63,6 +85,11 @@ export async function scanBundle(dir) {
       if (regex.test(contents)) {
         findings.push(`${path.relative(dir, file)}: ${name}`);
       }
+    }
+    if (hasServiceRoleJwt(contents)) {
+      findings.push(
+        `${path.relative(dir, file)}: service_role JWT (decoded payload)`,
+      );
     }
   }
   return findings;

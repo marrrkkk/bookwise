@@ -514,6 +514,40 @@ same commit, or CI's diff check fails.
 
 ---
 
+## ADR-0025 · `@supabase/ssr` for Next.js App Router auth plumbing
+
+**Status:** Accepted · **Date:** 15 December 2026
+
+**Context.** Only `@supabase/supabase-js` was pinned for the locked stack
+(2.120.0), and it carries no App Router session plumbing: reading/writing
+the auth cookies correctly across Server Components, the proxy, and the
+browser — including cookie chunking and refresh rotation — is left to the
+caller. Hand-rolling that is security-critical surface (a missed refresh or
+a mis-chunked cookie silently breaks sessions or, worse, trusts stale
+state).
+
+**Decision.** Add `@supabase/ssr` 0.12.7 (exact pin) alongside
+`@supabase/supabase-js` 2.120.0. Its `createServerClient` /
+`createBrowserClient` helpers are the standard Supabase integration for
+Next.js App Router: `lib/auth/supabase/server.ts` (next/headers
+getAll/setAll), `client.ts` (browser singleton), and `middleware.ts`
+(proxy `updateSession`, verified with `auth.getUser()`). The ssr package's
+peer floor on supabase-js (`^2.114`) is satisfied by the pinned 2.120.0.
+
+**Consequences.** `package-lock.json` regenerates in the codespace install
+and is committed by the controller. ssr upgrades track the supabase-js
+peer range. The proxy owns copying rotated cookies from the updateSession
+response onto its final response, so refresh survives composition. Domain
+code still depends only on the `SupabaseAuthPort` interface
+(`lib/auth/supabase/auth-port.ts`), never on supabase-js directly.
+
+**Rejected.** Hand-rolled cookie/JWT handling: error-prone precisely where
+correctness is a security property. Using supabase-js directly in the
+proxy: no cookie chunking or refresh plumbing for App Router. Another auth
+library (next-auth et al.): the JWT RLS policies read must be Supabase's.
+
+---
+
 ## ADR-0026 · TenantContext lives in lib/domain as a leaf type module
 
 **Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** Phase 1 Task P5 review

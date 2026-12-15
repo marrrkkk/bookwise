@@ -38,13 +38,41 @@ describe('scanBundle (found-07)', () => {
     expect(findings[0]).toContain('chunk.js');
   });
 
-  it('flags a JWT-shaped string', async () => {
+  // G4: JWT discrimination by decoded payload role. Fixtures are built
+  // header.payload.signature with base64url segments, like real JWTs.
+  function fakeJwt(role: string): string {
+    const segment = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    return [
+      segment({ alg: 'HS256', typ: 'JWT' }),
+      segment({ role, sub: '1234567890' }),
+      segment({ sig: 'fake' }),
+    ].join('.');
+  }
+
+  it('flags a JWT whose payload role is service_role', async () => {
     const bundleDir = await makeBundle({
-      'chunk.js':
-        'const t = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature";\n',
+      'chunk.js': `const t = "${fakeJwt('service_role')}";\n`,
     });
     const findings = await scanBundle(bundleDir);
     expect(findings.length).toBeGreaterThan(0);
+    expect(findings.join('\n')).toContain('service_role');
+  });
+
+  it('passes an anon-role JWT (publishable key material)', async () => {
+    const bundleDir = await makeBundle({
+      'chunk.js': `const t = "${fakeJwt('anon')}";\n`,
+    });
+    await expect(scanBundle(bundleDir)).resolves.toEqual([]);
+  });
+
+  it('flags an sb_secret_ key', async () => {
+    const bundleDir = await makeBundle({
+      'chunk.js': 'const k = "sb_secret_0123456789abcdef";\n',
+    });
+    const findings = await scanBundle(bundleDir);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.join('\n')).toContain('sb_secret_');
   });
 
   it('scans files in nested subdirectories', async () => {

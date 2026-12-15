@@ -195,6 +195,18 @@ export default [
     },
   },
   {
+    // Membership lookup by verified user id, before any tenant is known
+    // (P6 session resolution): same privileged carve-out as tenancy
+    // actions, this one exact file only.
+    files: ['lib/auth/memberships.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
     // Domain + format: framework-free (10-frontend-architecture §1) + lib/db allow-list.
     files: ['lib/domain/**/*.{ts,tsx}', 'lib/format/**/*.{ts,tsx}'],
     rules: {
