@@ -3,11 +3,7 @@
 import { formatMoney } from '@/lib/format/money';
 import { cn } from '@/components/ui/cn';
 import { focusRing } from '@/components/ui/focus';
-import {
-  dateLongLabel,
-  plainDateOf,
-  timeRangeLabel,
-} from './format';
+import { dateLongLabel, plainDateOf, timeRangeLabel } from './format';
 import type { CalendarAppointment } from './types';
 
 // AgendaList (S07/04 §2.1): chronological list grouped by local

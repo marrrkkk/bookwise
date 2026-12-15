@@ -10,7 +10,11 @@ import {
   completeAppointmentAction,
   markNoShowAppointmentAction,
 } from '@/lib/actions/appointments';
-import { addPlainDays, plainDateOf, timeLabel } from '@/components/calendar/format';
+import {
+  addPlainDays,
+  plainDateOf,
+  timeLabel,
+} from '@/components/calendar/format';
 import type { CalendarAttention } from '@/components/calendar/types';
 import type { CalendarAppointment } from '@/components/calendar/types';
 
@@ -57,10 +61,7 @@ export function ClosingReview({
     (a) => plainDateOf(a.startAt, timeZone) === tomorrowPlain,
   ).length;
 
-  async function resolve(
-    appointmentId: string,
-    action: 'complete' | 'noShow',
-  ) {
+  async function resolve(appointmentId: string, action: 'complete' | 'noShow') {
     setError(null);
     setBusyId(appointmentId);
     const result =
@@ -146,9 +147,7 @@ export function ClosingReview({
                       size="sm"
                       disabled={busyId === row.appointmentId}
                       data-action="no-show"
-                      onClick={() =>
-                        void resolve(row.appointmentId, 'noShow')
-                      }
+                      onClick={() => void resolve(row.appointmentId, 'noShow')}
                     >
                       No-show
                     </Button>

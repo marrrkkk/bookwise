@@ -74,10 +74,7 @@ export function minutesOfDay(instantISO: string, timeZone: string): number {
   return parts.hour * 60 + parts.minute;
 }
 
-export function wallTimeLabel(parts: {
-  hour: number;
-  minute: number;
-}): string {
+export function wallTimeLabel(parts: { hour: number; minute: number }): string {
   const suffix = parts.hour < 12 ? 'am' : 'pm';
   const hour = parts.hour % 12 === 0 ? 12 : parts.hour % 12;
   return `${hour}:${pad2(parts.minute)} ${suffix}`;
@@ -144,7 +141,13 @@ export function snapInstantDown(
   const snappedMinute =
     Math.floor(parts.minute / granularityMinutes) * granularityMinutes;
   return parts
-    .with({ minute: snappedMinute, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 })
+    .with({
+      minute: snappedMinute,
+      second: 0,
+      millisecond: 0,
+      microsecond: 0,
+      nanosecond: 0,
+    })
     .toInstant()
     .toString();
 }

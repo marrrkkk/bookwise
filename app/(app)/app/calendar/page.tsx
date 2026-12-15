@@ -115,9 +115,8 @@ export default async function CalendarPage({
 
   const todayPlain = plainDateOf(Temporal.Now.instant().toString(), timeZone);
   const anchor =
-    validPlainDate(
-      typeof query.date === 'string' ? query.date : undefined,
-    ) ?? todayPlain;
+    validPlainDate(typeof query.date === 'string' ? query.date : undefined) ??
+    todayPlain;
 
   const roster = base.staff.map((member) => ({
     id: member.id,
@@ -125,9 +124,7 @@ export default async function CalendarPage({
   }));
   const staffParam =
     typeof query.staff === 'string' && query.staff !== ''
-      ? query.staff
-          .split(',')
-          .filter((id) => roster.some((s) => s.id === id))
+      ? query.staff.split(',').filter((id) => roster.some((s) => s.id === id))
       : [];
 
   const { fromPlain, toPlain } = windowFor(view, anchor);
@@ -155,10 +152,7 @@ export default async function CalendarPage({
   }));
 
   return (
-    <div
-      className="flex flex-col"
-      style={{ height: 'calc(100dvh - 8.5rem)' }}
-    >
+    <div className="flex flex-col" style={{ height: 'calc(100dvh - 8.5rem)' }}>
       <CalendarClient
         data={{
           appointments: data.appointments.map((a) => ({

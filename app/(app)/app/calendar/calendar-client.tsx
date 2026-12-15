@@ -162,18 +162,15 @@ export function CalendarClient(props: CalendarClientProps) {
   const locationId = searchParams.get('location') ?? locationParam;
 
   const [hourHeight, setHourHeight] = useState(HOUR_HEIGHT_DEFAULT);
-  const [nowISO, setNowISO] = useState(() =>
-    Temporal.Now.instant().toString(),
-  );
+  const [nowISO, setNowISO] = useState(() => Temporal.Now.instant().toString());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
-  const [resizePreview, setResizePreview] =
-    useState<ResizePreview | null>(null);
+  const [resizePreview, setResizePreview] = useState<ResizePreview | null>(
+    null,
+  );
   const [pending, setPending] = useState<PendingChange | null>(null);
   const [pendingError, setPendingError] = useState<string | null>(null);
-  const [pendingAlternatives, setPendingAlternatives] = useState<string[]>(
-    [],
-  );
+  const [pendingAlternatives, setPendingAlternatives] = useState<string[]>([]);
   const [moveReason, setMoveReason] = useState('');
   const [composerInitial, setComposerInitial] = useState<{
     startAt?: string;
@@ -241,10 +238,7 @@ export function CalendarClient(props: CalendarClientProps) {
     const clamped = Math.max(HOUR_HEIGHT_MIN, Math.min(HOUR_HEIGHT_MAX, next));
     setHourHeight(clamped);
     try {
-      window.localStorage.setItem(
-        HOUR_HEIGHT_STORAGE_KEY,
-        String(clamped),
-      );
+      window.localStorage.setItem(HOUR_HEIGHT_STORAGE_KEY, String(clamped));
     } catch {
       // Non-fatal: density just does not persist.
     }
@@ -283,12 +277,11 @@ export function CalendarClient(props: CalendarClientProps) {
     }
   }, [data.serverNowISO]);
 
-  const staleSeconds =
-    Number(
-      (Temporal.Instant.from(nowISO).epochNanoseconds -
-        Temporal.Instant.from(lastSuccessRef.current).epochNanoseconds) /
-        1_000_000_000n,
-    );
+  const staleSeconds = Number(
+    (Temporal.Instant.from(nowISO).epochNanoseconds -
+      Temporal.Instant.from(lastSuccessRef.current).epochNanoseconds) /
+      1_000_000_000n,
+  );
   const isStale = staleSeconds > STALE_SECONDS;
 
   // NEW highlights: first sighting this browser session renders
@@ -378,8 +371,7 @@ export function CalendarClient(props: CalendarClientProps) {
         known.add(a.staffProfileId);
         extra.push({
           id: a.staffProfileId,
-          name:
-            staff.find((s) => s.id === a.staffProfileId)?.name ?? 'Staff',
+          name: staff.find((s) => s.id === a.staffProfileId)?.name ?? 'Staff',
         });
       }
     }
@@ -539,9 +531,7 @@ export function CalendarClient(props: CalendarClientProps) {
       const moved = pending;
       setPending(null);
       setMoveReason('');
-      showToast(
-        `Moved to ${timeLabel(moved.startAt, timeZone)}.`,
-      );
+      showToast(`Moved to ${timeLabel(moved.startAt, timeZone)}.`);
       router.refresh();
     } finally {
       setBusy(false);
@@ -582,12 +572,7 @@ export function CalendarClient(props: CalendarClientProps) {
         ? direction === 1
           ? sorted[0]
           : sorted[sorted.length - 1]
-        : sorted[
-            Math.max(
-              0,
-              Math.min(sorted.length - 1, index + direction),
-            )
-          ];
+        : sorted[Math.max(0, Math.min(sorted.length - 1, index + direction))];
     if (next) {
       setSelectedId(next.id);
       focusAppointment(next.id);
@@ -729,7 +714,10 @@ export function CalendarClient(props: CalendarClientProps) {
     selectedStaffIds.length === 0;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" onFocus={handleFocus}>
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
+      onFocus={handleFocus}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -1070,8 +1058,7 @@ export function CalendarClient(props: CalendarClientProps) {
 
       {isStale ? (
         <Alert variant="warning">
-          Last updated{' '}
-          {Math.max(1, Math.floor(staleSeconds / 60))} minute
+          Last updated {Math.max(1, Math.floor(staleSeconds / 60))} minute
           {Math.floor(staleSeconds / 60) === 1 ? '' : 's'} ago ·{' '}
           <button
             type="button"
@@ -1084,7 +1071,11 @@ export function CalendarClient(props: CalendarClientProps) {
       ) : null}
 
       {toast ? (
-        <div role="status" data-testid="calendar-toast" className="text-sm text-text-secondary">
+        <div
+          role="status"
+          data-testid="calendar-toast"
+          className="text-sm text-text-secondary"
+        >
           {toast}
         </div>
       ) : null}

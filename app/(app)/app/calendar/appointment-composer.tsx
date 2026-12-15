@@ -116,15 +116,17 @@ export function AppointmentComposer({
   const [walkIn, setWalkIn] = useState(initialWalkIn);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ClientHit[]>([]);
-  const [selectedClient, setSelectedClient] =
-    useState<{ id: string; label: string } | null>(
-      initial?.clientId
-        ? {
-            id: initial.clientId,
-            label: initial.clientLabel ?? 'Client',
-          }
-        : null,
-    );
+  const [selectedClient, setSelectedClient] = useState<{
+    id: string;
+    label: string;
+  } | null>(
+    initial?.clientId
+      ? {
+          id: initial.clientId,
+          label: initial.clientLabel ?? 'Client',
+        }
+      : null,
+  );
   const [newClientMode, setNewClientMode] = useState(false);
   const [firstName, setFirstName] = useState(initial?.clientLabel ?? '');
   const [lastName, setLastName] = useState('');
@@ -392,8 +394,7 @@ export function AppointmentComposer({
           setAlternatives(result.alternatives.map((a) => a.startAt));
         }
         const details = result.details as
-          | { conflicts?: Array<{ date: string; reason: string }> }
-          | undefined;
+          { conflicts?: Array<{ date: string; reason: string }> } | undefined;
         if (details?.conflicts) setSeriesConflicts(details.conflicts);
         if (canOverride && result.code === 'slot_taken') {
           setShowOverride(true);
@@ -455,9 +456,7 @@ export function AppointmentComposer({
         {error ? <Alert variant="danger">{error}</Alert> : null}
         {alternatives.length > 0 ? (
           <div className="flex flex-col gap-1">
-            <p className="text-sm text-text-secondary">
-              Closest free times:
-            </p>
+            <p className="text-sm text-text-secondary">Closest free times:</p>
             <div className="flex flex-wrap gap-1.5">
               {alternatives.map((alt) => (
                 <Button
@@ -549,11 +548,7 @@ export function AppointmentComposer({
                           onChange={(e) => setFirstName(e.target.value)}
                         />
                       </Field>
-                      <Field
-                        id="composer-last-name"
-                        label="Last name"
-                        optional
-                      >
+                      <Field id="composer-last-name" label="Last name" optional>
                         <Input
                           type="text"
                           autoComplete="family-name"
@@ -577,11 +572,7 @@ export function AppointmentComposer({
                           onChange={(e) => setPhone(e.target.value)}
                         />
                       </Field>
-                      <Field
-                        id="composer-client-email"
-                        label="Email"
-                        optional
-                      >
+                      <Field id="composer-client-email" label="Email" optional>
                         <Input
                           type="email"
                           autoComplete="email"
@@ -620,8 +611,7 @@ export function AppointmentComposer({
               <optgroup key={group.key} label={group.heading}>
                 {group.items.map((service) => (
                   <option key={service.id} value={service.id}>
-                    {service.name} ·{' '}
-                    {formatDuration(service.durationMinutes)} ·{' '}
+                    {service.name} · {formatDuration(service.durationMinutes)} ·{' '}
                     {formatMoney(service.priceMinor, currency)}
                   </option>
                 ))}
@@ -631,10 +621,7 @@ export function AppointmentComposer({
         </Field>
 
         <Field id="composer-staff" label="Staff">
-          <Select
-            value={staffId}
-            onChange={(e) => setStaffId(e.target.value)}
-          >
+          <Select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
             <option value="any">Any available</option>
             {staff.map((member) => (
               <option key={member.id} value={member.id}>
@@ -667,9 +654,7 @@ export function AppointmentComposer({
                   type="date"
                   value={dateValue}
                   onChange={(e) =>
-                    setStartAt(
-                      instantFromWall(e.target.value, timeValue, zone),
-                    )
+                    setStartAt(instantFromWall(e.target.value, timeValue, zone))
                   }
                 />
               </Field>
@@ -678,9 +663,7 @@ export function AppointmentComposer({
                   type="time"
                   value={timeValue}
                   onChange={(e) =>
-                    setStartAt(
-                      instantFromWall(dateValue, e.target.value, zone),
-                    )
+                    setStartAt(instantFromWall(dateValue, e.target.value, zone))
                   }
                 />
               </Field>
@@ -799,11 +782,7 @@ export function AppointmentComposer({
         ) : null}
 
         <div className="flex items-center gap-2 pt-1">
-          <Button
-            type="submit"
-            loading={pending}
-            data-testid="composer-submit"
-          >
+          <Button type="submit" loading={pending} data-testid="composer-submit">
             Book it
           </Button>
           <Button type="button" variant="ghost" onClick={onClose}>

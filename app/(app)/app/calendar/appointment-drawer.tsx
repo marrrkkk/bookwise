@@ -152,7 +152,9 @@ const TRANSITION_ACTION: Record<string, string> = {
 
 const TRANSITION_FN: Record<
   string,
-  (raw: unknown) => Promise<
+  (
+    raw: unknown,
+  ) => Promise<
     | { ok: true; data: unknown }
     | { ok: false; code: string; message: string; details?: unknown }
   >
@@ -202,18 +204,14 @@ export function AppointmentDrawer({
   const [transitions, setTransitions] = useState<AvailableTransition[] | null>(
     null,
   );
-  const [optimisticStatus, setOptimisticStatus] = useState<string | null>(
-    null,
-  );
+  const [optimisticStatus, setOptimisticStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [internalNote, setInternalNote] = useState(
     appointment.internalNote ?? '',
   );
-  const [reasonFor, setReasonFor] = useState<AvailableTransition | null>(
-    null,
-  );
+  const [reasonFor, setReasonFor] = useState<AvailableTransition | null>(null);
   const [reasonText, setReasonText] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -225,9 +223,9 @@ export function AppointmentDrawer({
   const [slotOptions, setSlotOptions] = useState<string[]>([]);
   const [selectedSlot, setSelectedSlot] = useState('');
   const [alternatives, setAlternatives] = useState<string[]>([]);
-  const [composerMode, setComposerMode] = useState<
-    'extend' | 'rebook' | null
-  >(null);
+  const [composerMode, setComposerMode] = useState<'extend' | 'rebook' | null>(
+    null,
+  );
 
   const loadTransitions = useCallback(async () => {
     const result = await getAppointmentTransitionsAction({
@@ -273,7 +271,10 @@ export function AppointmentDrawer({
     }
   }
 
-  async function runTransition(transition: AvailableTransition, reason?: string) {
+  async function runTransition(
+    transition: AvailableTransition,
+    reason?: string,
+  ) {
     const fn = TRANSITION_FN[transition.to];
     if (!fn) return;
     setError(null);
@@ -636,9 +637,7 @@ export function AppointmentDrawer({
             variant="secondary"
             size="sm"
             loading={busy}
-            disabled={
-              internalNote === (appointment.internalNote ?? '')
-            }
+            disabled={internalNote === (appointment.internalNote ?? '')}
             onClick={() => void saveInternalNote()}
           >
             Save note
@@ -677,7 +676,9 @@ export function AppointmentDrawer({
             size="sm"
             disabled={!canReplace || busy}
             title={
-              canReplace ? undefined : 'Only pending or confirmed appointments can be shortened'
+              canReplace
+                ? undefined
+                : 'Only pending or confirmed appointments can be shortened'
             }
             aria-label="Shorten by 15 minutes"
             onClick={() => void shortenBy(-15)}
@@ -703,8 +704,8 @@ export function AppointmentDrawer({
           </Button>
         </div>
         <p className="text-xs text-text-tertiary">
-          Extending opens a replacement booking: the new appointment is
-          created first, then this one is cancelled.
+          Extending opens a replacement booking: the new appointment is created
+          first, then this one is cancelled.
         </p>
 
         <Field id="drawer-add-service" label="Add a service">
@@ -954,7 +955,8 @@ export function AppointmentDrawer({
             serviceId: appointment.serviceId,
             staffId: appointment.staffProfileId,
             locationId: appointment.locationId,
-            startAt: composerMode === 'rebook' ? rebookStartAt : appointment.startAt,
+            startAt:
+              composerMode === 'rebook' ? rebookStartAt : appointment.startAt,
           }}
           onClose={() => setComposerMode(null)}
           onBooked={(info) => void handleComposerBooked(info)}

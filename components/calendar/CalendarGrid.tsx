@@ -188,10 +188,7 @@ export function CalendarGrid(props: CalendarGridProps) {
     // Mount/anchor only. hourHeight/nowISO changes must not yank scroll.
   }, [date, columns.map((c) => c.id).join(',')]);
 
-  function minutesFromPointer(
-    columnEl: HTMLElement,
-    clientY: number,
-  ): number {
+  function minutesFromPointer(columnEl: HTMLElement, clientY: number): number {
     const rect = columnEl.getBoundingClientRect();
     return clampMinutes(
       startHour * 60 + Math.floor((clientY - rect.top) / minutePx),
@@ -202,7 +199,9 @@ export function CalendarGrid(props: CalendarGridProps) {
     event: PointerEvent<HTMLDivElement>,
     column: CalendarColumn,
   ) {
-    const minutes = snap(minutesFromPointer(event.currentTarget, event.clientY));
+    const minutes = snap(
+      minutesFromPointer(event.currentTarget, event.clientY),
+    );
     const state: EmptyDragState = {
       columnId: column.id,
       columnDate: columnDateOf(column),
@@ -218,7 +217,9 @@ export function CalendarGrid(props: CalendarGridProps) {
   function handleEmptyPointerMove(event: PointerEvent<HTMLDivElement>) {
     const state = emptyRef.current;
     if (!state || state.pointerId !== event.pointerId) return;
-    const minutes = snap(minutesFromPointer(event.currentTarget, event.clientY));
+    const minutes = snap(
+      minutesFromPointer(event.currentTarget, event.clientY),
+    );
     if (minutes !== state.currentMinutes) {
       const next = { ...state, currentMinutes: minutes };
       emptyRef.current = next;
@@ -475,10 +476,7 @@ export function CalendarGrid(props: CalendarGridProps) {
                       aria-hidden="true"
                       className="absolute top-0 right-0 h-1.5 w-1.5 translate-y-0 rounded-full bg-cal-now"
                       style={{
-                        top:
-                          nowTop -
-                          (hour - startHour) * hourHeight -
-                          3,
+                        top: nowTop - (hour - startHour) * hourHeight - 3,
                       }}
                     />
                   )
@@ -492,9 +490,7 @@ export function CalendarGrid(props: CalendarGridProps) {
             (a) => a.columnId === column.id,
           );
           const columnHolds = holds.filter((h) => h.columnId === column.id);
-          const columnBlocks = blocks.filter(
-            (b) => b.columnId === column.id,
-          );
+          const columnBlocks = blocks.filter((b) => b.columnId === column.id);
           const isNowColumn = showNowIn(columnDate);
           return (
             <div
@@ -580,8 +576,7 @@ export function CalendarGrid(props: CalendarGridProps) {
                         'opacity-45 line-through',
                       isConflict &&
                         'border-danger-border bg-cal-conflict shadow-none',
-                      isSelected &&
-                        'border-border-selected bg-bg-selected',
+                      isSelected && 'border-border-selected bg-bg-selected',
                       focusRing,
                     )}
                     style={{
@@ -589,14 +584,12 @@ export function CalendarGrid(props: CalendarGridProps) {
                       height: heightPx,
                       ...(isConflict
                         ? {
-                            boxShadow:
-                              'inset 0 0 0 2px var(--danger-solid)',
+                            boxShadow: 'inset 0 0 0 2px var(--danger-solid)',
                           }
                         : {}),
                       ...(isHighlighted
                         ? {
-                            boxShadow:
-                              'inset 0 0 0 2px var(--border-selected)',
+                            boxShadow: 'inset 0 0 0 2px var(--border-selected)',
                           }
                         : {}),
                       ...(appointment.isOverride ? HATCH_STYLE : {}),
@@ -638,8 +631,7 @@ export function CalendarGrid(props: CalendarGridProps) {
                   data-testid="drag-preview"
                   className={cn(
                     'pointer-events-none absolute inset-x-1 rounded-sm border border-dashed border-border-selected bg-bg-selected',
-                    conflictPreview &&
-                      'border-danger-border bg-cal-conflict',
+                    conflictPreview && 'border-danger-border bg-cal-conflict',
                   )}
                   style={{
                     top: topFor(dragPreview.startAt),

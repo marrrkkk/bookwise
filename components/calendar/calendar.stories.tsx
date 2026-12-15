@@ -24,9 +24,7 @@ const STAFF = [
 ];
 const NOW = '2026-12-15T11:12:00Z';
 
-function appt(
-  overrides: Partial<CalendarAppointment>,
-): CalendarAppointment {
+function appt(overrides: Partial<CalendarAppointment>): CalendarAppointment {
   return {
     id: 'appt-1',
     staffProfileId: 'staff-marco',
@@ -50,9 +48,7 @@ function appt(
 }
 
 function Panel({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex h-160 flex-col bg-bg-canvas p-4">{children}</div>
-  );
+  return <div className="flex h-160 flex-col bg-bg-canvas p-4">{children}</div>;
 }
 
 const noop = () => {};
