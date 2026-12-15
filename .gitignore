@@ -7,4 +7,6 @@ coverage/
 .superpowers/
 .next/
 storybook-static/
+test-results/
+playwright-report/
 *.tsbuildinfo
