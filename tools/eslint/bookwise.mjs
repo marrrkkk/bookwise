@@ -95,8 +95,7 @@ const noMoneyMath = {
         'Arithmetic on money values lives only in lib/domain/money (T6).',
     },
     messages: {
-      moneyMath:
-        'Money maths belongs in lib/domain/money, not here.',
+      moneyMath: 'Money maths belongs in lib/domain/money, not here.',
     },
   },
   create(context) {
