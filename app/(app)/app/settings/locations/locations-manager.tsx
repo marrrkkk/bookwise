@@ -14,6 +14,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { Select } from '@/components/ui/select';
 import type { ActionResult } from '@/lib/actions/result';
 import type { LocationRecord } from '@/lib/domain/tenancy/locations';
+import { EMPTY_WEEK_HOURS } from '@/lib/domain/tenancy/schema';
 import type { WeekHours } from '@/lib/domain/tenancy/schema';
 
 // Locations manager: list rows with edit toggles, an add form, and
@@ -87,7 +88,7 @@ function formFrom(location: LocationRecord | null, timeZones: string[]): Locatio
     postalCode: location?.postalCode ?? '',
     countryCode: location?.countryCode ?? '',
     phone: location?.phone ?? '',
-    hours: location?.hours ?? {},
+    hours: location?.hours ?? { ...EMPTY_WEEK_HOURS },
   };
 }
 

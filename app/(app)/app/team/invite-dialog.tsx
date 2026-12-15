@@ -18,9 +18,9 @@ import { Select } from '@/components/ui/select';
 import type { ActionResult } from '@/lib/actions/result';
 import {
   inviteMemberInput,
-  ROLES,
   type InviteMemberInput,
 } from '@/lib/domain/tenancy/schema';
+import { ROLES } from '@/lib/domain/tenancy/permissions';
 import { applyActionError } from '@/app/form-utils';
 
 // Invite dialog (inventory: /app/team/invite is a Dialog): email +

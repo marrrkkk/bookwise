@@ -48,7 +48,7 @@ export default async function MemberDetailPage({
     );
   }
 
-  const data = await loadMemberData(id);
+  const data = await loadMemberData({}, id);
 
   if (!data.member) {
     return (
