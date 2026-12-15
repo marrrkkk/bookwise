@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export PGDATA=/workspaces/.pgdata
-if [ ! -d "$PGDATA" ]; then
+if [ ! -f "$PGDATA/PG_VERSION" ]; then
   echo "Skipping Postgres start: $PGDATA not initialized yet (scripts/db-init.sh, Task 3)."
   exit 0
 fi
