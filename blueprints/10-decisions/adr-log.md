@@ -514,6 +514,36 @@ same commit, or CI's diff check fails.
 
 ---
 
+## ADR-0026 · TenantContext lives in lib/domain as a leaf type module
+
+**Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** Phase 1 Task P5 review
+
+**Context.** `withTenant` (in `lib/db`) produces the session context; domain functions consume it as a
+parameter. `10-frontend-architecture.md` §1 says `lib/db` may import nothing above it, while `lib/domain`
+may import `lib/db` types — which sanctions the domain importing a context type defined in `lib/db`.
+
+**Decision.** `TenantContext` (and its drizzle `Tx` derivation) lives in
+`lib/domain/tenancy/context.ts` as a **leaf module**: it may import only `lib/domain/tenancy/permissions`
+types and drizzle/postgres-js *type* utilities. It must never import `lib/db`, `lib/auth`, `next`, `react`,
+or `components`. `lib/db/withTenant.ts` imports the context type from there (type-only), and the ESLint
+carve-out permits exactly that one subpath (`lib/db → lib/domain/tenancy/context`) and nothing broader.
+The dependency direction is ports-and-adapters: the domain defines the session shape it needs; the
+infrastructure layer produces it. §1's "lib/db imports nothing" is read as nothing *above* the domain
+(app/components/actions), not as a ban on domain leaf types.
+
+**Consequences.** Growing `context.ts` upward (any runtime import from infrastructure) breaks the leaf
+contract and needs a new ADR; the lint carve-out makes accidental growth a build failure instead. If the
+drizzle schema generic is ever introduced in `lib/db/client.ts`, the `Tx` derivation in `context.ts` must
+be updated in the same commit (flagged in-code).
+
+**Rejected.**
+- Context defined in `lib/db` with domain type-importing it: follows §1's letter for the domain side but
+  makes the domain session shape an infrastructure-owned type, and every domain consumer would pull the
+  db module graph type-only at best.
+- Duplicating context shapes per layer: drift between what `withTenant` sets and what domain reads.
+
+---
+
 ## The log's rules
 
 | Rule | Detail |

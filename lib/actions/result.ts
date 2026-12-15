@@ -78,13 +78,15 @@ export async function runAction<T>(
       return validationFailure(error);
     }
     const requestId = crypto.randomUUID();
-    // Names/messages only — never values or payloads (no PII in logs).
+    // Error name + truncated message only. Messages can embed values
+    // (provider/PG errors), so keep them short; never log payloads or inputs.
     console.error(
       JSON.stringify({
         request_id: requestId,
         err_name: error instanceof Error ? error.name : 'UnknownError',
-        err_message:
-          error instanceof Error ? error.message : 'non-Error thrown',
+        err_message: (
+          error instanceof Error ? error.message : 'non-Error thrown'
+        ).slice(0, 120),
       }),
     );
     return {
