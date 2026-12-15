@@ -6,6 +6,11 @@ Every route in the product, with its purpose, layout, states, components and pha
 here does not exist. Screens are built in phase order; a route's phase is the phase that must deliver it
 in a shippable state.
 
+**This file is the map. The numbers are in [`09-ui-screen-specs.md`](./09-ui-screen-specs.md)** — a screen's
+layout, measurements, component tree and copy live there, and every screen is reproduced by
+[`10-design-clone-protocol.md`](./10-design-clone-protocol.md). A route listed here without a section there is a
+route that cannot be built consistently.
+
 Notation: `◆` action · `●` text · `▲` icon · **S** = states that must all exist (loading, empty, error,
 populated) — a screen without its non-populated states is not done.
 

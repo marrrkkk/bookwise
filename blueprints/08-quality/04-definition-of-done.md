@@ -30,6 +30,8 @@ Every pull request must satisfy all of these. A reviewer rejects the PR if any c
 | T15 | The change does not exceed a performance budget, or the PR states the reason | CI |
 | T16 | Documentation that the change contradicts is updated in the same PR, or an ADR is added | Review |
 | T17 | Anything not done is listed explicitly as a follow-up with a ticket | PR description |
+| T18 | A UI change is built from its section in `03-design/09-ui-screen-specs.md`, its mapping table is filled from a real capture, and its picture was compared at 390 and 1440 | The screen's verification row |
+| T19 | The environment is a 2-core Codespace and the checks ran in CI, not in the codespace | The PR's checks link |
 
 A PR that only adds documentation (no code) is exempt from T3, T7–T9 and T11–T13, but must still satisfy
 T1, T2, T14 and T16.
@@ -52,6 +54,7 @@ A phase in `09-delivery/01-phases.md` passes when:
 | P8 | The seed data still reproduces every documented extreme (`05-indexes-performance-seed.md` §6) | A seed test |
 | P9 | The phase's documentation is complete; no `TBD` remains | A grep for `TBD` in normative files |
 | P10 | Demo: the phase's headline flow can be completed from a fresh tenant in under its target time | A recorded run |
+| P11 | Every screen the phase ships has a filled verification row, a mapping table from a real capture, and the 20 checks of `03-design/09-ui-screen-specs.md` §5 | The register and the checklist |
 
 **P7 is the one that actually catches problems.** A phase's author cannot find their own missing empty state
 by reading their own code, and P6–P8 are automated precisely because humans forget.
@@ -74,6 +77,7 @@ by reading their own code, and P6–P8 are automated precisely because humans fo
 | R10 | The alert runbook is up to date and the alerts fire in a rehearsal (one deliberately triggered) |
 | R11 | A support person can answer the five first-week questions (§`05-owner-setup-and-admin.md` §5) from the product alone |
 | R12 | The changelog entry names what changed for a customer, not what changed in the code |
+| R13 | The environment tests (`CS1`…`CS10` in `02-test-matrix.md` §14) pass: the codespace builds in ≤ 5 minutes, Postgres survives a stop, and no prebuild or custom image exists | The CI checklist |
 
 ---
 

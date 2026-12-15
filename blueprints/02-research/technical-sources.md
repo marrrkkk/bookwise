@@ -221,6 +221,40 @@ than user stories, launch and keep launching.
 
 ---
 
+## Development environment
+
+### [S-23] GitHub Codespaces billing
+**URL:** https://docs.github.com/en/billing/concepts/product-billing/github-codespaces · accessed Dec 2026
+**Establishes the numbers the whole build depends on:**
+- a GitHub **Free** personal account includes **120 core-hours** and **15 GB-month** of storage per month;
+  Pro includes 180 core-hours and 20 GB-month;
+- compute is charged in **core-hours**, and a machine's multiplier is **its core count** (a 2-core machine costs
+  2 per active hour; 4/8/16/32-core machines cost 4/8/16/32);
+- storage is charged in **GB-month**, measured hourly, at $0.07 per GB-month beyond the quota;
+- usage is **blocked** when the quota is exhausted and no payment method is on file;
+- **prebuilds** consume storage and their generation consumes GitHub Actions runner compute.
+**Consequence:** 120 ÷ 2 = **60 active hours a month on the 2-core machine** — the arithmetic in
+`09-delivery/04-codespaces.md` §1.
+**Used in:** `09-delivery/04-codespaces.md` §1, §7; ADR-0019.
+
+### [S-24] GitHub Docs — Introduction to dev containers
+**URL:** https://docs.github.com/en/codespaces/setting-up-your-project-for-codespaces/adding-a-dev-container-configuration/introduction-to-dev-containers · accessed Dec 2026
+**Establishes:** `.devcontainer/devcontainer.json` and `.devcontainer.json` are the two locations, alternative
+configurations live in `.devcontainer/SUBDIRECTORY/devcontainer.json`, and the file is JSONC;
+`hostRequirements` can pin a machine specification; **containers based on the default image are not counted** toward
+storage, while a **custom base image** adds its own storage volume; features added to a default-image container do
+not add storage.
+**Used in:** `09-delivery/04-codespaces.md` §4; ADR-0019.
+
+### [S-25] GitHub Docs — machine types for a codespace
+**URL:** https://docs.github.com/en/codespaces/customizing-your-codespace/changing-the-machine-type-for-your-codespace · accessed Dec 2026
+**Establishes:** the machine tier names used in `gh codespace edit --machine` (for example `standardLinux32gb`),
+that the tier with the lowest valid resources is chosen by default, and that changing to a different storage size
+stops and restarts the codespace.
+**Used in:** `09-delivery/04-codespaces.md` §1, §11.
+
+---
+
 ## Register integrity
 
 | Rule | Reason |

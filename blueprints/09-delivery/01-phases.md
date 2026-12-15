@@ -5,6 +5,11 @@
 Thirteen phases. **The order is not negotiable** and the reason is stated for each dependency. A phase may
 begin only when the previous phase's gate (`08-quality/04-definition-of-done.md` §2) has passed.
 
+**Every duration in this file is a target for an experienced engineer working in a GitHub Codespace on the
+2-core machine**, with automated checks in CI (`09-delivery/04-codespaces.md`). A duration is not a promise; the
+sequence is. A phase that spends more than **4 of the 60 monthly codespace hours** is a phase whose automated
+checks have leaked out of CI, and it is fixed by moving them back rather than by a bigger machine.
+
 The working practices are Linear's Method (`[S-14]`): set the direction and a handful of useful goals before
 building; prioritise what unblocks others; scope each phase down to what ships; write issues as issues rather than
 user stories; and keep launching — a phase that ships something is worth more than a phase that is nearly right.
@@ -49,7 +54,7 @@ govern; building it first produces a rules engine with no callers and no test da
 | Repository, Next.js 15 + TS, Tailwind v4, ESLint flat config, Prettier, husky | `npm run verify` runs lint + typecheck |
 | `styles/tokens.css` with every token from `03-design/02-tokens-color.md`, `03-typography.md`, `04-spacing-layout-grid.md` | `scripts/verify-contrast.ts` passes; the committed contrast matrix matches its output |
 | `next.config.js` with the image, font, and CSP configuration | A build succeeds |
-| Docker Compose Postgres 17 with `btree_gist` | `npm run db:reset` applies migration 0001 |
+| Postgres 17 in the container (`scripts/db-init.sh`), with `btree_gist` | `npm run db:reset` applies migration 0001, and it survives a codespace stop |
 | Drizzle configured; the migration runner; the `schema.sql` snapshot check | `found-03`, `found-04` pass |
 | CI: lint, typecheck, unit, db, build, bundle size, contrast | A red PR on `main` is impossible |
 | Lint rules: no arbitrary values, no literal colours, no `Date`, no money maths, `lib/db` allow-list, service-role guard | The lint fixtures `found-08` … `found-13` pass |
@@ -94,7 +99,12 @@ govern; building it first produces a rules engine with no callers and no test da
 **Why this phase is separate:** every later phase composes UI. If the components arrive with the first
 feature, they arrive inconsistent, and the inconsistency is permanent.
 
-**Gate:** matrix §1, §2 (layout extremes on stories), the a11y checklist for components.
+**The clone protocol is part of this phase.** The first two components are built by the loop in
+`03-design/10-design-clone-protocol.md` — capture, measure, map, build, diff — so that the procedure is proven on a
+button and a field before it is used on a calendar. A phase that reaches the calendar without the protocol having
+been practised once will discover the mapping error ten times.
+
+**Gate:** matrix §1, §2 (layout extremes on stories), §14 (`clone-01`…`clone-05`), the a11y checklist for components.
 
 ---
 

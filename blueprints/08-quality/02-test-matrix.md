@@ -258,13 +258,35 @@ Applied to every list and detail screen.
 
 ---
 
-## 13. The matrix as a work plan
+## 14. Environment and design cloning
+
+| ID | Case | Where |
+|---|---|---|
+| CS1 | A new codespace on `main` builds in ≤ 5 minutes and `npm run dev` serves on 3000 | Manual, per phase |
+| CS2 | A stopped codespace starts the next day and Postgres is up in ≤ 10 s with its data | Manual |
+| CS3 | `npm ci` from a fresh clone succeeds with no local cache | CI |
+| CS4 | `gh codespace ports visibility 3000:public` opens in the phone's browser | Manual |
+| CS5 | A Codespaces secret is present in the codespace and absent from `git status` | Manual, at Phase 0 |
+| CS6 | `hostRequirements` prevents creating a 4-core codespace by accident | Review of `devcontainer.json` |
+| CS7 | `npm run verify` in CI on a pull request is green with no codespace compute used | CI |
+| CS8 | A codespace left idle for 31 minutes is stopped automatically | Manual, once |
+| CS9 | A PR that adds a prebuild is rejected | Review |
+| CS10 | A PR that adds a custom Dockerfile devcontainer is rejected | Review |
+| clone-01 | Every screen the phase ships has a filled mapping table with a dated reference | The register |
+| clone-02 | Every screen's picture differs from its reference only by brand, typeface and colour | Manual |
+| clone-03 | No reference screenshot, image, font or CSS file exists in the repository (`git ls-files` grep) | CI |
+| clone-04 | The measurement script runs on the reference and produces a table for each screen | Manual, per screen |
+| clone-05 | Every deliberate difference has a recorded reason | The mapping table's last column |
+
+---
+
+## 15. The matrix as a work plan
 
 | Phase | Matrix sections that must be complete |
 |---|---|
-| 0 | §1 |
+| 0 | §1, §14 (`CS1`…`CS6`) |
 | 1 | §1, §4 (auth-01…09) |
-| 2 | §1, §2 (layout extremes on stories) |
+| 2 | §1, §2 (layout extremes on stories), §14 (`clone-01`…`clone-05`) |
 | 3 | §4, §2 |
 | 4 | §2, §4 |
 | 5 | §3, §7 |
@@ -275,4 +297,4 @@ Applied to every list and detail screen.
 | 10 | §11, §12 |
 | 11 | §5 (m13, m14) |
 | 12 | §4 (auth-04, auth-05), §10 |
-| 13 | §12, plus every section re-run in full |
+| 13 | §12, §14 (`CS7`…`CS10`), plus every section re-run in full |

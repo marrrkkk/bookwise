@@ -49,19 +49,20 @@ Read each file completely before starting the phase it belongs to. A phase's pre
 | 11 | [`blueprints/05-data/01-conventions.md`](blueprints/05-data/01-conventions.md) |
 | 12 | [`blueprints/05-data/06-triggers.sql`](blueprints/05-data/06-triggers.sql) — every rule the database enforces by itself |
 | 13 | [`blueprints/08-quality/04-definition-of-done.md`](blueprints/08-quality/04-definition-of-done.md) |
-| 14 | [`blueprints/09-delivery/02-environments-ci-deployment.md`](blueprints/09-delivery/02-environments-ci-deployment.md) |
+| 14 | [`blueprints/09-delivery/04-codespaces.md`](blueprints/09-delivery/04-codespaces.md) — **the only environment** |
+| 15 | [`blueprints/09-delivery/02-environments-ci-deployment.md`](blueprints/09-delivery/02-environments-ci-deployment.md) |
 
 ### 2.3 Before each phase, in addition
 
 | Phase | Read |
 |---|---|
 | 1 Identity | [`04-architecture/03-multi-tenancy-and-authz.md`](blueprints/04-architecture/03-multi-tenancy-and-authz.md), [`05-data/04-rls-policies.sql`](blueprints/05-data/04-rls-policies.sql) |
-| 2 Design system | [`03-design/05-components.md`](blueprints/03-design/05-components.md), [`03-design/06-interaction-and-motion.md`](blueprints/03-design/06-interaction-and-motion.md), [`03-design/07-accessibility.md`](blueprints/03-design/07-accessibility.md) |
-| 3 Shell + setup | [`07-workflows/05-owner-setup-and-admin.md`](blueprints/07-workflows/05-owner-setup-and-admin.md), [`03-design/08-screen-inventory.md`](blueprints/03-design/08-screen-inventory.md) |
-| 4 Catalogue | [`04-architecture/04-domain-model.md`](blueprints/04-architecture/04-domain-model.md) §2.2, [`05-data/02-schema-core.sql`](blueprints/05-data/02-schema-core.sql) |
-| 5 Availability + booking | [`04-architecture/05-scheduling-engine.md`](blueprints/04-architecture/05-scheduling-engine.md) **entirely**, [`07-workflows/01-customer-booking.md`](blueprints/07-workflows/01-customer-booking.md), [`05-data/05-indexes-performance-seed.md`](blueprints/05-data/05-indexes-performance-seed.md) §2 |
-| 6 Calendar | [`07-workflows/04-staff-daily-operations.md`](blueprints/07-workflows/04-staff-daily-operations.md), [`07-workflows/08-state-machines.md`](blueprints/07-workflows/08-state-machines.md), [`07-workflows/02-appointment-lifecycle.md`](blueprints/07-workflows/02-appointment-lifecycle.md) |
-| 7 Clients + forms | [`07-workflows/06-clients-crm-and-retention.md`](blueprints/07-workflows/06-clients-crm-and-retention.md), ADR-0012 |
+| 2 Design system | [`03-design/05-components.md`](blueprints/03-design/05-components.md), [`03-design/06-interaction-and-motion.md`](blueprints/03-design/06-interaction-and-motion.md), [`03-design/07-accessibility.md`](blueprints/03-design/07-accessibility.md), [`03-design/10-design-clone-protocol.md`](blueprints/03-design/10-design-clone-protocol.md) **before any screen** |
+| 3 Shell + setup | [`07-workflows/05-owner-setup-and-admin.md`](blueprints/07-workflows/05-owner-setup-and-admin.md), [`03-design/08-screen-inventory.md`](blueprints/03-design/08-screen-inventory.md), [`03-design/09-ui-screen-specs.md`](blueprints/03-design/09-ui-screen-specs.md) S01, S13 |
+| 4 Catalogue | [`04-architecture/04-domain-model.md`](blueprints/04-architecture/04-domain-model.md) §2.2, [`05-data/02-schema-core.sql`](blueprints/05-data/02-schema-core.sql), `09-ui-screen-specs.md` S01 |
+| 5 Availability + booking | [`04-architecture/05-scheduling-engine.md`](blueprints/04-architecture/05-scheduling-engine.md) **entirely**, [`07-workflows/01-customer-booking.md`](blueprints/07-workflows/01-customer-booking.md), [`05-data/05-indexes-performance-seed.md`](blueprints/05-data/05-indexes-performance-seed.md) §2, `09-ui-screen-specs.md` S01–S06 |
+| 6 Calendar | [`07-workflows/04-staff-daily-operations.md`](blueprints/07-workflows/04-staff-daily-operations.md), [`07-workflows/08-state-machines.md`](blueprints/07-workflows/08-state-machines.md), [`07-workflows/02-appointment-lifecycle.md`](blueprints/07-workflows/02-appointment-lifecycle.md), `09-ui-screen-specs.md` S07, S08 |
+| 7 Clients + forms | [`07-workflows/06-clients-crm-and-retention.md`](blueprints/07-workflows/06-clients-crm-and-retention.md), ADR-0012, `09-ui-screen-specs.md` S10, S11 |
 | 8 Policies + comms + sync | [`04-architecture/06-payments.md`](blueprints/04-architecture/06-payments.md), [`04-architecture/07-jobs-and-notifications.md`](blueprints/04-architecture/07-jobs-and-notifications.md), [`04-architecture/08-calendar-sync.md`](blueprints/04-architecture/08-calendar-sync.md), [`07-workflows/03-payments-and-policies.md`](blueprints/07-workflows/03-payments-and-policies.md) |
 | 9 Commerce | [`04-architecture/06-payments.md`](blueprints/04-architecture/06-payments.md) **entirely**, [`05-data/03-schema-features.sql`](blueprints/05-data/03-schema-features.sql) §0011–0012 |
 | 10 Reporting | [`07-workflows/07-reporting.md`](blueprints/07-workflows/07-reporting.md) |
@@ -163,6 +164,31 @@ the build. Read them twice.
 | Never a "success" without naming the thing that succeeded | Confirmation, toasts |
 | Never an empty state without a next action | Every list, every empty grid |
 
+### 3.8 The environment (no exceptions)
+
+| Rule | Enforcement |
+|---|---|
+| **Everything runs in GitHub Codespaces. There is no local install of anything.** | Review; `04-codespaces.md` §1 |
+| The machine is the **2-core** tier (`standardLinux32gb`): 60 active hours a month from the free 120 core-hours | `hostRequirements` in `devcontainer.json` |
+| Automated checks run in **GitHub Actions**, not in the codespace | Review; a PR that runs the full suite in a codespace is rejected |
+| Postgres runs **in the container**, never Docker-in-Docker | Review |
+| One codespace at a time; stopped when not working, deleted at the end of a phase | Review |
+| **No prebuilds**, and no custom Dockerfile image | `CS9`, `CS10` |
+| Chromium is the only Playwright browser installed | `devcontainer/setup.sh` |
+
+### 3.9 Copying a screen (every UI phase)
+
+| Rule | Enforcement |
+|---|---|
+| Every screen is built from its section in `03-design/09-ui-screen-specs.md`, not from memory | Review |
+| The reference is **captured and measured first**, and the numbers are recorded in the mapping table (`10-design-clone-protocol.md` §4) | The screen's verification row |
+| **The Reverse Engineer Anything (REA) skill** is the tool for the capture and the measurement; its output is evidence, not code to paste | §2.1 of the protocol |
+| Only components in `05-components.md` are used; a new one is added there first | Lint + review |
+| **No screenshot, image, font or CSS file of a reference product is committed** | Review |
+| No more than ten consecutive words of a reference's copy appear in our UI | Review |
+| Every deliberate difference from the reference is recorded with a reason | The mapping table's last column |
+| The screen's 20 checks (`09-ui-screen-specs.md` §5) pass before its phase is done | Phase gate `P11` |
+
 ---
 
 ## 4. How to execute
@@ -170,15 +196,23 @@ the build. Read them twice.
 ### 4.1 The loop, per phase
 
 ```
+0. OPEN      the codespace (one only), `npm run db:up`
 1. READ      the phase's documents (§2.3), completely
 2. CHECK     the capability IDs the phase claims exist in product-definition §7
-3. WRITE     the migration first (05-data), then the domain (lib/domain), then the
+3. CAPTURE   for a UI phase: the screen's reference at 390 and 1440, and its measurements
+             (03-design/10-design-clone-protocol.md §2)
+4. WRITE     the migration first (05-data), then the domain (lib/domain), then the
              action/handler (lib/actions, app/api), then the components, then the route
-4. TEST      each row of 08-quality/02-test-matrix.md assigned to the phase, named by its ID
-5. VERIFY    npm run verify — lint, typecheck, unit, db, integration, build, storybook, e2e, axe
-6. REPORT    the phase checklist in docs/phases/N.md, with every row of the phase gate
-7. STOP      for the phase gate review in 08-quality/04-definition-of-done.md §2
+5. TEST      each row of 08-quality/02-test-matrix.md assigned to the phase, named by its ID
+6. DIFF      the screen's picture against the reference's, at the same viewport (protocol §5)
+7. PUSH      and let GitHub Actions run `verify` — lint, typecheck, unit, db, integration,
+             build, Storybook, e2e, axe, budgets. Read it with `github_checks`.
+8. REPORT    the phase checklist in docs/phases/N.md, with every row of the phase gate
+9. STOP      the codespace, for the phase gate review in 08-quality/04-definition-of-done.md §2
 ```
+
+**`npm run verify` runs in CI, not in the codespace**, except once at the phase gate. That single line is what
+makes 60 hours a month enough (`09-delivery/04-codespaces.md` §7).
 
 **Do not start phase N+1 before phase N's gate passes.** The ordering exists because a later phase's tests
 depend on an earlier phase's invariants, and building out of order produces a stack of assumptions that
@@ -244,14 +278,18 @@ document before writing the code.
 | **The outbox in the same transaction** | A side effect that can be lost or double-sent | `04-architecture/07-jobs-and-notifications.md` | `job-01…10` |
 | **The calendar's density and accessibility together** | A grid that is readable and navigable | `07-workflows/04-staff-daily-operations.md` | `O1…O22`, `cal-23…30` |
 | **The booking page's LCP with honest availability** | No client-side computation, no spinner | `04-architecture/01-system-overview.md` §2.1 | `book-24…26`, `perf-01` |
+| **Copying a screen without it becoming a clone** | Structure and metrics are facts; expression is not ours to take | `03-design/10-design-clone-protocol.md` | The verification register |
+| **Building in 60 hours a month** | The heavy checks have to leave the codespace | `09-delivery/04-codespaces.md` §7 | `CS1…CS10` |
 
 ---
 
 ## 6. The Definition of Done, in one paragraph
 
 A task is done when it implements a named row of a normative document, has a test whose name carries the
-matrix ID, passes `npm run verify`, respects the budgets, adds no arbitrary value or literal colour or leaked
-secret, and either updates the documentation it contradicts or adds an ADR. A phase is done when its gate in
+matrix ID, passes `npm run verify` **in CI**, respects the budgets, adds no arbitrary value or literal colour or leaked
+secret, and either updates the documentation it contradicts or adds an ADR. A screen is done when its section in
+`09-ui-screen-specs.md` is built, its mapping table is filled from a real capture, its picture differs from the
+reference only by the brand, and its 20 checks pass. A phase is done when its gate in
 `08-quality/04-definition-of-done.md` §2 passes, including a human walkthrough of the phase's flows by someone
 other than the implementer. A release is done when its gate in §3 passes. Full detail:
 [`blueprints/08-quality/04-definition-of-done.md`](blueprints/08-quality/04-definition-of-done.md).
@@ -260,34 +298,33 @@ other than the implementer. A release is done when its gate in §3 passes. Full 
 
 ## 7. The first ten minutes
 
-If you have just opened this repository:
+The repository is public, and **everything runs in GitHub Codespaces on the 2-core machine** — nothing is installed
+locally ([`09-delivery/04-codespaces.md`](blueprints/09-delivery/04-codespaces.md)).
 
-```bash
-# 1. read the four documents in the short path
-#    product-definition, principles, system-overview, phases
-
-# 2. ask nothing; the documents answer the questions they can
-
-# 3. start Phase 0
+```
+1. Read the short path: product-definition → principles → system-overview → phases.
+2. Read 09-delivery/04-codespaces.md: the 60-hour budget and the daily loop.
+3. Create the codespace: 2-core, from the Code button in the phone's browser.
+4. `npm run db:up`, then start Phase 0 — not the booking page.
 ```
 
 ```
 Phase 0 deliverables, in order:
+  .devcontainer/devcontainer.json + setup.sh + start.sh   ← the environment, first
   package.json, tsconfig.json, eslint.config.mjs, prettier, husky
   styles/tokens.css           ← every token from 03-design/02, 03, 04
   scripts/verify-contrast.ts   ← and the committed contrast matrix
-  docker-compose.yml           ← Postgres 17 with btree_gist
+  scripts/db-init.sh, db-reset.sh, seed.ts   ← Postgres in the container
   lib/db/, supabase/migrations/0001_extensions_and_schemas.sql
   next.config.js, app/layout.tsx, app/page.tsx
   .github/workflows/ci.yml     ← lint, typecheck, unit, db, build, bundle size, contrast
   .storybook/                  ← with the token presets and both schemes
-  scripts/seed.ts              ← the three-tenant fixture
   docs/phases/0.md             ← the completed gate checklist
 ```
 
-**Do not** start with the booking page. Do not start with the database schema. Start with the token file and
-the lint rules, because they are what make every later file consistent, and they are the only part of the build
-that cannot be retrofitted.
+**Do not** start with the booking page. Do not start with the database schema. Start with the environment and
+the token file, because the environment is what every later command depends on, and the tokens and lint rules
+are the only part of the build that cannot be retrofitted.
 
 ---
 
@@ -321,12 +358,15 @@ that cannot be retrofitted.
 | What is the server action's shape? | `06-api/03-server-actions.md` |
 | How do webhooks verify and retry? | `06-api/04-webhooks.md` |
 | How does the embed work? | `06-api/05-embed-widget.md` |
-| What does the customer see at each step? | `07-workflows/01-customer-booking.md` |
+| What does the customer see at each step? | `07-workflows/01-customer-booking.md`, `03-design/09-ui-screen-specs.md` |
+| What does this screen look like, exactly? | `03-design/09-ui-screen-specs.md` |
+| How do I copy a screen from a reference and tweak it? | `03-design/10-design-clone-protocol.md` |
 | What is the status machine? | `07-workflows/08-state-machines.md` |
 | What is tested, and where? | `08-quality/01`, `02` |
 | What is the budget, and how is it measured? | `08-quality/03-performance-budgets.md` |
 | What is done? | `08-quality/04-definition-of-done.md` |
 | What order do I build in? | `09-delivery/01-phases.md` |
+| How do I run anything, and how many hours do I have? | `09-delivery/04-codespaces.md` |
 | How does CI and a release work? | `09-delivery/02-environments-ci-deployment.md` |
 | What happens when it breaks? | `09-delivery/03-runbooks-and-analytics.md` |
 | Why was this decided this way? | `10-decisions/adr-log.md` |
@@ -350,6 +390,7 @@ is the time that exists, the money stated is the money charged, the policy agree
 calendar the staff sees is the day that will actually happen. Every rule in these blueprints exists to protect that
 promise, every test exists to prove it, and every design decision exists to make it obvious.
 
-Build it in order, test each layer where only that layer can be tested, and do not ship a phase whose gate has
-not passed. The documents will answer almost every question; where they do not, decide, record it in an ADR, and
-move on.
+Build it in order, test each layer where only that layer can be tested, copy each screen with its reference in
+front of you, and do not ship a phase whose gate has not passed. Everything runs in Codespaces, so the discipline
+is the environment's: plan on the phone, work in two batches, let CI do the heavy lifting. The documents will
+answer almost every question; where they do not, decide, record it in an ADR, and move on.

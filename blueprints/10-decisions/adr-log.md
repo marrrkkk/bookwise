@@ -333,6 +333,69 @@ actually restore the state.
 
 ---
 
+## ADR-0019 · GitHub Codespaces on the 2-core machine, and no local development
+
+**Status:** Accepted · **Date:** Phase 0 · **Evidence:** `[S-23]`, `[S-24]`, `[S-25]`
+
+**Context.** The build runs from a phone. There is no laptop to install Node, Postgres or Docker on, and no
+continuous connection. A GitHub Free personal account includes 120 core-hours and 15 GB-month of Codespaces
+storage a month, and compute is charged in core-hours where a machine's multiplier is its core count.
+
+**Decision.** Every phase is built, run and previewed in **one GitHub Codespaces instance on the 2-core machine**
+(`standardLinux32gb`: 2 cores, 8 GB RAM, 32 GB storage), pinned with `hostRequirements`. Postgres 17 runs
+**inside the container** (apt, not Docker-in-Docker). Automated checks — the full test suite, the build,
+Storybook, axe, the budgets — run in **GitHub Actions**, which is free for this public repository. **No
+prebuilds**; Chromium only; one codespace at a time, stopped when not working.
+
+**Consequences.**
+- 120 ÷ 2 = **60 active hours a month**, which demands the loop in `09-delivery/04-codespaces.md` §10: plan
+  before opening, work in two batches, verify in CI.
+- A custom Dockerfile image adds storage and a rebuild cost, so the default image plus features is the rule
+  (`[S-24]`); a pinned Node version comes from `.nvmrc` and `engines`, not from the image.
+- A 4-core machine halves the hours; it is an escape hatch for a measured need only (`CS` tests, §11).
+- No local environment means no "works on my machine": a failure that only reproduces locally is not a failure
+  anyone can act on, which is a benefit.
+
+**Rejected.**
+- A local install: there is no machine, and the request excludes it.
+- Docker-in-Docker for Postgres: ~450 MB of memory and 60–120 s of image pulls on a 2-core machine, for no
+  benefit over an apt-installed Postgres.
+- Prebuilds: storage per prebuild plus Actions minutes, for a 40-second saving.
+- A larger machine: it buys minutes at the price of hours, and the hours are the scarce resource.
+
+---
+
+## ADR-0020 · A screen is copied from a measured reference, and never cloned wholesale
+
+**Status:** Accepted · **Date:** Phase 2 · **Evidence:** `[S-6]`, `02-research/design-references.md`
+
+**Context.** The product's screens need the quality of the reference booking products without their identity, and
+the team needs a repeatable way to reach that quality rather than a series of opinions. The request asks for a
+plan detailed enough to copy a UI from a reference and then tweak it, with an agent skill if one helps.
+
+**Decision.** Every screen is specified in `03-design/09-ui-screen-specs.md` with numbers, a component tree and
+copy, and is reproduced by the loop in `03-design/10-design-clone-protocol.md`: **capture → measure → map →
+build → diff → record**. Structure, metrics and behaviour are copied (they are facts about an interface);
+expression — brand, colour, typeface, imagery, copy — is not. No screenshot, image, font or CSS file of a
+reference is committed, and no more than ten consecutive words of a reference's copy appears in our UI.
+
+**Consequences.**
+- A screen's numbers are traceable to a measurement with a date, and each deliberate difference has a reason.
+- An agent skill may supply the capture and the computed styles; its component, colour and code output is
+  discarded, because a reverse-engineered replica is the reference's expression.
+- The verification register replaces screenshots as the record, because a screenshot rots and a number can be
+  re-checked.
+- The 20 checks in `09-ui-screen-specs.md` §5 are the gate; a screen whose register row is empty is not built.
+
+**Rejected.**
+- Copying a reference's HTML and CSS: it is someone else's code, it drags their brand, and it cannot carry our
+  tokens or dark mode.
+- A design system of our own invention with no reference: it produces the mediocre screens that this decision
+  exists to avoid, and it has no way to tell whether it is right.
+- Screenshots as the design record: they stale within a release and cannot be re-verified.
+
+---
+
 ## The log's rules
 
 | Rule | Detail |

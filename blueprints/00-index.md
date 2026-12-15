@@ -30,6 +30,8 @@ explicitly marks a section as *optional*, *future*, or *open question*.
 | 3.6 | [`03-design/06-interaction-and-motion.md`](./03-design/06-interaction-and-motion.md) | Normative | Feedback, loading, empty/error states, keyboard, motion |
 | 3.7 | [`03-design/07-accessibility.md`](./03-design/07-accessibility.md) | Normative | WCAG 2.2 AA conformance plan, per-component obligations, test method |
 | 3.8 | [`03-design/08-screen-inventory.md`](./03-design/08-screen-inventory.md) | Normative | Every route, its purpose, layout, states, and the components it uses |
+| 3.9 | [`03-design/09-ui-screen-specs.md`](./03-design/09-ui-screen-specs.md) | **Normative — the copy sheet** | Fifteen screens with the numbers, the component tree, the exact copy and the acceptance diff |
+| 3.10 | [`03-design/10-design-clone-protocol.md`](./03-design/10-design-clone-protocol.md) | Normative | How to reverse engineer a reference screen with the **REA skill**, measure it, map it to tokens, and verify the diff |
 | **Architecture** ||||
 | 4.1 | [`04-architecture/01-system-overview.md`](./04-architecture/01-system-overview.md) | Normative | Containers, request paths, data flow, caching and realtime strategy |
 | 4.2 | [`04-architecture/02-tech-stack.md`](./04-architecture/02-tech-stack.md) | Normative | Locked stack with versions, rationale, and what is deliberately excluded |
@@ -72,6 +74,7 @@ explicitly marks a section as *optional*, *future*, or *open question*.
 | 9.1 | [`09-delivery/01-phases.md`](./09-delivery/01-phases.md) | Normative | The 13 phases, their order, deliverables, exit criteria |
 | 9.2 | [`09-delivery/02-environments-ci-deployment.md`](./09-delivery/02-environments-ci-deployment.md) | Normative | Environments, CI pipeline, migrations, release process |
 | 9.3 | [`09-delivery/03-runbooks-and-analytics.md`](./09-delivery/03-runbooks-and-analytics.md) | Normative | Operational runbooks, incident playbooks, analytics event schema |
+| 9.4 | [`09-delivery/04-codespaces.md`](./09-delivery/04-codespaces.md) | **Normative** | The only environment: GitHub Codespaces on the 2-core machine, the 60-hour budget, and no local install |
 | **Decisions** ||||
 | 10.1 | [`10-decisions/adr-log.md`](./10-decisions/adr-log.md) | Normative | ADR-0001 … ADR-0018 with context, decision, consequences, alternatives |
 
@@ -88,8 +91,10 @@ product-definition ──┬── domain-glossary ──┬── domain-model 
                      ├── research ─────────── design-references ── principles
                      │                                              └── tokens ── components
                      │                                                        └── screen-inventory
+                     │                                                              └── ui-screen-specs
+                     │                                                                    └── clone-protocol
                      └── tech-stack ── system-overview ── (payments, jobs, sync, security, frontend)
-                                                                     └── phases
+                                                                     └── phases ── codespaces
 ```
 
 **Hard dependencies** (do not start the dependent before the prerequisite is settled):
@@ -98,7 +103,9 @@ product-definition ──┬── domain-glossary ──┬── domain-model 
 |---|---|
 | `product-definition` | everything |
 | `domain-glossary` | `04-domain-model`, `05-data/*`, `06-api/*` |
-| `design tokens + components` | `08-screen-inventory`, any UI phase |
+| `design tokens + components` | `08-screen-inventory`, `09-ui-screen-specs`, any UI phase |
+| `09-ui-screen-specs` + `10-design-clone-protocol` | A screen's implementation, and its verification row before the phase gate |
+| `09-delivery/04-codespaces.md` | **Phase 0** — nothing runs without the environment |
 | `05-data/02,03` (schema) | any backend phase |
 | `05-data/04` (RLS) | **any phase that reads tenant data**, without exception |
 | `08-state-machines` | `07-workflows/*`, appointment and payment code |
@@ -146,5 +153,8 @@ if the document is being overridden rather than corrected.
 | New field on an existing endpoint (additive) | Edit `06-api`, bump minor |
 | New table or column | Edit `05-data`, migration, migration test |
 | New component or variant | Edit `03-design/05-components.md` + Storybook story |
+| New screen or a changed layout | Edit `03-design/08-screen-inventory.md` **and** `03-design/09-ui-screen-specs.md`, with a capture and a mapping table |
+| A new reference product, or a re-measurement | Edit `03-design/09-ui-screen-specs.md`'s mapping table and `02-research/design-references.md`, with the date |
 | Reversal of a decision in an ADR | New superseding ADR |
 | Change to a locked stack choice | ADR + `04-architecture/02-tech-stack.md` edit |
+| Change to the machine type or a prebuild | ADR + `09-delivery/04-codespaces.md` edit; it changes the hours available |

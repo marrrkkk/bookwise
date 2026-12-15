@@ -86,7 +86,7 @@ delivery, because the job runner has its own retries and its own visibility.
 | Duplicate delivery | `provider_event_id` unique index; a repeat is a no-op |
 | Out-of-order delivery | Events are applied by their own semantics, not arrival order: a `succeeded` arriving after a `failed` for the same intent wins **because the payment row is keyed on the intent id and the states are ranked**; the handler compares state rank |
 | A `succeeded` for an intent we have no row for | The orphans sweep finds it by `metadata.appointment_ref` and either completes or refunds (§8 of `06-payments.md`) |
-| Stripe CLI in development | `stripe listen --forward-to localhost:3000/api/webhooks/stripe` documented in the README |
+| Stripe CLI in development | Not available in the Codespace the project uses (`09-delivery/04-codespaces.md` §8): a **test-mode dashboard endpoint** points at the codespace's public port, and its signing secret is a Codespaces secret. Fixtures cover the handler in tests (`pay-01`…`pay-04`) |
 
 ---
 
