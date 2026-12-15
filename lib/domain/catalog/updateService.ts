@@ -5,11 +5,11 @@ import { assertCategoryBelongs } from './categories';
 import { getTenantCurrencyExponent } from './createService';
 import { InvalidPriceError, toMinorUnits } from './pricing';
 import type { ServicePatchInput } from './schema';
+import { getService } from './services';
 import {
   assertServiceSlugFree,
   assertServiceValues,
-  getService,
-} from './services';
+} from './serviceInvariants';
 
 // Partial service update (Phase 4 editor). Absent keys leave the
 // stored value untouched; explicit null clears a nullable column.
