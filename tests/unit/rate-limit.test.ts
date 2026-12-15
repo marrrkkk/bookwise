@@ -17,7 +17,9 @@ describe('createRateLimiter', () => {
     expect(limiter.allow('reset:a@example.test', LIMIT, now)).toBe(false);
     // Still inside the window: blocked, and a blocked call does not
     // consume budget past the window either (checked below).
-    expect(limiter.allow('reset:a@example.test', LIMIT, now + 1000)).toBe(false);
+    expect(limiter.allow('reset:a@example.test', LIMIT, now + 1000)).toBe(
+      false,
+    );
   });
 
   it('allows again after the window expires (expired entry pruned/reset)', () => {

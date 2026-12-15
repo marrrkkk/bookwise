@@ -7,15 +7,8 @@ import { createSupabaseAuthPort } from '@/lib/auth/supabase/auth-port';
 import { withPrivileged } from '@/lib/db/privileged';
 import { createTenant } from '@/lib/domain/tenancy/createTenant';
 import { UnauthenticatedError } from '@/lib/domain/tenancy/errors';
-import {
-  createTenantInput,
-  slugify,
-} from '@/lib/domain/tenancy/schema';
-import {
-  runAction,
-  validationFailure,
-  type ActionResult,
-} from './result';
+import { createTenantInput, slugify } from '@/lib/domain/tenancy/schema';
+import { runAction, validationFailure, type ActionResult } from './result';
 
 // Display name for the owner member row, from the verified auth user
 // (sign-up metadata), never from the create-tenant payload: the form

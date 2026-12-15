@@ -17,7 +17,7 @@ describe('slugify', () => {
     expect(slugify('  Acme   Barbers -- Downtown ')).toBe(
       'acme-barbers-downtown',
     );
-    expect(slugify('Bob\'s Cuts & Co.')).toBe('bob-s-cuts-co');
+    expect(slugify("Bob's Cuts & Co.")).toBe('bob-s-cuts-co');
   });
 
   it('falls back to workspace when nothing slug-safe remains', () => {
@@ -62,9 +62,9 @@ describe('updateProfileInput (strict, auth-09)', () => {
   });
 
   it('rejects any other unknown key', () => {
-    expect(updateProfileInput.safeParse({ email: 'a@example.test' }).success).toBe(
-      false,
-    );
+    expect(
+      updateProfileInput.safeParse({ email: 'a@example.test' }).success,
+    ).toBe(false);
     expect(updateProfileInput.safeParse({ userId: 'x' }).success).toBe(false);
   });
 
@@ -108,18 +108,24 @@ describe('createTenantInput', () => {
   });
 
   it('rejects malformed slugs', () => {
-    for (const slug of ['Acme Barbers', '-bad-', 'bad--slug', 'bad_slug', 'UPPER', 'a'.repeat(41)]) {
-      expect(
-        createTenantInput.safeParse({ ...base, slug }).success,
-        slug,
-      ).toBe(false);
+    for (const slug of [
+      'Acme Barbers',
+      '-bad-',
+      'bad--slug',
+      'bad_slug',
+      'UPPER',
+      'a'.repeat(41),
+    ]) {
+      expect(createTenantInput.safeParse({ ...base, slug }).success, slug).toBe(
+        false,
+      );
     }
   });
 
   it('rejects blank names and non-3-letter-uppercase currencies', () => {
-    expect(
-      createTenantInput.safeParse({ ...base, name: '   ' }).success,
-    ).toBe(false);
+    expect(createTenantInput.safeParse({ ...base, name: '   ' }).success).toBe(
+      false,
+    );
     expect(
       createTenantInput.safeParse({ ...base, currency: 'usd' }).success,
     ).toBe(false);

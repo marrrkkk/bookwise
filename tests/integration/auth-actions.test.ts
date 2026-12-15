@@ -237,9 +237,7 @@ async function acceptViaActionMirror(
     password: creds.password,
     displayName: creds.displayName,
   });
-  let userId: string | null = signUpResult.ok
-    ? signUpResult.data.userId
-    : null;
+  let userId: string | null = signUpResult.ok ? signUpResult.data.userId : null;
   if (!userId) {
     const signInResult = await signInFlow(fake.port, {
       email: invitation.email,

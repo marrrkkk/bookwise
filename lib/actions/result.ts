@@ -109,8 +109,9 @@ export async function runAction<T>(
       JSON.stringify({
         request_id: requestId,
         err_name: error instanceof Error ? error.name : 'UnknownError',
-        err_message: (
-          error instanceof Error ? error.message : 'non-Error thrown'
+        err_message: (error instanceof Error
+          ? error.message
+          : 'non-Error thrown'
         ).slice(0, 120),
       }),
     );

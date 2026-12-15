@@ -10,8 +10,7 @@ import type { SignInInput, SignUpInput } from './schema';
 // error strings never cross: sign-in/sign-up failures are generic so
 // responses cannot be used to enumerate accounts.
 export type AuthFlowResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; message: string };
+  { ok: true; data: T } | { ok: false; message: string };
 
 function fail<T>(message: string): AuthFlowResult<T> {
   return { ok: false, message };
@@ -57,7 +56,9 @@ export async function signUp(
   if (error) {
     // Includes 'already registered': one generic answer either way, so
     // the response reveals nothing about whether the email exists.
-    return fail('We could not create your account with those details. If you already have an account, try signing in.');
+    return fail(
+      'We could not create your account with those details. If you already have an account, try signing in.',
+    );
   }
   // userId is null only when the provider returns no user yet (email
   // confirmation pending) — verification never blocks the workspace
@@ -110,7 +111,9 @@ export async function updatePassword(
 ): Promise<AuthFlowResult<null>> {
   const { error } = await port.updatePassword(newPassword);
   if (error) {
-    return fail('We could not update your password. Use at least 8 characters and try again.');
+    return fail(
+      'We could not update your password. Use at least 8 characters and try again.',
+    );
   }
   return { ok: true, data: null };
 }

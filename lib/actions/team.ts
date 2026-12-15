@@ -5,11 +5,7 @@ import { withTenant } from '@/lib/db/withTenant';
 import { UnauthenticatedError } from '@/lib/domain/tenancy/errors';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import { inviteMemberInput } from '@/lib/domain/tenancy/schema';
-import {
-  runAction,
-  validationFailure,
-  type ActionResult,
-} from './result';
+import { runAction, validationFailure, type ActionResult } from './result';
 
 // Invite a team member (03-server-actions §3.6): session -> team:write
 // BEFORE parse -> domain inside withTenant (RLS backstops). Inviting

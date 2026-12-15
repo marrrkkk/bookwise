@@ -27,11 +27,7 @@ import {
   updateProfileInput,
 } from '@/lib/domain/tenancy/schema';
 import { updateMemberProfile } from '@/lib/domain/tenancy/updateProfile';
-import {
-  runAction,
-  validationFailure,
-  type ActionResult,
-} from './result';
+import { runAction, validationFailure, type ActionResult } from './result';
 
 // Pre-session actions (sign-in/up/reset/invite-accept) have no tenant
 // context by definition: they parse, then go through the auth port —
@@ -85,9 +81,7 @@ export async function signOutAction(): Promise<ActionResult<null>> {
   });
 }
 
-export async function signOutOtherDevicesAction(): Promise<
-  ActionResult<null>
-> {
+export async function signOutOtherDevicesAction(): Promise<ActionResult<null>> {
   return runAction(async () => {
     await resolveContext();
     const port = createSupabaseAuthPort();
@@ -200,9 +194,7 @@ export async function updateProfileAction(
 // membership collision under the row lock.
 export async function acceptInvitationAction(
   raw: unknown,
-): Promise<
-  ActionResult<{ tenantId: string; memberId: string; role: string }>
-> {
+): Promise<ActionResult<{ tenantId: string; memberId: string; role: string }>> {
   return runAction(async () => {
     const parsed = acceptInvitationInput.safeParse(raw);
     if (!parsed.success) {

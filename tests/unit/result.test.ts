@@ -127,7 +127,9 @@ describe('runAction', () => {
       const details = result.details as { request_id?: unknown };
       expect(typeof details.request_id).toBe('string');
       expect(details.request_id).not.toBe('');
-      const logged = errorSpy.mock.calls.map((call) => String(call[0])).join('\n');
+      const logged = errorSpy.mock.calls
+        .map((call) => String(call[0]))
+        .join('\n');
       expect(logged).toContain(details.request_id as string);
       expect(logged).toContain('"err_name":"Error"');
       expect(logged).not.toContain(payloadCanary);
