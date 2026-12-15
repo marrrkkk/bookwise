@@ -334,6 +334,7 @@ module.exports = {
   // Next 16 dev must never rewrite repo files: its AGENTS.md generation stays off (verified 15 Dec 2026).
   agentRules: false,
   experimental: { agentUpgrade: false },
+  turbopack: {}, // required alongside any webpack config in Next 16 (default builds use Turbopack)
   webpack(config, { dev }) {
     if (dev) config.cache = { type: 'filesystem', maxMemoryGenerations: 1 };
     return config;

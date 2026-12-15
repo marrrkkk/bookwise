@@ -36,6 +36,8 @@ const nextConfig = {
   images: {
     formats: ['image/avif', 'image/webp'],
   },
+  // Next 16 requires a turbopack config present alongside any webpack config.
+  turbopack: {},
   async headers() {
     return [
       {
