@@ -306,19 +306,11 @@ export async function submitBooking(
       'This client can no longer book online.',
     );
   }
-  const asserted = await assertSlotBookable(tenantCtx, {
-    serviceId: payload.serviceId,
-    locationId: payload.locationId,
-    staffId: staffProfileId,
-    startAt: payload.startAt,
-    addonIds: payload.addonIds,
-    sessionKey: payload.sessionKey,
-    clientId: peeked?.id,
-  });
-
-  // Class capacity pre-check: lock the SESSION row before counting, so
-  // two racing submits cannot both pass. The capacity trigger (0026)
-  // remains the backstop at the attendee insert below.
+  // Class capacity pre-check BEFORE the assert: a full session is
+  // filtered out of availability candidates, so asserting first would
+  // throw SLOT_TAKEN instead of the honest class_full outcome. Lock the
+  // SESSION row before counting so two racing submits cannot both pass.
+  // The capacity trigger (0026) remains the backstop at the insert.
   if (payload.classSessionId) {
     const sessionRows = (await ctx.db.execute(sql`
       select capacity
@@ -343,6 +335,16 @@ export async function submitBooking(
       return { outcome: 'class_full' };
     }
   }
+
+  const asserted = await assertSlotBookable(tenantCtx, {
+    serviceId: payload.serviceId,
+    locationId: payload.locationId,
+    staffId: staffProfileId,
+    startAt: payload.startAt,
+    addonIds: payload.addonIds,
+    sessionKey: payload.sessionKey,
+    clientId: peeked?.id,
+  });
 
   // (6) Dedupe client under its row lock (blocked matches refuse here too).
   const client = await ensureClient(ctx, {

@@ -727,9 +727,8 @@ describe('manage tokens', () => {
     expect(
       Temporal.Instant.from(issued.expiresAt).epochNanoseconds,
     ).toBe(
-      Temporal.Instant.from(slot)
-        .add({ minutes: 60 })
-        .add({ days: 30 }).epochNanoseconds,
+      // Instant.add rejects date units; 30 days + the 60m service as minutes.
+      Temporal.Instant.from(slot).add({ minutes: 60 + 43200 }).epochNanoseconds,
     );
 
     const view = await withPrivileged(({ db }) =>
