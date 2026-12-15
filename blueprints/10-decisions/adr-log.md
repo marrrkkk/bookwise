@@ -485,6 +485,35 @@ both majors, so the upgrade later is a pin change plus a fixture re-run.
 
 ---
 
+## ADR-0024 · Token values corrected to script-measured contrast (neutral-8 step, border-focus remap)
+
+**Status:** Accepted · **Date:** 15 December 2026 · **Evidence:** `scripts/verify-contrast.ts` run in Codespace
+(all 19 §8 pairs + §8.1 pass); independent controller cross-check of the WCAG math
+
+**Context.** Phase 0 Task 2 built `styles/tokens.css` verbatim from `03-design/02` and ran the §8.2 script
+method. The blueprint's printed §8 ratios were irreproducible from its own §3/§4 palette (18 of 19 rows) —
+hand-estimates, mostly *understating* real contrast. Three requirements genuinely failed with verbatim tokens:
+`text-disabled` on `bg-surface` (2.4 light / 2.8 dark < 3.0), `border-focus` vs `bg-canvas` light (2.8 < 3.0),
+and `border-focus` vs `bg-input` (§8.1, 2.6/2.8 < 3.0).
+
+**Decision.** (1) `border-focus` remapped `brand-8` → `brand-9` in §4.3 and `tokens.css` (measured 5.1/5.2 vs
+canvas, 4.9/4.6 vs input). (2) `neutral-8` step adjusted 73.0%→64.0% light and 47.5%→55.0% dark in §3.2 and
+`tokens.css` (text-disabled now 3.3/3.8; still weaker than `text-tertiary`/`neutral-9` in both modes;
+`border-strong` inherits the stronger step). (3) §8 and §4.2 printed ratios replaced with script-measured
+values; `docs/contrast-matrix.md` is the generated copy asserted in CI. (4) Dark `bg-scrim` follows §5's
+"alpha black 60%" wording.
+
+**Consequences.** §8 is now reproducible end-to-end (script → matrix → doc). `brand-8` has no semantic mapping
+left (the palette step remains defined). Any future token change must land with a regenerated matrix in the
+same commit, or CI's diff check fails.
+
+**Rejected.**
+- Keeping the printed §8 numbers and loosening the script to match: the script is the §8.2 authority.
+- A WCAG inactive-component exemption for `text-disabled` instead of the step adjustment: disabled labels at
+  2.4:1 are a legibility problem regardless of the exemption's letter.
+
+---
+
 ## The log's rules
 
 | Rule | Detail |

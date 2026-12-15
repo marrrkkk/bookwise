@@ -124,9 +124,7 @@ describe('found-06 contrast verification', () => {
         `${selector} { --dark-only: oklch(90% 0 0); }`,
       ].join('\n');
       const synthetic = parseTokens(css);
-      expect(resolveVar('--dark-only', synthetic.dark)).toBe(
-        'oklch(90% 0 0)',
-      );
+      expect(resolveVar('--dark-only', synthetic.dark)).toBe('oklch(90% 0 0)');
       expect(synthetic.light.has('--dark-only')).toBe(false);
     }
   });
