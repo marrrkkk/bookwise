@@ -623,41 +623,38 @@ create table public.appointments (
   )
 );
 
--- THE GUARANTEE. See 04-architecture/05-scheduling-engine.md §4.
-alter table public.appointments
-  add constraint appointments_staff_no_overlap
-  exclude using gist (
-    staff_profile_id with =,
-    tstzrange(occupied_start_at, occupied_end_at, '[)') with &&
-  )
-  where (status in ('pending','confirmed','in_progress'));
+-- NOTE ON THE GUARANTEE
+--
+-- PostgreSQL does not support a *partial* exclusion constraint: `EXCLUDE` takes no
+-- `WHERE` predicate. An appointment that is cancelled must free its slot without
+-- being deleted, so the constraint cannot live on `appointments` directly.
+--
+-- The guarantee therefore lives in `public.occupancy` (below): exactly one row per
+-- live appointment or class session, deleted when the booking reaches a terminal
+-- status. The constraint there is consequently "partial" by construction, and a
+-- cancelled appointment frees its slot by losing its occupancy row — which is the
+-- same operation that releases the slot for the next customer.
+--
+-- See 04-architecture/05-scheduling-engine.md §4.
 
 create index idx_appointments__tenant_start on public.appointments (tenant_id, start_at desc);
 create index idx_appointments__staff_start on public.appointments (staff_profile_id, start_at);
 create index idx_appointments__client on public.appointments (client_id, start_at desc);
-create index idx_appointments__staff_range on public.appointments using gist (
-  staff_profile_id, tstzrange(occupied_start_at, occupied_end_at, '[)')
-) where status in ('pending','confirmed','in_progress');
 create index idx_appointments__series on public.appointments (series_id) where series_id is not null;
 create index idx_appointments__open on public.appointments (tenant_id, start_at)
   where status in ('pending','confirmed');
 
 
--- Resources an appointment occupies, with their own exclusion constraint.
+-- Resources an appointment occupies (the assignment; the occupancy itself is in
+-- `public.resource_occupancy` below).
 create table public.appointment_resources (
   appointment_id   uuid not null references public.appointments(id) on delete cascade,
   resource_id      uuid not null references public.resources(id) on delete restrict,
   tenant_id        uuid not null references public.tenants(id) on delete cascade,
-  occupancy        tstzrange not null,
   primary key (appointment_id, resource_id)
 );
 
-alter table public.appointment_resources
-  add constraint appointment_resources_no_overlap
-  exclude using gist (resource_id with =, occupancy with &&);
-
-create index idx_appointment_resources__resource_range
-  on public.appointment_resources using gist (resource_id, occupancy);
+create index idx_appointment_resources__resource on public.appointment_resources (resource_id);
 
 
 create table public.slot_holds (
@@ -694,20 +691,58 @@ create table public.class_sessions (
   constraint ck_class_sessions__order check (start_at < end_at)
 );
 
-alter table public.class_sessions
-  add constraint class_sessions_staff_no_overlap
-  exclude using gist (
-    staff_profile_id with =,
-    tstzrange(occupied_start_at, occupied_end_at, '[)') with &&
-  )
-  where (status in ('pending','confirmed','in_progress'));
-
 create index idx_class_sessions__tenant_start on public.class_sessions (tenant_id, start_at);
 create index idx_class_sessions__service_start on public.class_sessions (service_id, start_at);
 
 alter table public.appointments
   add constraint fk_appointments__class_session
   foreign key (class_session_id) references public.class_sessions(id) on delete set null;
+
+
+-- ----------------------------------------------------------------------------
+-- THE GUARANTEE
+--
+-- One row per live booking (an appointment or a class session), holding the
+-- occupied interval including buffers. The exclusion constraint below is what makes
+-- a double booking impossible, and it is *naturally* partial: a cancelled
+-- appointment has no row here, so its slot is free immediately.
+--
+-- The rows are maintained by a trigger (`06-triggers.sql`), never by application
+-- code: an application that forgets to maintain them would forget the guarantee.
+-- ----------------------------------------------------------------------------
+
+create table public.occupancy (
+  id               uuid primary key default gen_random_uuid(),
+  tenant_id        uuid not null references public.tenants(id) on delete cascade,
+  staff_profile_id uuid not null references public.staff_profiles(id) on delete cascade,
+  location_id      uuid references public.locations(id) on delete set null,
+  appointment_id   uuid unique references public.appointments(id) on delete cascade,
+  class_session_id uuid unique references public.class_sessions(id) on delete cascade,
+  occupancy        tstzrange not null,
+  created_at       timestamptz not null default now(),
+  constraint ck_occupancy__owner check (num_nonnulls(appointment_id, class_session_id) = 1),
+  constraint occupancy_staff_no_overlap
+    exclude using gist (staff_profile_id with =, occupancy with &&)
+);
+
+create index idx_occupancy__staff on public.occupancy using gist (staff_profile_id, occupancy);
+create index idx_occupancy__tenant on public.occupancy (tenant_id, lower(occupancy));
+
+
+-- Resources a live appointment occupies. Same shape and same guarantee: a
+-- cancelled appointment has no row, so the room is free.
+create table public.resource_occupancy (
+  appointment_id uuid not null references public.appointments(id) on delete cascade,
+  resource_id    uuid not null references public.resources(id) on delete restrict,
+  tenant_id      uuid not null references public.tenants(id) on delete cascade,
+  occupancy      tstzrange not null,
+  primary key (appointment_id, resource_id),
+  constraint resource_occupancy_no_overlap
+    exclude using gist (resource_id with =, occupancy with &&)
+);
+
+create index idx_resource_occupancy__resource
+  on public.resource_occupancy using gist (resource_id, occupancy);
 
 
 create table public.class_attendees (

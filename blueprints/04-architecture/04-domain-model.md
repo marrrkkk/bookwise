@@ -93,8 +93,8 @@ These are the invariants the whole product exists to protect.
 
 | # | Invariant | Enforcement | Test |
 |---|---|---|---|
-| A1 | **No two appointments overlap on the same staff member's occupied interval**, except a class session with capacity > 1 where attendees share the same slot | DB exclusion constraint `appointments_staff_no_overlap` | Concurrency test with 2 parallel transactions |
-| A2 | **No two appointments overlap on the same required resource's occupied interval** | DB exclusion constraint `appointments_resource_no_overlap` | Same |
+| A1 | **No two live bookings overlap on the same staff member's occupied interval**, except a class session with capacity > 1 where attendees share the session's single occupancy row | DB exclusion constraint `occupancy_staff_no_overlap` on `public.occupancy` | Concurrency test with 2 parallel transactions |
+| A2 | **No two live appointments overlap on the same required resource's occupied interval** | DB exclusion constraint `resource_occupancy_no_overlap` on `public.resource_occupancy` | Same |
 | A3 | The occupied interval is inside the staff member's working hours for that date at that location, unless `is_override = true` | Domain guard on create/move | Unit + integration |
 | A4 | The occupied interval is inside the location's opening hours, unless overridden by a manager | Domain guard | Unit |
 | A5 | Status transitions follow `07-workflows/08-state-machines.md`; no transition is possible from a terminal state | DB trigger + domain guard | Exhaustive transition table test |

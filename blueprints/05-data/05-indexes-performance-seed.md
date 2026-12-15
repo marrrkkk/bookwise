@@ -13,15 +13,17 @@ request path without an index is a defect caught by the seq-scan test (§5).
 
 | Index | Definition | Serves |
 |---|---|---|
-| `idx_appointments__staff_range` | GiST `(staff_profile_id, tstzrange(occupied_start_at, occupied_end_at, '[)'))` WHERE status in (pending, confirmed, in_progress) | Busy-set lookup for one staff member over a date range |
+| `idx_occupancy__staff` | GiST `(staff_profile_id, occupancy)` on `occupancy` (live rows only) | Busy-set lookup for one staff member over a date range — **the critical one** |
+| `idx_resource_occupancy__resource` | GiST `(resource_id, occupancy)` on `resource_occupancy` | Resource busy-set |
 | `idx_calendar_blocks__staff_range` | GiST `(staff_profile_id, tstzrange(start_at, end_at, '[)'))` | Busy-set |
 | `idx_external_busy_blocks__staff_range` | GiST `(staff_profile_id, interval)` WHERE suppression = false | Busy-set |
 | `idx_slot_holds__staff_range` | GiST `(staff_profile_id, occupancy)` | Busy-set |
 | `idx_time_off__staff_range` | GiST `(staff_profile_id, tstzrange(start_at, end_at, '[)'))` WHERE status = 'approved' | Closed-set |
 | `idx_availability_rules__staff` | btree `(staff_profile_id, weekday, start_time)` | Closed-set |
 | `uq_availability_overrides__staff_date` | btree `(staff_profile_id, on_date)` | Closed-set |
-| `idx_appointment_resources__resource_range` | GiST `(resource_id, occupancy)` | Resource busy-set |
 | `idx_class_sessions__service_start` | btree `(service_id, start_at)` | Session lookup |
+| `idx_appointments__tenant_start` | btree `(tenant_id, start_at desc)` | The calendar and the lists |
+| `idx_appointments__client` | btree `(client_id, start_at desc)` | The client history |
 
 **Why GiST for every busy source.** A range index is what makes "does anything overlap
 `[start, end)`" an index scan rather than a table scan. With `btree_gist` also installed, the same
@@ -126,23 +128,13 @@ overrides as (
   join staff s on s.staff_profile_id = o.staff_profile_id
   join days d on d.on_date = o.on_date
 ),
--- 3 · busy: appointments
-busy_appointments as (
-  select a.staff_profile_id,
-         tstzrange(a.occupied_start_at, a.occupied_end_at, '[)') as busy
-  from public.appointments a
-  join params p on p.tenant_id = a.tenant_id
-  where a.status in ('pending','confirmed','in_progress')
-    and a.occupied_start_at < (p.date_to + 2)::timestamptz
-    and a.occupied_end_at   > (p.date_from)::timestamptz
-),
--- 4 · busy: class sessions (the session occupies the staff member once)
-busy_sessions as (
-  select cs.staff_profile_id,
-         tstzrange(cs.start_at, cs.end_at, '[)') as busy
-  from public.class_sessions cs
-  join params p on p.tenant_id = cs.tenant_id
-  where cs.status in ('pending','confirmed','in_progress')
+-- 3 · busy: every live booking (appointments and class sessions)
+busy_bookings as (
+  select o.staff_profile_id, o.occupancy as busy
+  from public.occupancy o
+  join params p on p.tenant_id = o.tenant_id
+  where o.occupancy && tstzrange(p.date_from::timestamptz,
+                                 (p.date_to + 2)::timestamptz, '[)')
 ),
 busy_blocks as (
   select b.staff_profile_id, tstzrange(b.start_at, b.end_at, '[)') as busy
@@ -160,8 +152,7 @@ busy_holds as (
     and h.session_key <> $7
 ),
 busy as (
-  select * from busy_appointments
-  union all select * from busy_sessions
+  select * from busy_bookings
   union all select * from busy_blocks
   union all select * from busy_external
   union all select * from busy_holds
@@ -266,7 +257,8 @@ wrong number for the day in progress — the view is used for periods that ended
 
 | Table | Rows after 1 year at the design point (2,000 tenants, 5,000 appts/month each) | Indexes that matter |
 |---|---|---|
-| `appointments` | ~120 M | `idx_appointments__staff_range`, `idx_appointments__tenant_start` |
+| `appointments` | ~120 M | `idx_appointments__tenant_start`, `idx_appointments__client` |
+| `occupancy` | ~40 k live (bounded by the number of future bookings) | `idx_occupancy__staff` |
 | `visits` | ~100 M | `idx_visits__tenant_date`, `idx_visits__finalised` |
 | `payments` | ~120 M | `idx_payments__tenant_created`, `uq_payments__intent` |
 | `notification_deliveries` | ~400 M | `uq_notification_deliveries__dedupe` |
@@ -288,7 +280,7 @@ uses an index. It catches the case where a test with 100 rows never reveals a mi
 ```ts
 // tests/db/index-usage.test.ts
 const CRITICAL_QUERIES = [
-  { name: 'availability', sql: availabilitySql, mustUse: ['idx_appointments__staff_range',
+  { name: 'availability', sql: availabilitySql, mustUse: ['idx_occupancy__staff',
                                                             'idx_calendar_blocks__staff_range'] },
   { name: 'calendar-week', sql: calendarSql, mustUse: ['idx_appointments__tenant_start'] },
   { name: 'client-search', sql: clientSearchSql, mustUse: ['idx_clients__tenant_name'] },

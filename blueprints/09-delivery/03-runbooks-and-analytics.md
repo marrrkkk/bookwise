@@ -95,7 +95,7 @@ Escalate · Collect.**
 | | |
 |---|---|
 | **Symptom** | Two appointments overlap for one staff member |
-| **First check** | `select conname, convalidated from pg_constraint where conname like 'appointments%no_overlap'` |
+| **First check** | `select conname, convalidated from pg_constraint where conname like '%_no_overlap'` |
 | **If the constraint is missing or `convalidated = false`** | It was dropped or added `NOT VALID` and never validated: add or validate it, then find the rows and inform the affected businesses |
 | **If the constraint exists and is valid** | The rows were inserted with the constraint disabled (`session_replication_role = replica`), by a script: find the script, fix it, and the two bookings are a business decision |
 | **Escalate** | Any occurrence is a P1, because the database guarantee is the product's core promise |

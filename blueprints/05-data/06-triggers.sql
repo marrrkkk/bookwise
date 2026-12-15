@@ -82,8 +82,131 @@ create trigger tg_class_attendees__capacity
 
 
 -- ----------------------------------------------------------------------------
--- 5 · Appointment status transitions
---     (function defined in 07-workflows/08-state-machines.md)
+-- 5 · The occupancy rows — the guarantee's maintenance
+--
+-- PostgreSQL has no partial exclusion constraint, so `public.occupancy` holds one
+-- row per *live* booking and the constraint lives there. These triggers keep
+-- those rows in step with the bookings; application code never writes them.
+-- ----------------------------------------------------------------------------
+
+create or replace function private.tg_appointments_sync_occupancy()
+returns trigger language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  v_interval tstzrange;
+  v_live     boolean;
+begin
+  if tg_op = 'DELETE' then
+    return old;  -- on delete cascade removes the row
+  end if;
+
+  v_live     := new.status in ('pending','confirmed','in_progress');
+  v_interval := tstzrange(new.occupied_start_at, new.occupied_end_at, '[)');
+
+  if not v_live then
+    -- A cancelled, completed, no-show or rescheduled booking frees its slot.
+    delete from public.occupancy where appointment_id = new.id;
+    delete from public.resource_occupancy where appointment_id = new.id;
+    return new;
+  end if;
+
+  insert into public.occupancy
+    (tenant_id, staff_profile_id, location_id, appointment_id, occupancy)
+  values
+    (new.tenant_id, new.staff_profile_id, new.location_id, new.id, v_interval)
+  on conflict (appointment_id) do update
+    set staff_profile_id = excluded.staff_profile_id,
+        location_id      = excluded.location_id,
+        occupancy        = excluded.occupancy;
+
+  update public.resource_occupancy
+     set occupancy = v_interval
+   where appointment_id = new.id
+     and occupancy <> v_interval;
+
+  return new;
+end $$;
+
+create trigger tg_appointments__sync_occupancy
+  after insert or update of status, occupied_start_at, occupied_end_at, staff_profile_id
+  on public.appointments
+  for each row execute function private.tg_appointments_sync_occupancy();
+
+
+create or replace function private.tg_class_sessions_sync_occupancy()
+returns trigger language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+
+  if new.status not in ('pending','confirmed','in_progress') then
+    delete from public.occupancy where class_session_id = new.id;
+    return new;
+  end if;
+
+  insert into public.occupancy
+    (tenant_id, staff_profile_id, location_id, class_session_id, occupancy)
+  values
+    (new.tenant_id, new.staff_profile_id, new.location_id, new.id,
+     tstzrange(new.start_at, new.end_at, '[)'))
+  on conflict (class_session_id) do update
+    set staff_profile_id = excluded.staff_profile_id,
+        location_id      = excluded.location_id,
+        occupancy        = excluded.occupancy;
+
+  return new;
+end $$;
+
+create trigger tg_class_sessions__sync_occupancy
+  after insert or update of status, start_at, end_at, staff_profile_id
+  on public.class_sessions
+  for each row execute function private.tg_class_sessions_sync_occupancy();
+
+
+create or replace function private.tg_appointment_resources_sync()
+returns trigger language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  v_start timestamptz;
+  v_end   timestamptz;
+  v_status public.appointment_status;
+begin
+  if tg_op = 'DELETE' then
+    delete from public.resource_occupancy
+     where appointment_id = old.appointment_id and resource_id = old.resource_id;
+    return old;
+  end if;
+
+  select a.occupied_start_at, a.occupied_end_at, a.status
+    into v_start, v_end, v_status
+    from public.appointments a
+   where a.id = new.appointment_id;
+
+  if v_status not in ('pending','confirmed','in_progress') then
+    return new;
+  end if;
+
+  insert into public.resource_occupancy (appointment_id, resource_id, tenant_id, occupancy)
+  values (new.appointment_id, new.resource_id, new.tenant_id,
+          tstzrange(v_start, v_end, '[)'))
+  on conflict (appointment_id, resource_id) do update
+    set occupancy = excluded.occupancy;
+
+  return new;
+end $$;
+
+create trigger tg_appointment_resources__sync_occupancy
+  after insert or delete on public.appointment_resources
+  for each row execute function private.tg_appointment_resources_sync();
+
+
+-- ----------------------------------------------------------------------------
+-- 6 · Appointment status transitions
 --
 -- The last line of defence. It raises a 500 rather than a helpful message, so the
 -- domain must never rely on it; its purpose is to make an accidental illegal

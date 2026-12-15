@@ -22,7 +22,7 @@
 | Enum | a Postgres `enum` type named `<table>_<column>` | `appointments_status` |
 | Index | `idx_<table>__<cols>` | `idx_appointments__tenant_start` |
 | Unique index | `uq_<table>__<cols>` | `uq_tenants__slug` |
-| Exclusion constraint | `<table>_<subject>_no_overlap` | `appointments_staff_no_overlap` |
+| Exclusion constraint | `<table>_<subject>_no_overlap` | `occupancy_staff_no_overlap` |
 | Check constraint | `ck_<table>__<rule>` | `ck_services__duration_positive` |
 | Trigger function | `tg_<table>_<action>` | `tg_appointments_touch_updated_at` |
 | Migration | `NNNN_<verb>_<subject>.sql` | `0007_create_appointments.sql` |

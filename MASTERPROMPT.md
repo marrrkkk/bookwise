@@ -121,6 +121,7 @@ the build. Read them twice.
 | Rule | Enforcement |
 |---|---|
 | Non-overlap is a **database exclusion constraint**, not an application check | Migration |
+| The constraint lives on `public.occupancy`, because **PostgreSQL has no partial exclusion constraint** and a cancelled row must free its slot | Migration + trigger |
 | The constraint's range is the **occupied** interval, including buffers | Generated columns |
 | `23P01` becomes `slot_taken` with the three nearest alternatives, and the customer's input is retained | Integration test |
 | The constraint covers class sessions and resources too | Migration |

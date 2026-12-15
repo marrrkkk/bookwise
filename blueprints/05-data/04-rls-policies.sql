@@ -341,7 +341,26 @@ select private.apply_tenant_rls('public.notification_deliveries', 'settings:read
 -- Engagement -----------------------------------------------------------------
 select private.apply_tenant_rls('public.waitlist_entries',  'appointment:read:all', 'appointment:write:all');
 select private.apply_tenant_rls('public.reviews',           'appointment:read:all', 'appointment:write:all');
-select private.apply_tenant_rls('public.booking_attribution','insights:read',        'appointment:write:all');
+
+-- Analytics (read only; written by definer triggers, never by a member) --------
+select private.apply_tenant_rls('public.booking_attribution','insights:read',        null);
+
+-- The occupancy rows are the guarantee's own data. A member may read them and must
+-- never write them: they are maintained by security-definer triggers, so a direct
+-- write would let a member place an overlapping row and defeat the constraint's
+-- purpose as a guarantee.
+alter table public.occupancy enable row level security;
+alter table public.resource_occupancy enable row level security;
+revoke all on table public.occupancy, public.resource_occupancy from anon, authenticated;
+grant select on table public.occupancy, public.resource_occupancy to authenticated;
+
+create policy occupancy_select on public.occupancy
+  for select to authenticated
+  using ( tenant_id = any (private.authz_tenant_ids()) );
+
+create policy resource_occupancy_select on public.resource_occupancy
+  for select to authenticated
+  using ( tenant_id = any (private.authz_tenant_ids()) );
 
 -- Platform -------------------------------------------------------------------
 select private.apply_tenant_rls('public.api_keys',           'platform:read', 'platform:write');

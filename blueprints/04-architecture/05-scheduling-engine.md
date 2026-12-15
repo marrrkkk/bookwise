@@ -190,32 +190,59 @@ Only the third is a guarantee. The first two are performance and messaging.
 
 ### 4.2 The constraint
 
+PostgreSQL does not support a **partial** exclusion constraint: `EXCLUDE` has no `WHERE` clause. A cancelled
+appointment must free its slot without being deleted, so the constraint cannot live on the booking table itself.
+
+The guarantee therefore lives in an **occupancy table** that holds one row per *live* booking. A cancelled,
+completed, no-show or rescheduled booking has no row there, so its slot is free immediately — the constraint is
+partial by construction, not by syntax.
+
 ```sql
 create extension if not exists btree_gist;
 
-alter table appointments
-  add constraint appointments_staff_no_overlap
-  exclude using gist (
-    staff_profile_id with =,
-    tstzrange(occupied_start_at, occupied_end_at, '[)') with &&
-  )
-  where (status in ('pending','confirmed','in_progress'));
+-- One row per live booking: an appointment or a class session.
+create table public.occupancy (
+  id               uuid primary key default gen_random_uuid(),
+  tenant_id        uuid not null references public.tenants(id) on delete cascade,
+  staff_profile_id uuid not null references public.staff_profiles(id) on delete cascade,
+  location_id      uuid references public.locations(id) on delete set null,
+  appointment_id   uuid unique references public.appointments(id) on delete cascade,
+  class_session_id uuid unique references public.class_sessions(id) on delete cascade,
+  occupancy        tstzrange not null,
+  constraint ck_occupancy__owner check (num_nonnulls(appointment_id, class_session_id) = 1),
+  constraint occupancy_staff_no_overlap
+    exclude using gist (staff_profile_id with =, occupancy with &&)
+);
+
+create index idx_occupancy__staff on public.occupancy using gist (staff_profile_id, occupancy);
+
+-- One row per live appointment and resource, same guarantee.
+create table public.resource_occupancy (
+  appointment_id uuid not null references public.appointments(id) on delete cascade,
+  resource_id    uuid not null references public.resources(id) on delete restrict,
+  tenant_id      uuid not null references public.tenants(id) on delete cascade,
+  occupancy      tstzrange not null,
+  primary key (appointment_id, resource_id),
+  constraint resource_occupancy_no_overlap
+    exclude using gist (resource_id with =, occupancy with &&)
+);
 ```
 
 - **`btree_gist`** is what allows `staff_profile_id with =` alongside a range `with &&` in one GiST index
   (`[S-2]`, `[S-3]`). Without it, the constraint cannot be declared.
-- **The range is the *occupied* interval**, including buffers, generated columns
-  (`occupied_start_at`, `occupied_end_at`) so that the range cannot drift from the columns it derives from.
-- **The partial predicate** excludes terminal statuses, so a cancelled appointment frees its slot without
-  deleting history. This is why cancellation does not require a delete.
-- Resources get the same constraint through a junction table with its own generated range
-  (`appointment_resources` with `resource_id` and the appointment's occupied range).
+- **The range is the *occupied* interval**, generated from the appointment's columns
+  (`occupied_start_at`, `occupied_end_at`), so it cannot drift from the times the customer was told.
+- **The rows are maintained by `security definer` triggers** (`05-data/06-triggers.sql`), never by application
+  code: an application that forgot to maintain them would forget the guarantee, and a member cannot write one
+  (RLS grants `select` only).
+- **A class session occupies one row**, so a session with 8 attendees is not 8 overlapping appointments.
+- **A resource gets its own row** through `resource_occupancy`, and the room is freed the same way a person is.
 
 ### 4.3 Error handling
 
 ```
 SQLSTATE 23P01 (exclusion_violation)
-  constraint = appointments_staff_no_overlap
+  constraint = occupancy_staff_no_overlap
   → domain throws SlotUnavailable { staffProfileId, requestedInterval }
   → the action returns { ok: false, code: 'SLOT_TAKEN', alternatives: [...] }
   → the UI shows: "That time was just taken. Here are the closest times." with the alternatives
