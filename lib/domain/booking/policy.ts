@@ -45,9 +45,7 @@ async function selectEffectivePolicy(
   return rows[0] ?? null;
 }
 
-export async function resolvePolicy(
-  ctx: BookingContext,
-): Promise<PolicyRow> {
+export async function resolvePolicy(ctx: BookingContext): Promise<PolicyRow> {
   const existing = await selectEffectivePolicy(ctx);
   if (existing) {
     return existing;

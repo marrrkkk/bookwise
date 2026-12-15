@@ -272,7 +272,9 @@ function clientLite(tag: string): {
   email: string;
   phone: string;
 } {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   return {
     firstName: 'Casey',
     email: `${tag}-${uniq('client')}@example.test`,
@@ -465,9 +467,12 @@ describe('hours override (cal-25, O9)', () => {
         },
       );
       expect(manager.ok).toBe(true);
-      if (!manager.ok) throw new Error(`manager override failed: ${manager.message}`);
+      if (!manager.ok)
+        throw new Error(`manager override failed: ${manager.message}`);
       expect(manager.data.isOverride).toBe(true);
-      expect((await appointmentRow(manager.data.appointmentId)).is_override).toBe(true);
+      expect(
+        (await appointmentRow(manager.data.appointmentId)).is_override,
+      ).toBe(true);
 
       const occupied = await createAppointmentHandler(
         { resolveContext: async () => ownerCtx(world) },
@@ -583,7 +588,9 @@ describe('add-service and shorten (Ruling 5, L14)', () => {
       const fresh = await appointmentRow(result.data.newAppointmentId);
       expect(fresh.duration_minutes).toBe(90);
       expect(fresh.price_minor).toBe(5500);
-      expect(norm(fresh.end_at)).toBe(norm(atHour(world.date, 11).replace(':00:00Z', ':30:00Z')));
+      expect(norm(fresh.end_at)).toBe(
+        norm(atHour(world.date, 11).replace(':00:00Z', ':30:00Z')),
+      );
       const stale = await appointmentRow(booked.appointmentId);
       expect(stale.status).toBe('rescheduled');
       expect(stale.rescheduled_to_id).toBe(result.data.newAppointmentId);
@@ -613,7 +620,8 @@ describe('add-service and shorten (Ruling 5, L14)', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.code).toBe('conflict');
-        const details = result.details as { nextAppointmentId?: string } | undefined;
+        const details = result.details as
+          { nextAppointmentId?: string } | undefined;
         expect(details?.nextAppointmentId).toBe(next.appointmentId);
       }
       const after = await appointmentRow(first.appointmentId);
@@ -720,8 +728,7 @@ describe('series (Ruling 2)', () => {
       if (!result.ok) {
         expect(result.code).toBe('conflict');
         const details = result.details as
-          | { conflicts?: Array<{ date: string }> }
-          | undefined;
+          { conflicts?: Array<{ date: string }> } | undefined;
         expect(details?.conflicts?.map((c) => c.date)).toContain(secondDate);
       }
       expect(await countAppointments(world)).toBe(1);
@@ -947,7 +954,9 @@ describe('search, transitions, own-scoping', () => {
       );
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(`transitions failed: ${result.message}`);
-      const checkIn = result.data.transitions.find((t) => t.to === 'in_progress');
+      const checkIn = result.data.transitions.find(
+        (t) => t.to === 'in_progress',
+      );
       expect(checkIn).toBeTruthy();
       expect(checkIn).toHaveProperty('availableFrom');
     },
@@ -955,7 +964,7 @@ describe('search, transitions, own-scoping', () => {
   );
 
   it(
-    'own-scoping: staff cancelling another staff member\'s appointment is forbidden',
+    "own-scoping: staff cancelling another staff member's appointment is forbidden",
     async () => {
       const world = await setupBookable(await makeWorkspace());
       const staffMember = await makeStaffMember(world);

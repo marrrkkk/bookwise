@@ -155,10 +155,7 @@ async function loadServiceRow(
      limit 1
   `)) as unknown as ServiceRow[];
   if (!rows[0]) {
-    throw new BookingError(
-      'NOT_FOUND',
-      'Service not found in this workspace.',
-    );
+    throw new BookingError('NOT_FOUND', 'Service not found in this workspace.');
   }
   return rows[0];
 }
@@ -264,10 +261,7 @@ async function fetchClientRow(
      limit 1
   `)) as unknown as ClientFullRow[];
   if (!rows[0]) {
-    throw new BookingError(
-      'NOT_FOUND',
-      'Client not found in this workspace.',
-    );
+    throw new BookingError('NOT_FOUND', 'Client not found in this workspace.');
   }
   return rows[0];
 }
@@ -428,10 +422,7 @@ function policyAgreementText(policy: {
 
 function occupiedConflict(error: unknown): BookingError {
   void error;
-  return new BookingError(
-    'CONFLICT',
-    'That time is already booked.',
-  );
+  return new BookingError('CONFLICT', 'That time is already booked.');
 }
 
 // ---------------------------------------------------------------------
@@ -602,10 +593,7 @@ export async function createAdminAppointment(
       throw new BookingError('CLASS_FULL', 'That class is now full.');
     }
     if (result.outcome !== 'confirmed') {
-      throw new BookingError(
-        'CONFLICT',
-        'This class could not be booked.',
-      );
+      throw new BookingError('CONFLICT', 'This class could not be booked.');
     }
     if (payload.internalNote != null) {
       await ctx.db.execute(sql`
@@ -639,16 +627,9 @@ export async function createAdminAppointment(
   }
   await lockStaffRow(ctx, staffProfileId);
 
-  const peekedId = await peekedClientId(
-    ctx,
-    payload.clientId,
-    payload.client,
-  );
+  const peekedId = await peekedClientId(ctx, payload.clientId, payload.client);
   const addons = await addonSummary(ctx, payload.addonIds ?? []);
-  const requiredResources = await requiredResourceIds(
-    ctx,
-    payload.serviceId,
-  );
+  const requiredResources = await requiredResourceIds(ctx, payload.serviceId);
 
   let asserted: AssertedSlot;
   try {
@@ -733,11 +714,7 @@ export async function createAdminAppointment(
     };
   }
 
-  const clientId = await resolveClientId(
-    ctx,
-    payload.clientId,
-    payload.client,
-  );
+  const clientId = await resolveClientId(ctx, payload.clientId, payload.client);
   const policy = await resolvePolicy(ctx);
   const dbNow = await fetchDbNow(ctx);
   const appointmentId = await insertAppointmentRow(ctx, {
@@ -891,16 +868,9 @@ export async function createWalkIn(
     bufferAfterMinutes: service.buffer_after_minutes,
   });
 
-  const clientId = await resolveClientId(
-    ctx,
-    payload.clientId,
-    payload.client,
-  );
+  const clientId = await resolveClientId(ctx, payload.clientId, payload.client);
   const policy = await resolvePolicy(ctx);
-  const requiredResources = await requiredResourceIds(
-    ctx,
-    payload.serviceId,
-  );
+  const requiredResources = await requiredResourceIds(ctx, payload.serviceId);
   let appointmentId: string;
   try {
     appointmentId = await insertAppointmentRow(ctx, {
@@ -1081,15 +1051,16 @@ export async function moveAppointment(
       startAt: input.newStartAt,
     });
   } catch (error) {
-    if (!(error instanceof SlotUnavailableError) || !input.overrideReason?.trim()) {
+    if (
+      !(error instanceof SlotUnavailableError) ||
+      !input.overrideReason?.trim()
+    ) {
       throw error;
     }
     asserted = null;
   }
 
-  const reason = asserted
-    ? null
-    : validateOverrideReason(input.overrideReason);
+  const reason = asserted ? null : validateOverrideReason(input.overrideReason);
   const occupied: OccupiedInterval = asserted
     ? {
         occupiedStartAt: asserted.occupiedStartAt,
@@ -1210,13 +1181,9 @@ export async function addServiceToAppointment(
   const addedBase =
     (await staffDurationOverride(ctx, old.staff_profile_id, added.id)) ??
     added.duration_minutes;
-  const newDuration =
-    old.duration_minutes + addedBase + addons.durationMinutes;
+  const newDuration = old.duration_minutes + addedBase + addons.durationMinutes;
   if (newDuration < 5 || newDuration > 1440) {
-    throw new BookingError(
-      'VALIDATION',
-      'That appointment would be too long.',
-    );
+    throw new BookingError('VALIDATION', 'That appointment would be too long.');
   }
 
   // old.start_at via the occupied anchor: occupied start + bufferBefore
@@ -1301,10 +1268,7 @@ export async function addServiceToAppointment(
   }
 
   const resourceIds = [
-    ...new Set([
-      ...(await oldResourceIds(ctx, old.id)),
-      ...addedResources,
-    ]),
+    ...new Set([...(await oldResourceIds(ctx, old.id)), ...addedResources]),
   ];
 
   // Mark old rescheduled FIRST so its occupancy frees before the new
@@ -1332,10 +1296,8 @@ export async function addServiceToAppointment(
       durationMinutes: newDuration,
       serviceName: old.service_name,
       servicePriceMinor:
-        Number(old.service_price_minor_text) +
-        Number(added.price_minor_text),
-      addonsTotalMinor:
-        Number(old.addons_total_minor_text) + addons.totalMinor,
+        Number(old.service_price_minor_text) + Number(added.price_minor_text),
+      addonsTotalMinor: Number(old.addons_total_minor_text) + addons.totalMinor,
       status: old.status,
       source: old.source,
       policyVersionId: old.policy_version_id,
@@ -1566,10 +1528,7 @@ export async function createSeries(
     payload.everyWeeks < 1 ||
     payload.everyWeeks > 52
   ) {
-    throw new BookingError(
-      'VALIDATION',
-      'Choose a repeat of 1 to 52 weeks.',
-    );
+    throw new BookingError('VALIDATION', 'Choose a repeat of 1 to 52 weeks.');
   }
   if (
     !Number.isInteger(payload.count) ||
@@ -1690,17 +1649,10 @@ export async function createSeries(
   }
 
   // Phase 2: insert the validated subset under one series_id.
-  const clientId = await resolveClientId(
-    ctx,
-    payload.clientId,
-    payload.client,
-  );
+  const clientId = await resolveClientId(ctx, payload.clientId, payload.client);
   const policy = await resolvePolicy(ctx);
   const dbNow = await fetchDbNow(ctx);
-  const requiredResources = await requiredResourceIds(
-    ctx,
-    payload.serviceId,
-  );
+  const requiredResources = await requiredResourceIds(ctx, payload.serviceId);
   const seriesId = randomUUID();
   const created: CreateSeriesResult['created'] = [];
   for (const plan of plans) {
@@ -1724,8 +1676,7 @@ export async function createSeries(
           plan.asserted?.occupiedStartAt ??
           plan.manualOccupied!.occupiedStartAt,
         occupiedEndAt:
-          plan.asserted?.occupiedEndAt ??
-          plan.manualOccupied!.occupiedEndAt,
+          plan.asserted?.occupiedEndAt ?? plan.manualOccupied!.occupiedEndAt,
         durationMinutes: plan.asserted
           ? plan.asserted.durationMinutes
           : plan.manualDuration,
@@ -1809,18 +1760,12 @@ export async function createClassSession(
     input.capacity < 1 ||
     input.capacity > 200
   ) {
-    throw new BookingError(
-      'VALIDATION',
-      'Capacity must be between 1 and 200.',
-    );
+    throw new BookingError('VALIDATION', 'Capacity must be between 1 and 200.');
   }
   const start = mustInstant(input.startAt, 'Enter a valid start time');
   const end = mustInstant(input.endAt, 'Enter a valid end time');
   if (end.epochNanoseconds <= start.epochNanoseconds) {
-    throw new BookingError(
-      'VALIDATION',
-      'End must be after the start.',
-    );
+    throw new BookingError('VALIDATION', 'End must be after the start.');
   }
   const service = await loadServiceRow(ctx, input.serviceId);
   if (service.kind !== 'class') {

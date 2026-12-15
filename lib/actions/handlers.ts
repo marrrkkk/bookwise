@@ -1828,10 +1828,13 @@ export async function saveAvailabilityRulesHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
-        await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
-        return saveWeekRules(tenantCtx, parsed.data);
-      });
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
+          return saveWeekRules(tenantCtx, parsed.data);
+        },
+      );
       return { ok: true, data: result };
     } catch (error) {
       // Exclusion backstop: overlapping rules for one staff member +
@@ -1893,7 +1896,9 @@ export async function deleteOverrideHandler(
       `)) as unknown as Array<{ staff_profile_id: string }>;
       const ownerId = rows[0]?.staff_profile_id;
       if (!ownerId) {
-        throw new NotFoundError('That day off was not found in this workspace.');
+        throw new NotFoundError(
+          'That day off was not found in this workspace.',
+        );
       }
       await assertOwnOrAllInTx(ctx, tenantCtx, ownerId);
       return deleteOverride(tenantCtx, parsed.data);
@@ -1964,8 +1969,10 @@ export async function previewAvailabilityChangeHandler(
     const runWithTenant = deps.runWithTenant ?? withTenant;
     const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
       await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
-      const proposed: Record<number, Array<{ start: string; end: string }>> =
-        {};
+      const proposed: Record<
+        number,
+        Array<{ start: string; end: string }>
+      > = {};
       for (const [weekday, ranges] of Object.entries(
         parsed.data.proposedByWeekday,
       )) {
@@ -2299,10 +2306,7 @@ async function assertAppointmentOwnOrAll(
     return;
   }
   const callerProfileId = await callerStaffProfileId(tenantCtx);
-  if (
-    callerProfileId === ownerStaffId &&
-    hasPhase6Cap(ctx, ownCapability)
-  ) {
+  if (callerProfileId === ownerStaffId && hasPhase6Cap(ctx, ownCapability)) {
     return;
   }
   throw new ForbiddenError('You can only change your own appointments');
@@ -2332,9 +2336,7 @@ function assertHoursOverrideAllowed(
   isOverride: boolean,
 ): void {
   if (isOverride && !hasPhase6Cap(ctx, 'appointment:move:all')) {
-    throw new ForbiddenError(
-      'Only a manager can book outside working hours',
-    );
+    throw new ForbiddenError('Only a manager can book outside working hours');
   }
 }
 
@@ -2372,11 +2374,7 @@ export async function createAppointmentHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof createAdminAppointment>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:write:all',
-      'appointment:write:own',
-    );
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
     const parsed = createAppointmentInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2387,11 +2385,7 @@ export async function createAppointmentHandler(
       const result = await runWithTenant(
         tenantInput(ctx),
         async (tenantCtx) => {
-          await assertCreateStaffOwnOrAll(
-            ctx,
-            tenantCtx,
-            parsed.data.staffId,
-          );
+          await assertCreateStaffOwnOrAll(ctx, tenantCtx, parsed.data.staffId);
           return createAdminAppointment(tenantCtx, {
             clientId: parsed.data.clientId ?? null,
             client: parsed.data.client ?? null,
@@ -2445,11 +2439,7 @@ export async function createWalkInHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof createWalkIn>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:write:all',
-      'appointment:write:own',
-    );
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
     const parsed = createWalkInInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2459,11 +2449,7 @@ export async function createWalkInHandler(
       const result = await runWithTenant(
         tenantInput(ctx),
         async (tenantCtx) => {
-          await assertCreateStaffOwnOrAll(
-            ctx,
-            tenantCtx,
-            parsed.data.staffId,
-          );
+          await assertCreateStaffOwnOrAll(ctx, tenantCtx, parsed.data.staffId);
           return createWalkIn(tenantCtx, {
             clientId: parsed.data.clientId ?? null,
             client: parsed.data.client ?? null,
@@ -2561,16 +2547,10 @@ const addServiceInput = z.object({
 export async function addServiceToAppointmentHandler(
   deps: TeamActionDeps,
   raw: unknown,
-): Promise<
-  ActionResult<Awaited<ReturnType<typeof addServiceToAppointment>>>
-> {
+): Promise<ActionResult<Awaited<ReturnType<typeof addServiceToAppointment>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:write:all',
-      'appointment:write:own',
-    );
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
     const parsed = addServiceInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2588,14 +2568,10 @@ export async function addServiceToAppointmentHandler(
             'appointment:write:all',
             'appointment:write:own',
           );
-          return addServiceToAppointment(
-            tenantCtx,
-            parsed.data.appointmentId,
-            {
-              serviceId: parsed.data.serviceId,
-              addonIds: parsed.data.addonIds,
-            },
-          );
+          return addServiceToAppointment(tenantCtx, parsed.data.appointmentId, {
+            serviceId: parsed.data.serviceId,
+            addonIds: parsed.data.addonIds,
+          });
         },
       );
       return { ok: true, data: result };
@@ -2619,11 +2595,7 @@ export async function shortenAppointmentHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof shortenAppointment>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:write:all',
-      'appointment:write:own',
-    );
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
     const parsed = shortenAppointmentInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2641,14 +2613,10 @@ export async function shortenAppointmentHandler(
             'appointment:write:all',
             'appointment:write:own',
           );
-          return shortenAppointment(
-            tenantCtx,
-            parsed.data.appointmentId,
-            {
-              newEndAt: parsed.data.newEndAt,
-              reason: parsed.data.reason ?? null,
-            },
-          );
+          return shortenAppointment(tenantCtx, parsed.data.appointmentId, {
+            newEndAt: parsed.data.newEndAt,
+            reason: parsed.data.reason ?? null,
+          });
         },
       );
       return { ok: true, data: result };
@@ -2681,11 +2649,7 @@ export async function setAppointmentNotesHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof setAppointmentNotes>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:write:all',
-      'appointment:write:own',
-    );
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
     const parsed = setAppointmentNotesInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2703,14 +2667,10 @@ export async function setAppointmentNotesHandler(
             'appointment:write:all',
             'appointment:write:own',
           );
-          return setAppointmentNotes(
-            tenantCtx,
-            parsed.data.appointmentId,
-            {
-              clientNote: parsed.data.clientNote,
-              internalNote: parsed.data.internalNote,
-            },
-          );
+          return setAppointmentNotes(tenantCtx, parsed.data.appointmentId, {
+            clientNote: parsed.data.clientNote,
+            internalNote: parsed.data.internalNote,
+          });
         },
       );
       return { ok: true, data: result };
@@ -2833,11 +2793,7 @@ export async function getAppointmentTransitionsHandler(
 > {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:read:all',
-      'appointment:read:own',
-    );
+    requireCapability(ctx, 'appointment:read:all', 'appointment:read:own');
     const parsed = getAppointmentTransitionsInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2904,11 +2860,7 @@ export async function createSeriesHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof createSeries>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:write:all',
-      'appointment:write:own',
-    );
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
     const parsed = createSeriesInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2926,11 +2878,7 @@ export async function createSeriesHandler(
       const result = await runWithTenant(
         tenantInput(ctx),
         async (tenantCtx) => {
-          await assertCreateStaffOwnOrAll(
-            ctx,
-            tenantCtx,
-            parsed.data.staffId,
-          );
+          await assertCreateStaffOwnOrAll(ctx, tenantCtx, parsed.data.staffId);
           return createSeries(tenantCtx, {
             clientId: parsed.data.clientId ?? null,
             client: parsed.data.client ?? null,
@@ -2969,11 +2917,7 @@ export async function cancelSeriesHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof cancelSeriesFuture>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:cancel:all',
-      'appointment:cancel:own',
-    );
+    requireCapability(ctx, 'appointment:cancel:all', 'appointment:cancel:own');
     const parsed = cancelSeriesInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -2994,13 +2938,9 @@ export async function cancelSeriesHandler(
             `)) as unknown as Array<{ staff_profile_id: string }>;
             const callerProfileId = await callerStaffProfileId(tenantCtx);
             if (
-              staffRows.some(
-                (row) => row.staff_profile_id !== callerProfileId,
-              )
+              staffRows.some((row) => row.staff_profile_id !== callerProfileId)
             ) {
-              throw new ForbiddenError(
-                'You can only cancel your own series',
-              );
+              throw new ForbiddenError('You can only cancel your own series');
             }
           }
           return cancelSeriesFuture(tenantCtx, parsed.data.seriesId);
@@ -3037,9 +2977,8 @@ export async function createClassSessionHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) => createClassSession(tenantCtx, parsed.data),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        createClassSession(tenantCtx, parsed.data),
       );
       return { ok: true, data: result };
     } catch (error) {
@@ -3068,9 +3007,8 @@ export async function cancelClassSessionHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) => cancelClassSession(tenantCtx, parsed.data),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        cancelClassSession(tenantCtx, parsed.data),
       );
       return { ok: true, data: result };
     } catch (error) {
@@ -3096,11 +3034,7 @@ export async function createCalendarBlockHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof createCalendarBlock>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'availability:write:all',
-      'availability:write:own',
-    );
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
     const parsed = createCalendarBlockInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -3110,11 +3044,7 @@ export async function createCalendarBlockHandler(
       const result = await runWithTenant(
         tenantInput(ctx),
         async (tenantCtx) => {
-          await assertOwnOrAllInTx(
-            ctx,
-            tenantCtx,
-            parsed.data.staffProfileId,
-          );
+          await assertOwnOrAllInTx(ctx, tenantCtx, parsed.data.staffProfileId);
           return createCalendarBlock(tenantCtx, {
             staffProfileId: parsed.data.staffProfileId,
             locationId: parsed.data.locationId ?? null,
@@ -3144,11 +3074,7 @@ export async function deleteCalendarBlockHandler(
 ): Promise<ActionResult<Awaited<ReturnType<typeof deleteCalendarBlock>>>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'availability:write:all',
-      'availability:write:own',
-    );
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
     const parsed = deleteCalendarBlockInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -3190,7 +3116,9 @@ const searchClientsInput = z.object({
 export async function searchClientsHandler(
   deps: TeamActionDeps,
   raw: unknown,
-): Promise<ActionResult<{ clients: Awaited<ReturnType<typeof searchClients>> }>> {
+): Promise<
+  ActionResult<{ clients: Awaited<ReturnType<typeof searchClients>> }>
+> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
     requireCapability(ctx, 'client:read:all', 'client:read:own');
@@ -3200,9 +3128,8 @@ export async function searchClientsHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const clients = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) => searchClients(tenantCtx, parsed.data.query),
+      const clients = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        searchClients(tenantCtx, parsed.data.query),
       );
       return { ok: true, data: { clients } };
     } catch (error) {
@@ -3245,16 +3172,10 @@ const getMemberAvailabilityInput = z
 export async function getMemberAvailabilityHandler(
   deps: TeamActionDeps,
   raw: unknown,
-): Promise<
-  ActionResult<{ days: AvailableDay[]; timezone: string | null }>
-> {
+): Promise<ActionResult<{ days: AvailableDay[]; timezone: string | null }>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
-    requireCapability(
-      ctx,
-      'appointment:read:all',
-      'appointment:read:own',
-    );
+    requireCapability(ctx, 'appointment:read:all', 'appointment:read:own');
     const parsed = getMemberAvailabilityInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
@@ -3267,9 +3188,7 @@ export async function getMemberAvailabilityHandler(
           locationId: parsed.data.locationId,
           serviceId: parsed.data.serviceId,
           staffIds:
-            parsed.data.staffId === 'any'
-              ? 'any'
-              : [parsed.data.staffId],
+            parsed.data.staffId === 'any' ? 'any' : [parsed.data.staffId],
           addonIds: parsed.data.addonIds,
           dateFrom: parsed.data.dateFrom,
           dateTo: parsed.data.dateTo,
@@ -3571,25 +3490,23 @@ export async function loadCalendarData(
       status: string;
       booked_count: number;
     }>;
-    const classSessions: CalendarClassSessionRow[] = sessionRows.map(
-      (row) => ({
-        id: row.id,
-        serviceId: row.service_id,
-        staffProfileId: row.staff_profile_id,
-        locationId: row.location_id,
-        startAt: row.start_at,
-        endAt: row.end_at,
-        capacity: row.capacity,
-        bookedCount: row.booked_count,
-        status: row.status,
-      }),
-    );
+    const classSessions: CalendarClassSessionRow[] = sessionRows.map((row) => ({
+      id: row.id,
+      serviceId: row.service_id,
+      staffProfileId: row.staff_profile_id,
+      locationId: row.location_id,
+      startAt: row.start_at,
+      endAt: row.end_at,
+      capacity: row.capacity,
+      bookedCount: row.booked_count,
+      status: row.status,
+    }));
 
     // Ruling 12 (C2 scope): forgotten check-outs only — in_progress
     // rows past end+2h, computed from the appointments just read.
-    const attentionThreshold = Temporal.Instant.from(serverNowISO)
-      .subtract({ hours: 2 })
-      .epochNanoseconds;
+    const attentionThreshold = Temporal.Instant.from(serverNowISO).subtract({
+      hours: 2,
+    }).epochNanoseconds;
     const attention: CalendarAttentionRow[] = appointments
       .filter(
         (row) =>
