@@ -86,4 +86,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright end-to-end tests
-        run: npx playwright test
+        run: npx playwright test tests/e2e
+
+      - name: Run Storybook axe + visual tests (found-14/15)
+        run: npx playwright test tests/storybook
