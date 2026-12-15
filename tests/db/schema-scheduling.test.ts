@@ -510,14 +510,16 @@ describe('scheduling schema', () => {
     }
   });
 
-  it('FK restrict: deleting a service that has an appointment fails (23503)', async () => {
+  it('FK restrict: deleting a service that has an appointment fails (23001)', async () => {
     const world = await makeWorld();
     try {
       await makeAppointment(world);
       const error = await captureError(
         () => sqlDirect`delete from public.services where id = ${world.serviceId}`,
       );
-      expect(error.code).toBe('23503');
+      // ON DELETE RESTRICT raises restrict_violation (23001), not
+      // foreign_key_violation (23503, which is NO ACTION).
+      expect(error.code).toBe('23001');
     } finally {
       await deleteWorld(world.tenantId);
     }
