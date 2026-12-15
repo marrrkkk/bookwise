@@ -70,13 +70,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # found-07 patterns finalized in Phase 1 P2 (service-role env-name
+      # literal + "role":"service_role" JWT claim + JWT-shaped token); true
+      # hosted key-prefix scanning lands with hosted keys (Phase 1 milestone).
       - name: Bundle guard (found-07)
-        run: |
-          if grep -rq 'SUPABASE_SERVICE_ROLE_KEY' .next/static || grep -rq 'service_role' .next/static; then
-            echo "::error::found-07: service-role marker found in the client bundle (.next/static)"
-            exit 1
-          fi
-          echo "found-07: no service-role markers in the client bundle"
+        run: node scripts/bundle-guard.mjs
 
       - name: Build Storybook
         run: npx storybook build

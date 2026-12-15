@@ -120,8 +120,10 @@ export default [
     },
   },
   {
-    // Components: never app/** or lib/actions/** (10-frontend-architecture §1),
-    // plus the lib/db allow-list (found-13).
+    // Components: never app/**, lib/actions/**, or lib/config/env
+    // (10-frontend-architecture §1 — env access goes through lib/ server and
+    // browser clients, never components; the module also holds server-only
+    // getters), plus the lib/db allow-list (found-13).
     files: ['components/**/*.{ts,tsx}', 'tests/lint/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
@@ -132,7 +134,10 @@ export default [
             { regex: '^(@/)?app(/.*)?$' },
             { regex: '^(\\.\\./)+app(/.*)?$' },
             { regex: '^(@/)?lib/actions(/.*)?$' },
+            { regex: '^(@/)?lib/config/env(/.*)?$' },
             { regex: '^(\\.\\./)+lib/actions(/.*)?$' },
+            { regex: '^(\\.\\./)+lib/config/env(/.*)?$' },
+            { regex: '^\\./lib/config/env(/.*)?$' },
           ],
         },
       ],

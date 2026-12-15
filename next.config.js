@@ -1,30 +1,3 @@
-const isProduction = process.env.NODE_ENV === 'production';
-
-// No nonce middleware in Phase 0, so App Router inline flight scripts need
-// 'unsafe-inline' on script-src; tighten to a nonce policy when middleware lands.
-// 'unsafe-eval' and ws: are dev-only (React dev eval + HMR socket).
-const scriptSrc = isProduction
-  ? "script-src 'self' 'unsafe-inline'"
-  : "script-src 'self' 'unsafe-eval' 'unsafe-inline'";
-const connectSrc = isProduction
-  ? "connect-src 'self'"
-  : "connect-src 'self' ws: wss:";
-
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  scriptSrc,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  connectSrc,
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "manifest-src 'self'",
-].join('; ');
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
@@ -38,19 +11,9 @@ const nextConfig = {
   },
   // Next 16 requires a turbopack config present alongside any webpack config.
   turbopack: {},
-  async headers() {
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: contentSecurityPolicy,
-          },
-        ],
-      },
-    ];
-  },
+  // CSP is owned by proxy.ts (per-request nonce policy in lib/auth/csp.ts)
+  // since Phase 1. No headers() block here — a static CSP would conflict with
+  // the nonce policy the proxy sets on every matched response.
   webpack(config, { dev }) {
     if (dev) {
       config.cache = { type: 'filesystem', maxMemoryGenerations: 1 };

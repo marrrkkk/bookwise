@@ -11,6 +11,7 @@ const bad = [
   'tests/lint/found-13.ts',
   'tests/lint/money-outside-domain.ts',
   'tests/lint/money-amount.ts',
+  'tests/lint/env-import.tsx',
 ];
 
 const eslint = new ESLint({ cwd: process.cwd() });
