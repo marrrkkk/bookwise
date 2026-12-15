@@ -66,13 +66,20 @@ describe('scanBundle (found-07)', () => {
     await expect(scanBundle(bundleDir)).resolves.toEqual([]);
   });
 
-  it('flags an sb_secret_ key', async () => {
+  it('flags an sb_secret_ key value', async () => {
     const bundleDir = await makeBundle({
-      'chunk.js': 'const k = "sb_secret_0123456789abcdef";\n',
+      'chunk.js': 'const k = "sb_secret_0123456789abcdef0123456789abcdef";\n',
     });
     const findings = await scanBundle(bundleDir);
     expect(findings.length).toBeGreaterThan(0);
     expect(findings.join('\n')).toContain('sb_secret_');
+  });
+
+  it('passes the bare sb_secret_ library prefix string', async () => {
+    const bundleDir = await makeBundle({
+      'chunk.js': 'const k = "sb_secret_";\n',
+    });
+    await expect(scanBundle(bundleDir)).resolves.toEqual([]);
   });
 
   it('scans files in nested subdirectories', async () => {

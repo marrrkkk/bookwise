@@ -27,8 +27,10 @@ const PATTERNS = [
     regex: /SUPABASE_SERVICE_ROLE_KEY/,
   },
   {
-    name: 'sb_secret_ key prefix',
-    regex: /sb_secret_/,
+    name: 'sb_secret_ key value',
+    // Bare prefix appears in supabase-js library strings shipped to the
+    // browser; flag only value-shaped tokens (20+ chars after the prefix).
+    regex: /sb_secret_[A-Za-z0-9_-]{20,}/,
   },
   {
     name: '"role":"service_role" JWT claim',

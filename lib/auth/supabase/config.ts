@@ -1,4 +1,4 @@
-import { getPublicEnv } from '@/lib/config/env';
+import { getPublicEnv } from '@/lib/config/public';
 
 // Shared publishable-config read for the three supabase client factories
 // (server / browser / middleware). Kept next/headers-free so the browser

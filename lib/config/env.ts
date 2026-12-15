@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import type { PublicEnv } from './public';
+
+export { getPublicEnv } from './public';
+export type { PublicEnv } from './public';
 
 // Environment access (02-tech-stack §5). One module, two trust levels:
 // getPublicEnv() is client-safe (NEXT_PUBLIC_* only, inlined by Next);
@@ -13,11 +17,6 @@ import { z } from 'zod';
 // scripts/db-init.sh locally and must be set wherever migrations run.
 const DEFAULT_DATABASE_URL = 'postgres://bookwise_app@127.0.0.1:5432/bookwise';
 const DEFAULT_APP_URL = 'http://localhost:3000';
-
-export interface PublicEnv {
-  NEXT_PUBLIC_SUPABASE_URL?: string;
-  NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
-}
 
 export interface ServerEnv extends PublicEnv {
   DATABASE_URL: string;
@@ -51,14 +50,11 @@ function urlValue(message: string) {
   }, message);
 }
 
-const publicEnvSchema = z.object({
+const serverEnvSchema = z.object({
   // Optional this phase: hosted Supabase is not provisioned yet. The P6
   // supabase clients are where these values become required in practice.
   NEXT_PUBLIC_SUPABASE_URL: urlValue('must be a valid URL').optional(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
-});
-
-const serverEnvSchema = publicEnvSchema.extend({
   // URL-validated (G3): a malformed DATABASE_URL fails at boot with the
   // field name only, never the value. Empty still means unset (default).
   DATABASE_URL: urlValue('must be a valid URL').default(DEFAULT_DATABASE_URL),
@@ -109,21 +105,6 @@ export function getServiceRoleKey(): string | undefined {
   return getServerEnv().SUPABASE_SERVICE_ROLE_KEY;
 }
 
-let cachedPublicEnv: PublicEnv | undefined;
-
-export function getPublicEnv(): PublicEnv {
-  if (cachedPublicEnv !== undefined) {
-    return cachedPublicEnv;
-  }
-  const result = publicEnvSchema.safeParse({
-    NEXT_PUBLIC_SUPABASE_URL: nonEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: nonEmpty(
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    ),
-  });
-  if (!result.success) {
-    throw toInvalidEnvError(result.error);
-  }
-  cachedPublicEnv = result.data;
-  return cachedPublicEnv;
-}
+// getPublicEnv lives in ./public (client-safe, no zod/server names in
+// browser bundles); re-exported at the top of this module for existing
+// server-side callers.
