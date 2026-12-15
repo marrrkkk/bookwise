@@ -68,11 +68,11 @@ export interface TokenMaps {
   dark: Map<string, string>;
 }
 
-function extractBlock(css: string, selector: string): string {
-  const start = css.indexOf(selector);
-  if (start < 0)
-    throw new Error(`Selector not found in tokens.css: ${selector}`);
-  const open = css.indexOf('{', start);
+function extractBlock(css: string, pattern: RegExp, label: string): string {
+  const match = pattern.exec(css);
+  if (match === null)
+    throw new Error(`Selector not found in tokens.css: ${label}`);
+  const open = match.index + match[0].length - 1;
   let depth = 0;
   for (let i = open; i < css.length; i += 1) {
     if (css[i] === '{') depth += 1;
@@ -81,7 +81,7 @@ function extractBlock(css: string, selector: string): string {
       if (depth === 0) return css.slice(open + 1, i);
     }
   }
-  throw new Error(`Unclosed block in tokens.css: ${selector}`);
+  throw new Error(`Unclosed block in tokens.css: ${label}`);
 }
 
 function parseVarBlock(block: string): Map<string, string> {
@@ -95,10 +95,12 @@ function parseVarBlock(block: string): Map<string, string> {
 /** Light vars from :root; dark vars are light overlaid with the dark block. */
 export function parseTokens(css: string): TokenMaps {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  const light = parseVarBlock(extractBlock(clean, ':root'));
+  const light = parseVarBlock(extractBlock(clean, /:root\s*\{/, ':root'));
   const dark = new Map(light);
+  // Prettier rewrites the selector quoting, so accept every quoting form.
+  const darkPattern = /\[data-theme=(?:"dark"|'dark'|dark)\s*\{/;
   for (const [name, value] of parseVarBlock(
-    extractBlock(clean, '[data-theme="dark"]'),
+    extractBlock(clean, darkPattern, '[data-theme="dark"]'),
   )) {
     dark.set(name, value);
   }

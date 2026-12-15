@@ -203,7 +203,7 @@
   --neutral-5: oklch(90.5% 0.005 262);
   --neutral-6: oklch(87% 0.006 262);
   --neutral-7: oklch(82% 0.007 262);
-  --neutral-8: oklch(73% 0.009 262);
+  --neutral-8: oklch(64% 0.009 262);
   --neutral-9: oklch(58% 0.01 262);
   --neutral-10: oklch(52.5% 0.01 262);
   --neutral-11: oklch(45% 0.011 262);
@@ -275,7 +275,7 @@
   --border-subtle: var(--neutral-6);
   --border-default: var(--neutral-7);
   --border-strong: var(--neutral-8);
-  --border-focus: var(--brand-8);
+  --border-focus: var(--brand-9);
   --border-selected: var(--brand-9);
   --border-danger: var(--danger-border);
 
@@ -328,7 +328,7 @@
   --neutral-5: oklch(28.8% 0.009 262);
   --neutral-6: oklch(33% 0.01 262);
   --neutral-7: oklch(39% 0.011 262);
-  --neutral-8: oklch(47.5% 0.012 262);
+  --neutral-8: oklch(55% 0.012 262);
   --neutral-9: oklch(58% 0.012 262);
   --neutral-10: oklch(64% 0.012 262);
   --neutral-11: oklch(74% 0.01 262);
@@ -380,7 +380,7 @@
   --bg-active: var(--neutral-5);
   --bg-selected: var(--brand-4);
   --bg-inverse: var(--neutral-12);
-  --bg-scrim: color-mix(in oklch, var(--neutral-12) 60%, transparent);
+  --bg-scrim: color-mix(in oklch, oklch(0% 0 0) 60%, transparent);
   --bg-skeleton: var(--neutral-3);
 
   --text-primary: var(--neutral-12);
@@ -393,7 +393,7 @@
 
   --border-subtle: var(--neutral-6);
   --border-default: var(--neutral-7);
-  --border-focus: var(--brand-8);
+  --border-focus: var(--brand-9);
 
   --shadow-sm: none;
   --shadow-md: 0 2px 6px oklch(0% 0 0 / 0.45);
