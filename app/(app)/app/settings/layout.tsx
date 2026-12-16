@@ -34,7 +34,10 @@ export default async function SettingsSegmentLayout({
         ...notificationsItem,
         { label: 'Account', href: '/app/settings/account' },
       ]
-    : [...notificationsItem, { label: 'Account', href: '/app/settings/account' }];
+    : [
+        ...notificationsItem,
+        { label: 'Account', href: '/app/settings/account' },
+      ];
 
   return (
     <SettingsLayout nav={<SettingsNavClient items={items} />}>

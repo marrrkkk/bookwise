@@ -216,8 +216,7 @@ export async function updateTemplate(
     throw new NotFoundError('Notification template not found');
   }
   const current =
-    (await loadCurrentTemplateRow(ctx, loaded.event, loaded.channel)) ??
-    loaded;
+    (await loadCurrentTemplateRow(ctx, loaded.event, loaded.channel)) ?? loaded;
   const { patch } = input;
   const hasContentChange = [
     patch.subject,
@@ -229,7 +228,10 @@ export async function updateTemplate(
   ].some((value) => value !== undefined);
 
   if (!hasContentChange) {
-    if (patch.isEnabled !== undefined && patch.isEnabled !== current.is_enabled) {
+    if (
+      patch.isEnabled !== undefined &&
+      patch.isEnabled !== current.is_enabled
+    ) {
       await ctx.db.execute(sql`
         update public.notification_templates
            set is_enabled = ${patch.isEnabled}
@@ -242,10 +244,8 @@ export async function updateTemplate(
 
   const merged = {
     subject: patch.subject !== undefined ? patch.subject : current.subject,
-    bodyHtml:
-      patch.bodyHtml !== undefined ? patch.bodyHtml : current.body_html,
-    bodyText:
-      patch.bodyText !== undefined ? patch.bodyText : current.body_text,
+    bodyHtml: patch.bodyHtml !== undefined ? patch.bodyHtml : current.body_html,
+    bodyText: patch.bodyText !== undefined ? patch.bodyText : current.body_text,
     sendOffsetMinutes:
       patch.sendOffsetMinutes !== undefined
         ? patch.sendOffsetMinutes
@@ -1205,7 +1205,9 @@ export const handleNotifySchedule: JobHandler = async (ctx) => {
   }
   const appointmentId = payloadText(ctx.payload, 'appointmentId');
   if (!appointmentId) {
-    throw new Error('notify.schedule_appointment payload missing appointmentId');
+    throw new Error(
+      'notify.schedule_appointment payload missing appointmentId',
+    );
   }
   const lifecycleRaw = payloadText(ctx.payload, 'lifecycle');
   const lifecycle: NotificationLifecycle =
@@ -1217,7 +1219,7 @@ export const handleNotifySchedule: JobHandler = async (ctx) => {
     appointmentId,
     lifecycle,
   );
-}
+};
 
 export const handleNotifySend: JobHandler = async (ctx) => {
   if (!ctx.tenantId) {

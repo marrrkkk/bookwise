@@ -79,36 +79,36 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
   email(
     'reminder',
     'Reminder: {{service.name}} tomorrow at {{business.name}}',
-    "Hi {{client.first_name}},\n\nA reminder that your {{service.name}} with {{staff.name}} is tomorrow, {{appointment.date}} at {{appointment.time}} ({{appointment.timezone}}).\n\nNeed to change it? {{manage_url}}",
+    'Hi {{client.first_name}},\n\nA reminder that your {{service.name}} with {{staff.name}} is tomorrow, {{appointment.date}} at {{appointment.time}} ({{appointment.timezone}}).\n\nNeed to change it? {{manage_url}}',
     { sendOffsetMinutes: -1440, minLeadMinutes: REMINDER_MIN_LEAD },
   ),
   sms(
     'reminder',
-    "Reminder: {{service.name}} at {{business.name}} in 2 hours, at {{appointment.time}} today with {{staff.name}}.",
+    'Reminder: {{service.name}} at {{business.name}} in 2 hours, at {{appointment.time}} today with {{staff.name}}.',
     { sendOffsetMinutes: -120, minLeadMinutes: REMINDER_MIN_LEAD },
   ),
   email(
     'booking_rescheduled',
     'Your booking moved at {{business.name}}',
-    "Hi {{client.first_name}},\n\nYour {{service.name}} booking has moved to {{appointment.date}} at {{appointment.time}} ({{appointment.timezone}}) with {{staff.name}}.\n\nManage your booking: {{manage_url}}",
+    'Hi {{client.first_name}},\n\nYour {{service.name}} booking has moved to {{appointment.date}} at {{appointment.time}} ({{appointment.timezone}}) with {{staff.name}}.\n\nManage your booking: {{manage_url}}',
   ),
   sms(
     'booking_rescheduled',
-    "Hi {{client.first_name}}, your {{service.name}} at {{business.name}} moved to {{appointment.date}} at {{appointment.time}}.",
+    'Hi {{client.first_name}}, your {{service.name}} at {{business.name}} moved to {{appointment.date}} at {{appointment.time}}.',
   ),
   email(
     'booking_cancelled',
     'Your booking is cancelled',
-    "Hi {{client.first_name}},\n\nYour {{service.name}} booking on {{appointment.date}} at {{appointment.time}} has been cancelled.\n\nBook again any time at {{business.name}}.",
+    'Hi {{client.first_name}},\n\nYour {{service.name}} booking on {{appointment.date}} at {{appointment.time}} has been cancelled.\n\nBook again any time at {{business.name}}.',
   ),
   sms(
     'booking_cancelled',
-    "Hi {{client.first_name}}, your {{service.name}} booking at {{business.name}} on {{appointment.date}} has been cancelled.",
+    'Hi {{client.first_name}}, your {{service.name}} booking at {{business.name}} on {{appointment.date}} has been cancelled.',
   ),
   email(
     'form_reminder',
     'One quick form before your visit',
-    "Hi {{client.first_name}},\n\nBefore your {{service.name}} on {{appointment.date}}, please complete the short form we need for your visit: {{manage_url}}",
+    'Hi {{client.first_name}},\n\nBefore your {{service.name}} on {{appointment.date}}, please complete the short form we need for your visit: {{manage_url}}',
     { sendOffsetMinutes: -2880, minLeadMinutes: REMINDER_MIN_LEAD },
   ),
   // Receipt consumer lands Phase 9; the template seeds now so its
@@ -116,7 +116,7 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
   email(
     'receipt',
     'Your receipt from {{business.name}}',
-    "Hi {{client.first_name}},\n\nThanks for visiting {{business.name}}. Amount due: {{amount_due}} for {{service.name}} on {{appointment.date}}.\n\nManage your bookings: {{manage_url}}",
+    'Hi {{client.first_name}},\n\nThanks for visiting {{business.name}}. Amount due: {{amount_due}} for {{service.name}} on {{appointment.date}}.\n\nManage your bookings: {{manage_url}}',
   ),
   // Review-request producer (appointment.completed + 2h) lands Phase 12.
   email(
@@ -127,18 +127,18 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
   ),
   sms(
     'review_request',
-    "Hi {{client.first_name}}, thanks for your {{service.name}} at {{business.name}}. Mind leaving a quick review?",
+    'Hi {{client.first_name}}, thanks for your {{service.name}} at {{business.name}}. Mind leaving a quick review?',
     { sendOffsetMinutes: 120 },
   ),
   // Waitlist producer lands Phase 12; template seeds enabled per §5.2.
   email(
     'waitlist_offer',
     'A spot just opened at {{business.name}}',
-    "Hi {{client.first_name}},\n\nA {{service.name}} slot with {{staff.name}} just opened on {{appointment.date}} at {{appointment.time}}. Book it soon — the slot is held for 30 minutes: {{manage_url}}",
+    'Hi {{client.first_name}},\n\nA {{service.name}} slot with {{staff.name}} just opened on {{appointment.date}} at {{appointment.time}}. Book it soon — the slot is held for 30 minutes: {{manage_url}}',
   ),
   sms(
     'waitlist_offer',
-    "Hi {{client.first_name}}, a {{service.name}} spot opened at {{business.name}} on {{appointment.date}} at {{appointment.time}}. Reply within 30 minutes to grab it.",
+    'Hi {{client.first_name}}, a {{service.name}} spot opened at {{business.name}} on {{appointment.date}} at {{appointment.time}}. Reply within 30 minutes to grab it.',
   ),
   // Fee emails carry no {{amount_due}} yet: the charged fee amount is
   // Phase 9 data (Ruling 3); rendering the service price here would lie.

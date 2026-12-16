@@ -76,8 +76,9 @@ export function substituteVariables(
   text: string,
   vars: Record<string, string>,
 ): string {
-  return text.replace(/\{\{\s*([A-Za-z0-9_.]+)\s*\}\}/g, (_match, key: string) =>
-    vars[key] ?? '',
+  return text.replace(
+    /\{\{\s*([A-Za-z0-9_.]+)\s*\}\}/g,
+    (_match, key: string) => vars[key] ?? '',
   );
 }
 

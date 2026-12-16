@@ -42,9 +42,7 @@ export interface NotificationsMatrixProps {
   setSmsEnabledAction: (
     raw: unknown,
   ) => Promise<ActionResult<{ smsEnabled: boolean }>>;
-  sendTestNotificationAction: (
-    raw?: unknown,
-  ) => Promise<
+  sendTestNotificationAction: (raw?: unknown) => Promise<
     ActionResult<{
       deliveryId: string;
       providerId: string | null;
@@ -269,7 +267,10 @@ export function NotificationsMatrix({
     });
   };
 
-  const renderCell = (template: NotificationTemplate | undefined, label: string) => {
+  const renderCell = (
+    template: NotificationTemplate | undefined,
+    label: string,
+  ) => {
     if (!template) {
       return <span className="text-text-secondary">—</span>;
     }
@@ -306,7 +307,10 @@ export function NotificationsMatrix({
       ) : null}
 
       <section aria-labelledby="sms-heading" className="flex flex-col gap-3">
-        <h2 id="sms-heading" className="text-base font-semibold text-text-primary">
+        <h2
+          id="sms-heading"
+          className="text-base font-semibold text-text-primary"
+        >
           Text messages
         </h2>
         <div className="flex items-center gap-3">
@@ -321,10 +325,9 @@ export function NotificationsMatrix({
           </span>
         </div>
         <p className="max-w-140 text-sm text-text-secondary">
-          Texts cost ~$0.04 per message (per segment). In the recent
-          deliveries below, {smsDeliveries} of {deliveries.length} were texts
-          — use that as a rough guide to your monthly volume. Emails are
-          included free.
+          Texts cost ~$0.04 per message (per segment). In the recent deliveries
+          below, {smsDeliveries} of {deliveries.length} were texts — use that as
+          a rough guide to your monthly volume. Emails are included free.
         </p>
         <p className="text-sm text-text-secondary">
           Quiet hours: {formatClockTime(tenant.quietHoursStart)}–
@@ -335,20 +338,32 @@ export function NotificationsMatrix({
       </section>
 
       <section aria-labelledby="matrix-heading" className="flex flex-col gap-3">
-        <h2 id="matrix-heading" className="text-base font-semibold text-text-primary">
+        <h2
+          id="matrix-heading"
+          className="text-base font-semibold text-text-primary"
+        >
           Messages
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr>
-                <th scope="col" className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary">
+                <th
+                  scope="col"
+                  className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary"
+                >
                   Event
                 </th>
-                <th scope="col" className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary">
+                <th
+                  scope="col"
+                  className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary"
+                >
                   Email
                 </th>
-                <th scope="col" className="border-b border-border-subtle py-2 text-left font-medium text-text-secondary">
+                <th
+                  scope="col"
+                  className="border-b border-border-subtle py-2 text-left font-medium text-text-secondary"
+                >
                   Text
                 </th>
               </tr>
@@ -358,8 +373,13 @@ export function NotificationsMatrix({
                 const label = EVENT_LABELS[event] ?? event;
                 return (
                   <tr key={event}>
-                    <th scope="row" className="border-b border-border-subtle py-3 pr-4 text-left align-top">
-                      <span className="block font-medium text-text-primary">{label}</span>
+                    <th
+                      scope="row"
+                      className="border-b border-border-subtle py-3 pr-4 text-left align-top"
+                    >
+                      <span className="block font-medium text-text-primary">
+                        {label}
+                      </span>
                       {TIMING_HINTS[event] ? (
                         <span className="block text-xs text-text-secondary">
                           {TIMING_HINTS[event]}
@@ -390,7 +410,10 @@ export function NotificationsMatrix({
       </section>
 
       <section aria-labelledby="log-heading" className="flex flex-col gap-3">
-        <h2 id="log-heading" className="text-base font-semibold text-text-primary">
+        <h2
+          id="log-heading"
+          className="text-base font-semibold text-text-primary"
+        >
           Delivery log
         </h2>
         {deliveries.length === 0 ? (
@@ -402,11 +425,36 @@ export function NotificationsMatrix({
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr>
-                  <th scope="col" className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary">Status</th>
-                  <th scope="col" className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary">Message</th>
-                  <th scope="col" className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary">To</th>
-                  <th scope="col" className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary">Time</th>
-                  <th scope="col" className="border-b border-border-subtle py-2 text-left font-medium text-text-secondary">Error</th>
+                  <th
+                    scope="col"
+                    className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary"
+                  >
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary"
+                  >
+                    Message
+                  </th>
+                  <th
+                    scope="col"
+                    className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary"
+                  >
+                    To
+                  </th>
+                  <th
+                    scope="col"
+                    className="border-b border-border-subtle py-2 pr-4 text-left font-medium text-text-secondary"
+                  >
+                    Time
+                  </th>
+                  <th
+                    scope="col"
+                    className="border-b border-border-subtle py-2 text-left font-medium text-text-secondary"
+                  >
+                    Error
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -421,7 +469,9 @@ export function NotificationsMatrix({
                       </Badge>
                     </td>
                     <td className="border-b border-border-subtle py-2 pr-4 text-text-primary">
-                      {EVENT_LABELS[delivery.event ?? ''] ?? delivery.event ?? '—'}{' '}
+                      {EVENT_LABELS[delivery.event ?? ''] ??
+                        delivery.event ??
+                        '—'}{' '}
                       <span className="text-text-secondary">
                         ({delivery.channel === 'sms' ? 'text' : 'email'})
                       </span>
@@ -468,7 +518,10 @@ export function NotificationsMatrix({
                 {editing.template.channel === 'email' ? (
                   <>
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="notif-subject" className="text-sm font-medium text-text-primary">
+                      <label
+                        htmlFor="notif-subject"
+                        className="text-sm font-medium text-text-primary"
+                      >
                         Subject
                       </label>
                       <Input
@@ -476,12 +529,18 @@ export function NotificationsMatrix({
                         value={editing.subject}
                         maxLength={200}
                         onChange={(event) =>
-                          setEditing({ ...editing, subject: event.target.value })
+                          setEditing({
+                            ...editing,
+                            subject: event.target.value,
+                          })
                         }
                       />
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="notif-body-html" className="text-sm font-medium text-text-primary">
+                      <label
+                        htmlFor="notif-body-html"
+                        className="text-sm font-medium text-text-primary"
+                      >
                         Email body (HTML)
                       </label>
                       <Textarea
@@ -489,14 +548,20 @@ export function NotificationsMatrix({
                         rows={5}
                         value={editing.bodyHtml}
                         onChange={(event) =>
-                          setEditing({ ...editing, bodyHtml: event.target.value })
+                          setEditing({
+                            ...editing,
+                            bodyHtml: event.target.value,
+                          })
                         }
                       />
                     </div>
                   </>
                 ) : null}
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="notif-body-text" className="text-sm font-medium text-text-primary">
+                  <label
+                    htmlFor="notif-body-text"
+                    className="text-sm font-medium text-text-primary"
+                  >
                     {editing.template.channel === 'sms'
                       ? 'Text body'
                       : 'Plain-text body'}
@@ -518,14 +583,20 @@ export function NotificationsMatrix({
                 </div>
                 {showOffset ? (
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="notif-offset" className="text-sm font-medium text-text-primary">
+                    <label
+                      htmlFor="notif-offset"
+                      className="text-sm font-medium text-text-primary"
+                    >
                       Send timing
                     </label>
                     <Select
                       id="notif-offset"
                       value={editing.offsetPreset}
                       onChange={(event) =>
-                        setEditing({ ...editing, offsetPreset: event.target.value })
+                        setEditing({
+                          ...editing,
+                          offsetPreset: event.target.value,
+                        })
                       }
                     >
                       {OFFSET_PRESETS.map((preset) => (
@@ -556,12 +627,18 @@ export function NotificationsMatrix({
                     description="Hold texts that fall in quiet hours until the window ends (once)."
                     checked={editing.respectQuietHours}
                     onCheckedChange={(checked) =>
-                      setEditing({ ...editing, respectQuietHours: checked === true })
+                      setEditing({
+                        ...editing,
+                        respectQuietHours: checked === true,
+                      })
                     }
                   />
                 ) : null}
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="notif-min-lead" className="text-sm font-medium text-text-primary">
+                  <label
+                    htmlFor="notif-min-lead"
+                    className="text-sm font-medium text-text-primary"
+                  >
                     Minimum lead time (minutes)
                   </label>
                   <Input
