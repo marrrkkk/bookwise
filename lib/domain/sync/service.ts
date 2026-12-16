@@ -170,7 +170,10 @@ function refFromRowBestEffort(row: ConnectionRow): CalendarConnectionRef {
 // `sync.pull:{id}` key would make pull one-shot. The minute bucket
 // keeps the blueprint's burst-collapse intent while later pulls
 // enqueue normally.
-export function pullDedupeKey(connectionId: string, nowMs = Date.now()): string {
+export function pullDedupeKey(
+  connectionId: string,
+  nowMs = Date.now(),
+): string {
   return `sync.pull:${connectionId}:${Math.floor(nowMs / 60_000)}`;
 }
 
@@ -358,9 +361,7 @@ export async function pullCalendar(
   const timeMinISO = now
     .subtract({ hours: FULL_SYNC_BACK_DAYS * 24 })
     .toString();
-  const timeMaxISO = now
-    .add({ hours: FULL_SYNC_FORWARD_DAYS * 24 })
-    .toString();
+  const timeMaxISO = now.add({ hours: FULL_SYNC_FORWARD_DAYS * 24 }).toString();
   // Tenant zone is the all-day fallback when a provider event (or
   // calendar) carries no zone of its own.
   const tzRows = (await ctx.db.execute(sql`
@@ -774,9 +775,7 @@ function payloadText(
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-export function createSyncPullHandler(
-  deps: SyncHandlerDeps = {},
-): JobHandler {
+export function createSyncPullHandler(deps: SyncHandlerDeps = {}): JobHandler {
   const portFor = deps.portForProvider ?? defaultPortForProvider;
   return async (jobCtx) => {
     const connectionId = payloadText(jobCtx.payload, 'connectionId');
@@ -797,9 +796,7 @@ export function createSyncPullHandler(
 
 export const handleSyncPull: JobHandler = createSyncPullHandler();
 
-export function createSyncPushHandler(
-  deps: SyncHandlerDeps = {},
-): JobHandler {
+export function createSyncPushHandler(deps: SyncHandlerDeps = {}): JobHandler {
   const portFor = deps.portForProvider ?? defaultPortForProvider;
   return async (jobCtx) => {
     const appointmentId = payloadText(jobCtx.payload, 'appointmentId');
@@ -815,7 +812,8 @@ export function createSyncPushHandler(
         'Calendar connection belongs to another workspace.',
       );
     }
-    const op = payloadText(jobCtx.payload, 'op') === 'delete' ? 'delete' : 'upsert';
+    const op =
+      payloadText(jobCtx.payload, 'op') === 'delete' ? 'delete' : 'upsert';
     try {
       await pushAppointmentEvent(
         ctx,
@@ -915,5 +913,4 @@ export function createSyncWatchRenewHandler(
   };
 }
 
-export const handleSyncWatchRenew: JobHandler =
-  createSyncWatchRenewHandler();
+export const handleSyncWatchRenew: JobHandler = createSyncWatchRenewHandler();

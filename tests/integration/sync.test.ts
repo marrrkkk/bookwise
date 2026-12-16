@@ -113,7 +113,14 @@ async function makeWorld(): Promise<World> {
         returning id
       `
     : [];
-  if (!location || !service || !client || !ownerMember || !staffMember || !staff) {
+  if (
+    !location ||
+    !service ||
+    !client ||
+    !ownerMember ||
+    !staffMember ||
+    !staff
+  ) {
     throw new Error('world fixture insert returned no row');
   }
   await sqlDirect`
@@ -239,9 +246,7 @@ async function connect(
         direction: opts.direction ?? 'two_way',
         accessToken: 'plain-access-token',
         refreshToken: 'plain-refresh-token',
-        tokenExpiresAtISO: Temporal.Now.instant()
-          .add({ hours: 2 })
-          .toString(),
+        tokenExpiresAtISO: Temporal.Now.instant().add({ hours: 2 }).toString(),
       },
       fake,
     ),
@@ -313,7 +318,10 @@ describe('calendar sync (P5, fake port)', () => {
       const connectionId = await connect(world, fake);
 
       const [conn] = await sqlDirect<
-        Array<{ access_token_encrypted: string; refresh_token_encrypted: string }>
+        Array<{
+          access_token_encrypted: string;
+          refresh_token_encrypted: string;
+        }>
       >`
         select access_token_encrypted, refresh_token_encrypted
           from public.calendar_connections where id = ${connectionId}
@@ -528,7 +536,11 @@ describe('calendar sync (P5, fake port)', () => {
       );
 
       await withPrivileged(async ({ db }) =>
-        disconnectCalendar({ tenantId: world.tenantId, db }, connectionId, fake),
+        disconnectCalendar(
+          { tenantId: world.tenantId, db },
+          connectionId,
+          fake,
+        ),
       );
       expect(await blockCount(world, connectionId)).toBe(0);
       const [conn] = await sqlDirect<Array<{ revoked: boolean }>>`
