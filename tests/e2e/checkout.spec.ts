@@ -56,9 +56,7 @@ const SUPABASE_SERVICE_ROLE_KEY = hostedEnv('SUPABASE_SERVICE_ROLE_KEY');
 const HOSTED_AUTH_CONFIGURED = Boolean(
   SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_SERVICE_ROLE_KEY,
 );
-const STRIPE_PUBLISHABLE_KEY = hostedEnv(
-  'NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY',
-);
+const STRIPE_PUBLISHABLE_KEY = hostedEnv('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
 const OWNER_PASSWORD = 'checkout-e2e-password-123';
 
 // Loud skip when hosted auth is absent (calendar.spec.ts contract).
@@ -377,9 +375,7 @@ test.describe('checkout (Phase 9 M7 scout)', () => {
     // Default tender is already cash/auto-full-amount (M5); select
     // explicitly so the leg proves the cash path, then complete.
     await page.getByLabel('Method').selectOption('cash');
-    await page
-      .getByRole('button', { name: /^Complete payment/ })
-      .click();
+    await page.getByRole('button', { name: /^Complete payment/ }).click();
     await expect(page.getByText(/Paid — invoice/)).toBeVisible({
       timeout: 20_000,
     });
@@ -400,9 +396,7 @@ test.describe('checkout (Phase 9 M7 scout)', () => {
     requireHostedAuth();
     await loginAsOwner(page);
     await page.goto('/app/sales');
-    await expect(
-      page.getByRole('heading', { name: 'Sales' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sales' })).toBeVisible();
     await expect(page.getByText(/Finalised/)).toBeVisible({ timeout: 15_000 });
   });
 

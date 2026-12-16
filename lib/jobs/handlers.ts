@@ -187,9 +187,7 @@ function chargeFeePayloadText(
 // the runner registers. ProviderUnavailableError propagates — the
 // runner retries within the money-kind cap (3, backoff.ts) and the
 // PI idempotency key keeps retries to one intent.
-export function createPaymentsChargeFeeHandler(
-  stripe: StripePort,
-): JobHandler {
+export function createPaymentsChargeFeeHandler(stripe: StripePort): JobHandler {
   return async (ctx) => {
     if (!ctx.tenantId) {
       return;
@@ -198,7 +196,11 @@ export function createPaymentsChargeFeeHandler(
     if (!paymentId) {
       throw new Error('payments.charge_fee payload missing paymentId');
     }
-    await chargeFeeById({ tenantId: ctx.tenantId, db: ctx.db }, paymentId, stripe);
+    await chargeFeeById(
+      { tenantId: ctx.tenantId, db: ctx.db },
+      paymentId,
+      stripe,
+    );
   };
 }
 
@@ -212,9 +214,7 @@ export const paymentsChargeFeeHandler: JobHandler =
 // SWEEP_KINDS only) — whoever schedules them enqueues one row per
 // day; the runner claims them once registered here. Same injectable
 // port shape as charge_fee so tests drive the fake.
-export function createPaymentsOrphansHandler(
-  stripe: StripePort,
-): JobHandler {
+export function createPaymentsOrphansHandler(stripe: StripePort): JobHandler {
   return async (ctx) => {
     await sweepOrphanPayments(ctx.db, stripe);
   };
@@ -226,9 +226,7 @@ export function createPayoutsSyncHandler(stripe: StripePort): JobHandler {
   };
 }
 
-export function createPaymentsReconcileHandler(
-  stripe: StripePort,
-): JobHandler {
+export function createPaymentsReconcileHandler(stripe: StripePort): JobHandler {
   return async (ctx) => {
     await reconcilePayments(ctx.db, stripe);
   };

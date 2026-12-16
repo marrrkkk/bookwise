@@ -206,7 +206,8 @@ export class FakeStripePort implements StripePort {
       throw new Error(`fake Stripe: unknown setup intent ${id}`);
     }
     setup.status = 'succeeded';
-    setup.paymentMethodId ??= details.paymentMethodId ?? fakeId('pm', setup.seq);
+    setup.paymentMethodId ??=
+      details.paymentMethodId ?? fakeId('pm', setup.seq);
     setup.brand = details.brand ?? setup.brand ?? 'visa';
     setup.last4 = details.last4 ?? setup.last4 ?? '4242';
     setup.expMonth = details.expMonth ?? setup.expMonth ?? 12;

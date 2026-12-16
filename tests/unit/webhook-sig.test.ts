@@ -16,19 +16,27 @@ function sign(body: string, t: number, secret: string = SECRET): string {
 
 describe('verifyStripeSignature (pay-01)', () => {
   it('accepts a correctly signed payload inside the tolerance window', () => {
-    expect(verifyStripeSignature(BODY, sign(BODY, NOW), SECRET, 300, NOW)).toBe(true);
+    expect(verifyStripeSignature(BODY, sign(BODY, NOW), SECRET, 300, NOW)).toBe(
+      true,
+    );
   });
 
   it('rejects a tampered body', () => {
     const header = sign(BODY, NOW);
-    expect(
-      verifyStripeSignature(`${BODY} `, header, SECRET, 300, NOW),
-    ).toBe(false);
+    expect(verifyStripeSignature(`${BODY} `, header, SECRET, 300, NOW)).toBe(
+      false,
+    );
   });
 
   it('rejects a signature made with the wrong secret', () => {
     expect(
-      verifyStripeSignature(BODY, sign(BODY, NOW, 'whsec_other'), SECRET, 300, NOW),
+      verifyStripeSignature(
+        BODY,
+        sign(BODY, NOW, 'whsec_other'),
+        SECRET,
+        300,
+        NOW,
+      ),
     ).toBe(false);
   });
 
@@ -64,7 +72,9 @@ describe('verifyStripeSignature (pay-01)', () => {
     ]) {
       expect(verifyStripeSignature(BODY, header, SECRET, 300, NOW)).toBe(false);
     }
-    expect(verifyStripeSignature(BODY, sign(BODY, NOW), '', 300, NOW)).toBe(false);
+    expect(verifyStripeSignature(BODY, sign(BODY, NOW), '', 300, NOW)).toBe(
+      false,
+    );
   });
 
   it('honours a custom tolerance', () => {

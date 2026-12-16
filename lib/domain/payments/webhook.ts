@@ -3,10 +3,7 @@ import { asTenantContext } from '../booking/context';
 import { BookingError } from '../booking/errors';
 import { writeAudit } from '../clients/admin';
 import type { Tx } from '../tenancy/context';
-import {
-  applySetupSucceeded,
-  consumeChargeNowSession,
-} from './bookingPayment';
+import { applySetupSucceeded, consumeChargeNowSession } from './bookingPayment';
 import { applyAccountUpdated } from './connect';
 import type { StripePort } from './port';
 
@@ -154,11 +151,7 @@ export async function markStripeEventProcessed(
 // payment_intent.* — monotonic flip + charge_now session consume.
 
 export type PaymentIntentApplyOutcome =
-  | 'succeeded'
-  | 'failed'
-  | 'requires_action'
-  | 'mismatch'
-  | 'noop';
+  'succeeded' | 'failed' | 'requires_action' | 'mismatch' | 'noop';
 
 export interface ApplyPaymentIntentResult {
   tenantId: string | null;
@@ -260,7 +253,11 @@ export async function applyPaymentIntentEvent(
           storedStripeAccountId: storedAccount,
         },
       );
-      return { tenantId: resolvedTenantId, outcome: 'mismatch', consumed: false };
+      return {
+        tenantId: resolvedTenantId,
+        outcome: 'mismatch',
+        consumed: false,
+      };
     }
   }
 
@@ -287,7 +284,11 @@ export async function applyPaymentIntentEvent(
             accountTenantId,
           },
         );
-        return { tenantId: accountTenantId, outcome: 'mismatch', consumed: false };
+        return {
+          tenantId: accountTenantId,
+          outcome: 'mismatch',
+          consumed: false,
+        };
       }
       const tenantRows = (await db.execute(sql`
         select 1 as hit from public.tenants where id = ${metaTenantId} limit 1
@@ -623,7 +624,11 @@ export async function applyAccountUpdatedEvent(
 export async function applyPayoutEvent(
   db: Tx,
   event: NormalizedStripeEvent,
-): Promise<{ tenantId: string | null; payoutId: string | null; attached: number }> {
+): Promise<{
+  tenantId: string | null;
+  payoutId: string | null;
+  attached: number;
+}> {
   const obj = event.data.object;
   const payoutId = strField(obj, 'id');
   if (!payoutId || event.type !== 'payout.paid') {
@@ -707,13 +712,20 @@ export async function applyDisputeEvent(
        where id = ${payment.id}
     `);
   }
-  await writeSystemAudit(db, tenantId, 'payment.dispute', 'payment', payment?.id ?? null, {
-    disputeId,
-    chargeId,
-    paymentIntentId,
-    reason,
-    amountMinor,
-    currency: strField(obj, 'currency'),
-  });
+  await writeSystemAudit(
+    db,
+    tenantId,
+    'payment.dispute',
+    'payment',
+    payment?.id ?? null,
+    {
+      disputeId,
+      chargeId,
+      paymentIntentId,
+      reason,
+      amountMinor,
+      currency: strField(obj, 'currency'),
+    },
+  );
   return { tenantId, paymentId: payment?.id ?? null, disputeId };
 }

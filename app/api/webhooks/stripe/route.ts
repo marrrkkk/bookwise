@@ -46,9 +46,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function nonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== ''
-    ? value.trim()
-    : null;
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
 function normalizeEvent(

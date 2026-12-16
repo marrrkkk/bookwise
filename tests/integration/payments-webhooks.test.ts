@@ -205,7 +205,9 @@ interface ClientFields {
 }
 
 function clientFields(tag: string): ClientFields {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   return {
     firstName: 'Casey',
     email: `${tag}-${uniq('client')}@example.test`,
@@ -351,7 +353,11 @@ function evtId(): string {
   return `evt_whm7_${randomUUID().slice(0, 8)}`;
 }
 
-function signHeader(raw: string, t: number, secret: string = WH_SECRET): string {
+function signHeader(
+  raw: string,
+  t: number,
+  secret: string = WH_SECRET,
+): string {
   const v1 = createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex');
   return `t=${t},v1=${v1}`;
 }
@@ -390,7 +396,12 @@ async function deliverRaw(
 
 async function deliver(
   stripe: FakeStripePort,
-  event: { id: string; type: string; account?: string; object: Record<string, unknown> },
+  event: {
+    id: string;
+    type: string;
+    account?: string;
+    object: Record<string, unknown>;
+  },
   opts: { secret?: string; accountId?: string } = {},
 ): Promise<DeliverResult> {
   const raw = JSON.stringify({
@@ -629,7 +640,11 @@ describe('B9 + pay-02: charge_now webhook consumes session exactly once', () => 
       });
       await setTenantFlags(world, { chargesEnabled: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('b9wh'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('b9wh'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       if (!result.ok || result.data.outcome !== 'payment_required') {
         throw new Error('expected payment_required outcome');
@@ -690,7 +705,11 @@ describe('B9 + pay-02: charge_now webhook consumes session exactly once', () => 
       });
       await setTenantFlags(world, { chargesEnabled: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('expwh'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('expwh'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       if (!result.ok || result.data.outcome !== 'payment_required') {
         throw new Error('expected payment_required outcome');
@@ -730,10 +749,7 @@ describe('B9 + pay-02: charge_now webhook consumes session exactly once', () => 
       `;
       expect(audits[0]?.n ?? 0).toBe(1);
 
-      await runJob(
-        createPaymentsOrphansHandler(stripe),
-        'payments.orphans',
-      );
+      await runJob(createPaymentsOrphansHandler(stripe), 'payments.orphans');
       expect(stripe.callsFor('createRefund')).toHaveLength(1);
       const refundAudits = await sqlDirect<{ n: number }[]>`
         select count(*)::int as n from public.audit_log
@@ -754,7 +770,11 @@ describe('B10: setup_intent.succeeded via webhook confirms pending + saves metho
       const world = await setupBookable(await makeWorkspace());
       await setTenantFlags(world, { chargesEnabled: true, requireCard: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('b10wh'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('b10wh'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       if (!result.ok || result.data.outcome !== 'save_card_pending') {
         throw new Error('expected save_card_pending outcome');
@@ -770,7 +790,12 @@ describe('B10: setup_intent.succeeded via webhook confirms pending + saves metho
           customer: customerId,
           payment_method: 'pm_card_whm7',
           payment_method_details: {
-            card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2035 },
+            card: {
+              brand: 'visa',
+              last4: '4242',
+              exp_month: 12,
+              exp_year: 2035,
+            },
           },
           metadata: {},
         },
@@ -911,7 +936,11 @@ describe('pay-04 + pay-08: orphan sweep completes or refunds, never twice', () =
       });
       await setTenantFlags(world, { chargesEnabled: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('orphan'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('orphan'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       if (!result.ok || result.data.outcome !== 'payment_required') {
         throw new Error('expected payment_required outcome');
@@ -1062,7 +1091,9 @@ describe('payments.reconcile: flags DB payments Stripe cannot resolve', () => {
            and action = 'payments.reconcile'
       `;
       expect(audits.length).toBeGreaterThanOrEqual(1);
-      expect(Number(audits[0]?.metadata.flaggedCount ?? 0)).toBeGreaterThanOrEqual(1);
+      expect(
+        Number(audits[0]?.metadata.flaggedCount ?? 0),
+      ).toBeGreaterThanOrEqual(1);
     },
     TIMEOUT,
   );
@@ -1164,9 +1195,7 @@ describe('dispute + payout.paid window attach + unknown types + tenant mismatch'
       });
       expect(unknown.status).toBe(200);
       expect(unknown.body).toEqual({ received: true });
-      const [eventRow] = await sqlDirect<
-        Array<{ processed: boolean }>
-      >`
+      const [eventRow] = await sqlDirect<Array<{ processed: boolean }>>`
         select processed_at is not null as processed
           from public.stripe_events where event_id = ${unknownEventId}
       `;
