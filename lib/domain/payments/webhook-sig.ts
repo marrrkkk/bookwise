@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Temporal } from 'temporal-polyfill';
 
 // Stripe webhook signature verification (Phase 9 M7, plan Ruling 2):
 // pure HMAC-SHA256 over `${t}.${rawBody}` with the endpoint secret,
@@ -39,7 +40,7 @@ export function verifyStripeSignature(
   signatureHeader: string,
   secret: string,
   toleranceSeconds: number = DEFAULT_SIGNATURE_TOLERANCE_SECONDS,
-  nowSeconds: number = Math.floor(Date.now() / 1000),
+  nowSeconds: number = Temporal.Now.instant().epochSeconds,
 ): boolean {
   if (!secret || !signatureHeader) return false;
   const parsed = parseSignatureHeader(signatureHeader);

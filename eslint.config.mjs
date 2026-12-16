@@ -372,6 +372,19 @@ export default [
     },
   },
   {
+    // Stripe webhook ingestion (privileged.ts sanctioned use 11,
+    // Phase 9 M7): signature-verified events resolve tenant from
+    // account/session/payment rows on the privileged executor.
+    // This one exact file.
+    files: ['app/api/webhooks/stripe/route.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
     // Money maths on *_minor/amount/price/total/cost values only inside
     // lib/domain/money (T6).
     files: [

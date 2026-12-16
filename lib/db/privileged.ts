@@ -53,6 +53,10 @@ import { getDirectDb } from './client';
 //      ownership assert (appointment.client_id in the user's linked
 //      clients) runs inside the same transaction before any domain
 //      write. Portal reads ride withTenant client-actor instead.
+//   11. Stripe webhook ingestion (Phase 9 M7): signature-verified
+//      events resolve tenant from connected-account/session/payment
+//      rows (never from payload claims alone) and apply on this
+//      executor — app/api/webhooks/stripe/route.ts only.
 // Never for ordinary tenant-scoped reads/writes — those go through
 // withTenant (uses 7-8 above are the pinned exceptions).
 // Keep call sites greppable: `grep -r withPrivileged lib`.

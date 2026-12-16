@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { Temporal } from 'temporal-polyfill';
 import { asTenantContext } from '../booking/context';
 import { BookingError } from '../booking/errors';
 import type { Tx } from '../tenancy/context';
@@ -30,7 +31,9 @@ const BATCH_LIMIT = 500;
 const TENANT_LIMIT = 100;
 
 function isoDaysAgo(ms: number): string {
-  return new Date(Date.now() - ms).toISOString();
+  return Temporal.Now.instant()
+    .subtract({ milliseconds: Math.round(ms) })
+    .toString();
 }
 
 async function paymentRowByIntentId(
