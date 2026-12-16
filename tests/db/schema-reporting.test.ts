@@ -325,9 +325,12 @@ describe('reporting schema (0043)', () => {
         'select id from public.booking_funnel_events limit 1',
         'select client_id from public.client_stats limit 1',
       ] as const) {
-        await withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
-          await ctx.db.execute(sql.raw(statement));
-        });
+        await withTenant(
+          ownerCtx(world.tenantId, ownerMemberId),
+          async (ctx) => {
+            await ctx.db.execute(sql.raw(statement));
+          },
+        );
       }
       const selects = [
         'select tenant_id from public.reporting_meta limit 1',
