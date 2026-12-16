@@ -457,7 +457,9 @@ describe('calendar sync (P5, fake port)', () => {
           from public.appointments where id = ${appointmentId}
       `;
       expect(appt?.status).toBe('confirmed');
-      expect(appt?.start_iso).toBe(atHour(date, 10));
+      expect(
+        Temporal.Instant.from(appt?.start_iso ?? '').epochMilliseconds,
+      ).toBe(Temporal.Instant.from(atHour(date, 10)).epochMilliseconds);
 
       const [conflict] = await sqlDirect<Array<{ n: number }>>`
         select count(*)::int as n from public.sync_conflicts
@@ -586,9 +588,11 @@ describe('calendar sync (P5, fake port)', () => {
       );
       expect(fake.callsFor('updateEvent')).toHaveLength(1);
       expect(fake.eventCount('cal-1')).toBe(1);
-      expect(storedAfterCreate.get(externalId)?.startAtISO).toBe(
-        atHour(date, 12),
-      );
+      expect(
+        Temporal.Instant.from(
+          storedAfterCreate.get(externalId)?.startAtISO ?? '',
+        ).epochMilliseconds,
+      ).toBe(Temporal.Instant.from(atHour(date, 12)).epochMilliseconds);
 
       await withPrivileged(async ({ db }) =>
         pushAppointmentEvent(
