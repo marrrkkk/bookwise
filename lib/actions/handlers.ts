@@ -3070,7 +3070,8 @@ export async function sendFeePaymentLinkHandler(
       // Own/all peek under member RLS first; token issuance + audit run
       // privileged (0028 grants authenticated nothing on tokens — the
       // F3 issueManageTokenHandler precedent).
-      await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+      const input = tenantInput(ctx);
+      await runWithTenant(input, async (tenantCtx) => {
         await assertAppointmentOwnOrAll(
           deps,
           ctx,
@@ -3082,7 +3083,7 @@ export async function sendFeePaymentLinkHandler(
       });
       const runPrivileged = deps.runPrivileged ?? withPrivileged;
       const result = await runPrivileged(async ({ db }) => {
-        const privilegedCtx = { tenantId: ctx.tenantId, db };
+        const privilegedCtx = { tenantId: input.tenantId, db };
         const issued = await issueManageToken(
           privilegedCtx,
           parsed.data.appointmentId,
@@ -3097,7 +3098,7 @@ export async function sendFeePaymentLinkHandler(
               action, entity_type, entity_id, metadata
             )
             values (
-              ${ctx.tenantId}, ${ctx.memberId ?? null},
+              ${input.tenantId}, ${ctx.memberId ?? null},
               ${ctx.userId ?? null},
               'appointment.fee_payment_link_sent', 'appointment',
               ${parsed.data.appointmentId},
