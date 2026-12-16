@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { STAFF_COLORS } from '@/lib/domain/tenancy/schema';
-import type { CategoryRecord } from '../catalog-types';
+import type { CategoryRecord, IntakeFormOption } from '../catalog-types';
 import type { ServiceEditorValues } from './service-editor-schema';
 import { cn } from '@/components/ui/cn';
 import { focusRing } from '@/components/ui/focus';
@@ -25,6 +25,10 @@ export interface EditorPanelsProps {
   readOnly: boolean;
   categories: CategoryRecord[];
   currency: string;
+  /** Phase 7 F4: Forms tab wiring (optional so other panels/tests omit). */
+  forms?: IntakeFormOption[];
+  intakeFormId?: string;
+  onIntakeFormChange?: (formId: string) => void;
 }
 
 const COLOR_CLASSES: Record<string, string> = {
@@ -403,22 +407,47 @@ export function RulesPanel({ form, readOnly }: EditorPanelsProps) {
   );
 }
 
-export function FormsPanel({ readOnly }: EditorPanelsProps) {
+export function FormsPanel({
+  readOnly,
+  forms,
+  intakeFormId,
+  onIntakeFormChange,
+}: EditorPanelsProps) {
+  const options = forms ?? [];
+  const selectedId = intakeFormId ?? '';
+  const selectedName =
+    options.find((form) => form.id === selectedId)?.name ?? null;
   return (
     <div className="flex flex-col gap-4">
       <Field
         id="svc-form"
         label="Intake form (optional)"
-        helper="No intake form is assigned to this service. Clients won't be asked extra questions for it."
+        helper="Clients booking this service are asked to complete this form before check-in. A required form blocks check-in until it is submitted."
       >
-        <Select id="svc-form" disabled>
-          <option value="">No intake form assigned</option>
+        <Select
+          id="svc-form"
+          value={selectedId}
+          disabled={readOnly || !onIntakeFormChange}
+          data-testid="svc-intake-form"
+          onChange={(event) => onIntakeFormChange?.(event.target.value)}
+        >
+          <option value="">No intake form</option>
+          {options.map((form) => (
+            <option key={form.id} value={form.id}>
+              {form.name}
+              {form.isRequired ? ' (required)' : ''}
+            </option>
+          ))}
         </Select>
       </Field>
       <p className="text-sm text-text-secondary">
         {readOnly
-          ? 'This service has no intake form.'
-          : 'Assigning an intake form arrives with client forms.'}
+          ? selectedName
+            ? `This service's intake form is ${selectedName}.`
+            : 'This service has no intake form.'
+          : selectedName
+            ? `Clients booking this service complete “${selectedName}” before check-in.`
+            : 'No intake form is assigned to this service. Clients won\'t be asked extra questions for it.'}
       </p>
     </div>
   );

@@ -100,6 +100,12 @@ export interface ServicesPageData {
   currency: string;
 }
 
+export interface IntakeFormOption {
+  id: string;
+  name: string;
+  isRequired: boolean;
+}
+
 export interface ServiceEditorData {
   /** Null only for the 'new' sentinel (create mode). */
   service: ServiceRecord | null;
@@ -112,6 +118,8 @@ export interface ServiceEditorData {
   addons: AddonRecord[];
   addonLinks: ServiceAddonLink[];
   currency: string;
+  /** Additive (Phase 7 F4): active intake forms for the Forms tab. */
+  forms?: IntakeFormOption[];
 }
 
 export interface CategoriesPageData {

@@ -13,6 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
 } from '@/components/ui/dialog';
+import { CopyField } from '@/components/ui/copy-field';
 import { Field } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,7 @@ import {
   confirmAppointmentAction,
   getAppointmentTransitionsAction,
   getMemberAvailabilityAction,
+  issueManageTokenAction,
   markNoShowAppointmentAction,
   moveAppointmentAction,
   setAppointmentNotesAction,
@@ -115,6 +117,8 @@ export interface AppointmentDrawerDataView {
     status: string;
     startAt: string;
   }>;
+  /** Additive (Phase 7 F4): tenant public slug for the form resend link. */
+  slug?: string;
 }
 
 interface AvailableTransition {
@@ -215,6 +219,11 @@ export function AppointmentDrawer({
   const [reasonText, setReasonText] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  // Form resend (Phase 7 F4): fresh manage token → copyable form link.
+  const [formResendOpen, setFormResendOpen] = useState(false);
+  const [formLink, setFormLink] = useState<string | null>(null);
+  const [formLinkError, setFormLinkError] = useState<string | null>(null);
+  const [issuingFormLink, setIssuingFormLink] = useState(false);
 
   const [addServiceId, setAddServiceId] = useState('');
   const [rescheduleDate, setRescheduleDate] = useState(
@@ -331,6 +340,26 @@ export function AppointmentDrawer({
       return `Available from ${timeLabel(transition.availableFrom, tz)}`;
     }
     return 'Not available yet';
+  }
+
+  async function openFormResend() {
+    setFormResendOpen(true);
+    setFormLink(null);
+    setFormLinkError(null);
+    if (!data.slug) {
+      setFormLinkError('This workspace link is unavailable.');
+      return;
+    }
+    setIssuingFormLink(true);
+    const result = await issueManageTokenAction({ appointmentId: appointment.id });
+    setIssuingFormLink(false);
+    if (!result.ok) {
+      setFormLinkError(result.message);
+      return;
+    }
+    setFormLink(
+      `${window.location.origin}/b/${data.slug}/manage/${result.data.token}/form`,
+    );
   }
 
   async function saveInternalNote() {
@@ -542,6 +571,21 @@ export function AppointmentDrawer({
             {TRANSITION_LABEL[t.to]}: {blockedTitle(t)}
           </p>
         ))}
+      {transitions?.some(
+        (t) => t.to === 'in_progress' && t.blockedReason === 'Form outstanding',
+      ) ? (
+        <div className="px-4 pt-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-testid="drawer-send-form-again"
+            onClick={() => void openFormResend()}
+          >
+            Send the form again
+          </Button>
+        </div>
+      ) : null}
 
       <div className="px-4 pt-3">
         {error ? <Alert variant="danger">{error}</Alert> : null}
@@ -936,6 +980,48 @@ export function AppointmentDrawer({
               }}
             >
               Cancel appointment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={formResendOpen}
+        onOpenChange={(open) => {
+          setFormResendOpen(open);
+          if (!open) {
+            setFormLink(null);
+            setFormLinkError(null);
+          }
+        }}
+      >
+        <DialogContent size="sm" hideClose>
+          <DialogHeader
+            title="Send the form again"
+            description="Share this link with the client by any channel. It opens their intake form for this appointment."
+          />
+          <div data-testid="form-resend-dialog" className="flex flex-col gap-3">
+            {formLinkError ? (
+              <Alert variant="danger">{formLinkError}</Alert>
+            ) : null}
+            {issuingFormLink && !formLink ? (
+              <p className="text-sm text-text-secondary">Preparing the link…</p>
+            ) : null}
+            {formLink ? (
+              <CopyField
+                id="drawer-form-link"
+                label="Form link"
+                value={formLink}
+              />
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setFormResendOpen(false)}
+            >
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>

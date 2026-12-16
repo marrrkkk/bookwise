@@ -74,6 +74,10 @@ export interface ServiceEditorProps {
   archiveServiceAction: (
     raw: unknown,
   ) => Promise<ActionResult<{ serviceId: string }>>;
+  /** Phase 7 F4: Forms tab attach, called on save only when changed. */
+  attachIntakeFormAction?: (
+    raw: unknown,
+  ) => Promise<ActionResult<{ serviceId: string }>>;
 }
 
 export function ServiceEditor(props: ServiceEditorProps) {
@@ -92,6 +96,13 @@ export function ServiceEditor(props: ServiceEditorProps) {
     values: ServiceEditorValues;
   } | null>(null);
   const [archiving, setArchiving] = useState(false);
+  // Forms tab (F4): local select state beside RHF; attached on save
+  // only when it differs from the loaded service's intake form.
+  const initialIntakeFormId = data.service?.intakeFormId ?? null;
+  const [intakeFormId, setIntakeFormId] = useState<string>(
+    initialIntakeFormId ?? '',
+  );
+  const intakeChanged = (intakeFormId || null) !== initialIntakeFormId;
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   const defaults = defaultsFromData(data);
@@ -122,6 +133,9 @@ export function ServiceEditor(props: ServiceEditorProps) {
     servicePriceMajor: data.service
       ? toMajorString(data.service.priceMinorUnits, data.currency)
       : 'the service price',
+    forms: data.forms ?? [],
+    intakeFormId,
+    onIntakeFormChange: setIntakeFormId,
   };
 
   function linkFailure(result: ActionResult<unknown>): string | null {
@@ -210,6 +224,18 @@ export function ServiceEditor(props: ServiceEditorProps) {
       setFormError(linkError);
       router.refresh();
       return;
+    }
+    // Forms tab (F4): attach/detach only when the select changed.
+    if (props.attachIntakeFormAction && intakeChanged) {
+      const attached = await props.attachIntakeFormAction({
+        serviceId: id,
+        formId: intakeFormId === '' ? null : intakeFormId,
+      });
+      if (!attached.ok) {
+        setFormError(attached.message);
+        router.refresh();
+        return;
+      }
     }
     reset(values);
     setSuccess(
@@ -342,7 +368,7 @@ export function ServiceEditor(props: ServiceEditorProps) {
         </TabsContent>
       </Tabs>
 
-      {!readOnly && isDirty ? (
+      {!readOnly && (isDirty || intakeChanged) ? (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-border-default bg-bg-surface px-4 py-3 shadow-md">
           <p className="flex-1 text-sm font-medium text-text-primary">
             Unsaved changes
@@ -351,7 +377,10 @@ export function ServiceEditor(props: ServiceEditorProps) {
             type="button"
             variant="secondary"
             disabled={pending}
-            onClick={() => reset()}
+            onClick={() => {
+              reset();
+              setIntakeFormId(initialIntakeFormId ?? '');
+            }}
           >
             Discard
           </Button>

@@ -9,6 +9,7 @@ import {
   setServiceStaffAction,
   updateServiceAction,
 } from '@/lib/actions/catalog';
+import { attachIntakeFormAction } from '@/lib/actions/forms';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -73,6 +74,7 @@ export default async function ServiceEditorPage({
     addons: loaded.addons ?? [],
     addonLinks: loaded.addonLinks ?? [],
     currency: loaded.currency ?? '',
+    forms: loaded.forms ?? [],
   };
 
   if (!isNew && !data.service) {
@@ -117,6 +119,7 @@ export default async function ServiceEditorPage({
         setServiceAddonsAction={setServiceAddonsAction}
         previewServiceChangeAction={previewServiceChangeAction}
         archiveServiceAction={archiveServiceAction}
+        attachIntakeFormAction={attachIntakeFormAction}
       />
     </div>
   );

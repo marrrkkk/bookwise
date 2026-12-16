@@ -1,4 +1,5 @@
 import {
+  getFormByTokenHandler,
   loadPublicBookingData,
   previewManageHandler,
 } from '@/lib/actions/booking-handlers';
@@ -13,11 +14,16 @@ export default async function ManagePage({
   params: Promise<{ slug: string; token: string }>;
 }) {
   const { slug, token } = await params;
-  const [preview, data] = await Promise.all([
+  const [preview, data, formData] = await Promise.all([
     previewManageHandler({}, { token }).catch(() => null),
     loadPublicBookingData({}, slug).catch(() => null),
+    // Additive (F4): the required-form outstanding flag drives the
+    // 'Complete your intake form' link; any failure reads as no link.
+    getFormByTokenHandler({}, { token }).catch(() => null),
   ]);
   const initial = preview && preview.ok ? preview.data : null;
+  const hasFormOutstanding =
+    formData?.ok === true ? formData.data.hasOutstanding : false;
 
   const staffNameById: Record<string, string> = {};
   const locationById: Record<string, { name: string; address: string | null }> =
@@ -44,6 +50,7 @@ export default async function ManagePage({
       currency={data?.tenant.currency ?? 'USD'}
       staffNameById={staffNameById}
       locationById={locationById}
+      hasFormOutstanding={hasFormOutstanding}
     />
   );
 }

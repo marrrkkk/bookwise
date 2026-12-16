@@ -1687,6 +1687,9 @@ export async function loadServiceEditorData(
       staffAssignments: await listServiceStaffAssignments(tenantCtx, serviceId),
       locations,
       resourcesByLocation,
+      // Additive (Phase 7 F4): active intake forms for the editor's
+      // Forms tab attach select (listForms excludes archived).
+      forms: await listForms(tenantCtx),
     };
   });
 }
@@ -3610,6 +3613,9 @@ export interface AppointmentDrawerData {
     status: string;
     startAt: string;
   }>;
+  // Additive (Phase 7 F4): the tenant's public slug, for building the
+  // /b/{slug}/manage/{token}/form resend link in the drawer.
+  slug: string;
 }
 
 export async function loadAppointmentDrawerData(
@@ -3648,12 +3654,14 @@ export async function loadAppointmentDrawerData(
              a.series_id::text as series_id,
              ${phase6Iso('a.created_at', 'created_at')},
              a.rescheduled_from_id::text as rescheduled_from_id,
+             t.slug as tenant_slug,
              c.first_name as client_first_name,
              c.last_name as client_last_name,
              c.email::text as client_email, c.phone as client_phone,
              c.is_blocked as client_is_blocked
         from public.appointments a
         join public.clients c on c.id = a.client_id
+        join public.tenants t on t.id = a.tenant_id
         left join public.staff_profiles sp on sp.id = a.staff_profile_id
         left join public.members m on m.id = sp.member_id
         left join public.locations l on l.id = a.location_id
@@ -3689,6 +3697,7 @@ export async function loadAppointmentDrawerData(
       client_last_name: string | null;
       client_email: string | null;
       client_phone: string | null;
+      tenant_slug: string;
       client_is_blocked: boolean;
     }>;
     const row = rows[0];
@@ -3787,6 +3796,7 @@ export async function loadAppointmentDrawerData(
       },
       attendees,
       chain: chainReversed.reverse(),
+      slug: row.tenant_slug,
     };
   });
 }

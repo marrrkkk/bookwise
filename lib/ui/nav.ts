@@ -12,10 +12,10 @@
 // settings:read) — own-account roles reach /app/settings/account only.
 //
 // `available` is the Phase-3 honesty flag: the table carries the full
-// §3.1 destination set, but routes land in later phases (calendar 6,
-// clients 7, services 4, sales 9, insights 10). The Phase-3 shell
-// renders only `available` destinations (team, settings) — no
-// disabled-looking dead links. T-C flips flags as routes land.
+// §3.1 destination set, but routes land in later phases (sales 9,
+// insights 10 still pending). The shell renders only `available`
+// destinations — no disabled-looking dead links. Phases flip flags
+// as routes land (clients flipped in Phase 7).
 //
 // Role type comes from the canonical capabilities leaf (permissions.ts);
 // primary actions are ABSENT (not disabled) for readonly visibility
@@ -96,7 +96,7 @@ export const DESTINATIONS: readonly Destination[] = [
       front_desk: 'full',
       readonly: 'readonly',
     },
-    available: false,
+    available: true,
   },
   {
     id: 'services',

@@ -14,8 +14,10 @@ import {
 } from '@/lib/domain/booking/errors';
 import { getFormWithFields } from '@/lib/domain/forms/forms';
 import {
+  getAppointmentSubmission,
   hasOutstandingRequiredForm,
   submitFormAnswers,
+  type MaskedSubmission,
 } from '@/lib/domain/forms/submissions';
 import {
   cancelAppointment,
@@ -1045,6 +1047,11 @@ export interface GetFormByTokenData {
     existingSubmissionId: string | null;
     fields: Awaited<ReturnType<typeof getFormWithFields>>['fields'];
   } | null;
+  // Additive (F4): the latest submission for this appointment in
+  // MASKED form (sensitive answers never cross — getAppointment-
+  // Submission replaces them server-side), so the public page can
+  // render the already-submitted summary. Null when none exists.
+  existingSubmission: MaskedSubmission | null;
   appointment: {
     id: string;
     serviceName: string;
@@ -1111,19 +1118,34 @@ export async function getFormByTokenHandler(
       );
       const formId = await intakeFormIdForService(ctx, view.serviceId);
       if (!formId) {
-        return { form: null, appointment, hasOutstanding: outstanding };
+        return {
+          form: null,
+          appointment,
+          hasOutstanding: outstanding,
+          existingSubmission: null,
+        };
       }
       let form: Awaited<ReturnType<typeof getFormWithFields>> | null = null;
       try {
         form = await getFormWithFields(ctx, formId);
       } catch (error) {
         if (error instanceof BookingError && error.code === 'NOT_FOUND') {
-          return { form: null, appointment, hasOutstanding: outstanding };
+          return {
+            form: null,
+            appointment,
+            hasOutstanding: outstanding,
+            existingSubmission: null,
+          };
         }
         throw error;
       }
       if (!form || form.archivedAt !== null) {
-        return { form: null, appointment, hasOutstanding: outstanding };
+        return {
+          form: null,
+          appointment,
+          hasOutstanding: outstanding,
+          existingSubmission: null,
+        };
       }
       const existingRows = (await ctx.db.execute(sql`
         select id::text as id
@@ -1133,6 +1155,9 @@ export async function getFormByTokenHandler(
          order by submitted_at desc, id desc
          limit 1
       `)) as unknown as Array<{ id: string }>;
+      const masked = existingRows[0]
+        ? await getAppointmentSubmission(ctx, view.appointmentId)
+        : null;
       return {
         form: {
           id: form.id,
@@ -1144,6 +1169,8 @@ export async function getFormByTokenHandler(
         },
         appointment,
         hasOutstanding: outstanding,
+        existingSubmission:
+          masked && masked.formId === formId ? masked : null,
       };
     });
     if (!data) {

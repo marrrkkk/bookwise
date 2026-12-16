@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { Temporal } from 'temporal-polyfill';
-import { previewManageAction } from '@/lib/actions/booking';
+import {
+  getFormByTokenAction,
+  previewManageAction,
+} from '@/lib/actions/booking';
 import type { PreviewManageData } from '@/lib/actions/booking-handlers';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
@@ -88,6 +91,9 @@ export function ConfirmationClient({
   const [view, setView] = useState<PreviewManageData | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Additive (F4): required intake form still outstanding for this
+  // booking (token-derived, only knowable client-side here).
+  const [hasFormOutstanding, setHasFormOutstanding] = useState(false);
 
   useEffect(() => {
     let stored: string | null = null;
@@ -103,6 +109,10 @@ export function ConfirmationClient({
     setToken(stored);
     let cancelled = false;
     void (async () => {
+      const formResult = await getFormByTokenAction({ token: stored });
+      if (!cancelled && formResult.ok) {
+        setHasFormOutstanding(formResult.data.hasOutstanding);
+      }
       const result = await previewManageAction({ token: stored });
       if (cancelled) {
         return;
@@ -222,6 +232,16 @@ export function ConfirmationClient({
               <Button asChild variant="secondary">
                 <a href={`/b/${slug}/manage/${encodeURIComponent(token)}`}>
                   Manage booking
+                </a>
+              </Button>
+            ) : null}
+            {token && hasFormOutstanding ? (
+              <Button asChild>
+                <a
+                  href={`/b/${slug}/manage/${encodeURIComponent(token)}/form`}
+                  data-testid="confirmation-form-link"
+                >
+                  Complete your intake form
                 </a>
               </Button>
             ) : null}

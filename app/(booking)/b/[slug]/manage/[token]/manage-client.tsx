@@ -82,6 +82,8 @@ export interface ManageClientProps {
   currency: string;
   staffNameById: Record<string, string>;
   locationById: Record<string, { name: string; address: string | null }>;
+  /** Additive (F4): server-flagged required form still outstanding. */
+  hasFormOutstanding?: boolean;
 }
 
 export function ManageClient({
@@ -91,6 +93,7 @@ export function ManageClient({
   currency,
   staffNameById,
   locationById,
+  hasFormOutstanding = false,
 }: ManageClientProps) {
   const [view, setView] = useState<PreviewManageData | null>(initial);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -257,6 +260,25 @@ export function ManageClient({
               {formatMoney(view.priceMinor, currency)} at the visit
             </p>
           </div>
+
+          {hasFormOutstanding && !isCancelled ? (
+            <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-bg-surface p-4">
+              <p className="text-sm font-semibold text-text-primary">
+                Complete your intake form
+              </p>
+              <p className="text-sm text-text-secondary">
+                This service asks a few questions before your visit. It takes a
+                minute and check-in will be ready when you arrive.
+              </p>
+              <div>
+                <Button asChild variant="secondary">
+                  <a href="./form" data-testid="manage-form-link">
+                    Complete your intake form
+                  </a>
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           {view.freeUntil ? (
             <div className="flex flex-col gap-1">
