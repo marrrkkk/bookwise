@@ -13,21 +13,15 @@ export function escapeCsvCell(value: CsvCell): string {
     return '';
   }
   const text = String(value);
-  return /[",\r\n]/.test(text)
-    ? `"${text.replace(/"/g, '""')}"`
-    : text;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 // One header row + data rows, BOM-prefixed, every line CRLF-terminated
 // (including the last, per RFC 4180's line-break rule).
-export function toCsv(
-  headers: string[],
-  rows: Array<Array<CsvCell>>,
-): string {
-  const lines = [
-    headers,
-    ...rows,
-  ].map((cells) => cells.map((cell) => escapeCsvCell(cell)).join(','));
+export function toCsv(headers: string[], rows: Array<Array<CsvCell>>): string {
+  const lines = [headers, ...rows].map((cells) =>
+    cells.map((cell) => escapeCsvCell(cell)).join(','),
+  );
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 

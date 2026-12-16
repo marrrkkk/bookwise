@@ -235,7 +235,11 @@ function validateLiteralParams(params: readonly (string | null)[]): void {
   if (!toISO || !PLAIN_DATE_RE.test(toISO)) {
     throw new RangeError('runMetricSql: $3 must be a plain date');
   }
-  if (locationId !== null && locationId !== undefined && !UUID_RE.test(locationId)) {
+  if (
+    locationId !== null &&
+    locationId !== undefined &&
+    !UUID_RE.test(locationId)
+  ) {
     throw new RangeError('runMetricSql: $4 must be a location uuid or null');
   }
 }
@@ -247,9 +251,9 @@ export async function runMetricSql(
 ): Promise<Array<Record<string, unknown>>> {
   const client = findUnsafeClient(ctx.db);
   if (client) {
-    const rows = (await client.unsafe(fragment, [
-      ...params,
-    ])) as Array<Record<string, unknown>>;
+    const rows = (await client.unsafe(fragment, [...params])) as Array<
+      Record<string, unknown>
+    >;
     return [...rows];
   }
   // Fallback (see header): inline validated literals, highest $n first
@@ -260,9 +264,9 @@ export async function runMetricSql(
   for (let index = params.length; index >= 1; index -= 1) {
     text = text.split(`$${index}`).join(sqlLiteral(params[index - 1] ?? null));
   }
-  const rows = (await ctx.db.execute(
-    sql.raw(text),
-  )) as unknown as Array<Record<string, unknown>>;
+  const rows = (await ctx.db.execute(sql.raw(text))) as unknown as Array<
+    Record<string, unknown>
+  >;
   return [...rows];
 }
 
@@ -277,8 +281,7 @@ export async function runMetricValue(
   metricId: string,
   range: ReportRange,
 ): Promise<number | null> {
-  const fragment =
-    METRIC_SQL[metricId] ?? METRIC_SQL[metricId.toLowerCase()];
+  const fragment = METRIC_SQL[metricId] ?? METRIC_SQL[metricId.toLowerCase()];
   if (!fragment) {
     return null;
   }

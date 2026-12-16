@@ -163,7 +163,8 @@ export async function getFunnel(
   const viewed = counts.get('page_viewed') ?? 0;
   const steps: FunnelStep[] = FUNNEL_STEPS.map((step, index) => {
     const count = counts.get(step.kind) ?? 0;
-    const previous = index > 0 ? (counts.get(FUNNEL_STEPS[index - 1]?.kind ?? '') ?? 0) : 0;
+    const previous =
+      index > 0 ? (counts.get(FUNNEL_STEPS[index - 1]?.kind ?? '') ?? 0) : 0;
     return {
       kind: step.kind,
       label: step.label,

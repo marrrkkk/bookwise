@@ -131,9 +131,12 @@ function medianIntervalDays(dates: readonly string[]): number | null {
   const gaps: number[] = [];
   for (let index = 1; index < dates.length; index += 1) {
     gaps.push(
-      plainDate(dates[index] as string).since(plainDate(dates[index - 1] as string), {
-        largestUnit: 'days',
-      }).days,
+      plainDate(dates[index] as string).since(
+        plainDate(dates[index - 1] as string),
+        {
+          largestUnit: 'days',
+        },
+      ).days,
     );
   }
   gaps.sort((a, b) => a - b);
@@ -177,7 +180,9 @@ function cohortIncomplete(
   windowDays: 30 | 60 | 90,
 ): boolean {
   const cohortStart = Temporal.PlainDate.from(`${cohortMonth}-01`);
-  const age = plainDate(todayISO).since(cohortStart, { largestUnit: 'days' }).days;
+  const age = plainDate(todayISO).since(cohortStart, {
+    largestUnit: 'days',
+  }).days;
   return age < windowDays;
 }
 
@@ -187,10 +192,7 @@ function buildCohorts(
 ): CohortRow[] {
   const today = plainDate(todayISO);
   // Last 12 cohort months including the current one.
-  const earliest = today
-    .with({ day: 1 })
-    .subtract({ months: 11 })
-    .toString();
+  const earliest = today.with({ day: 1 }).subtract({ months: 11 }).toString();
   const byMonth = new Map<string, ClientVisits[]>();
   for (const client of visits) {
     const first = client.dates[0];

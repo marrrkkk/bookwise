@@ -222,8 +222,7 @@ async function baseSlice(
     const total = num(row.total_text);
     return {
       bucketISO: row.bucket_text,
-      label:
-        row.label ?? (opts.splitBy === 'staff' ? 'Unassigned' : null),
+      label: row.label ?? (opts.splitBy === 'staff' ? 'Unassigned' : null),
       totalMinor: total,
       visits: num(row.visits),
       refundsMinor: refunds,
@@ -280,9 +279,7 @@ async function mvSlice(
   `)) as unknown as BucketRow[];
   return rows.map((row) => ({
     bucketISO: row.bucket_text,
-    label:
-      row.label ??
-      (opts.splitBy === 'staff' ? 'Unassigned' : null),
+    label: row.label ?? (opts.splitBy === 'staff' ? 'Unassigned' : null),
     totalMinor: num(row.total_text),
     visits: num(row.visits),
     refundsMinor: null,
@@ -290,9 +287,7 @@ async function mvSlice(
   }));
 }
 
-function mergePoints(
-  slices: RevenueSeriesPoint[][],
-): RevenueSeriesPoint[] {
+function mergePoints(slices: RevenueSeriesPoint[][]): RevenueSeriesPoint[] {
   const merged = new Map<string, RevenueSeriesPoint>();
   for (const slice of slices) {
     for (const point of slice) {
@@ -306,8 +301,7 @@ function mergePoints(
       existing.visits += point.visits;
       if (existing.refundsMinor !== null && point.refundsMinor !== null) {
         existing.refundsMinor += point.refundsMinor;
-        existing.netMinor =
-          (existing.netMinor ?? 0) + (point.netMinor ?? 0);
+        existing.netMinor = (existing.netMinor ?? 0) + (point.netMinor ?? 0);
       } else {
         existing.refundsMinor = null;
         existing.netMinor = null;
@@ -354,7 +348,9 @@ export async function getRevenueSeries(
     const today = todayInZone(meta.asOfISO, meta.timezone);
     const slices: RevenueSeriesPoint[][] = [];
     // MV for [from, min(toExcl, today)); live base slice from today on.
-    if (Temporal.PlainDate.compare(plainDate(range.fromISO), plainDate(today)) < 0) {
+    if (
+      Temporal.PlainDate.compare(plainDate(range.fromISO), plainDate(today)) < 0
+    ) {
       const mvToExcl =
         Temporal.PlainDate.compare(plainDate(toExcl), plainDate(today)) < 0
           ? toExcl
@@ -380,7 +376,8 @@ export async function getRevenueSeries(
     }
     if (Temporal.PlainDate.compare(plainDate(today), plainDate(toExcl)) < 0) {
       const liveFrom =
-        Temporal.PlainDate.compare(plainDate(range.fromISO), plainDate(today)) > 0
+        Temporal.PlainDate.compare(plainDate(range.fromISO), plainDate(today)) >
+        0
           ? range.fromISO
           : today;
       slices.push(
@@ -393,7 +390,12 @@ export async function getRevenueSeries(
       );
     }
     points = mergePoints(slices);
-    source = slices.length > 1 ? 'mixed' : slices.length === 1 && range.fromISO < today ? 'mv_visits_daily' : 'visits';
+    source =
+      slices.length > 1
+        ? 'mixed'
+        : slices.length === 1 && range.fromISO < today
+          ? 'mv_visits_daily'
+          : 'visits';
   }
 
   return {
@@ -407,4 +409,3 @@ export async function getRevenueSeries(
     points,
   };
 }
-

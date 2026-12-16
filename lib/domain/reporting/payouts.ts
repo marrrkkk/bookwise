@@ -29,10 +29,7 @@ import {
 // for the location, mirroring the shift report.
 
 export type PayoutGroupStatus =
-  | 'unpaid'
-  | 'unverified'
-  | 'matched'
-  | 'mismatch';
+  'unpaid' | 'unverified' | 'matched' | 'mismatch';
 
 export interface PayoutGroupRow {
   payoutId: string | null;

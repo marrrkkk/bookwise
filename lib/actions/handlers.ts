@@ -6644,9 +6644,7 @@ export async function loadInsightsHandler(
 export async function exportReportHandler(
   deps: LoaderDeps = {},
   raw: unknown,
-): Promise<
-  ActionResult<{ csv: string; filename: string; rowCount: number }>
-> {
+): Promise<ActionResult<{ csv: string; filename: string; rowCount: number }>> {
   return runAction(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
     requireCapability(ctx, 'insights:read');

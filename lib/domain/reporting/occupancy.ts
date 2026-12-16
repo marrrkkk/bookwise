@@ -68,7 +68,11 @@ interface AvailabilityPayload {
   locations: PayloadLocation[];
   rules: PayloadRule[];
   overrides: PayloadOverride[];
-  time_off: Array<{ staff_profile_id: string; start_at: string; end_at: string }>;
+  time_off: Array<{
+    staff_profile_id: string;
+    start_at: string;
+    end_at: string;
+  }>;
 }
 
 function instantNs(instantISO: string): bigint {
@@ -170,7 +174,10 @@ function subtractTimeOff(
   const result: Array<{ startInstant: string; endInstant: string }> = [];
   for (const win of windows) {
     let segments = [
-      { startNs: instantNs(win.startInstant), endNs: instantNs(win.endInstant) },
+      {
+        startNs: instantNs(win.startInstant),
+        endNs: instantNs(win.endInstant),
+      },
     ];
     for (const cut of cutRanges) {
       const next: Array<{ startNs: bigint; endNs: bigint }> = [];
@@ -190,8 +197,12 @@ function subtractTimeOff(
     }
     for (const segment of segments) {
       result.push({
-        startInstant: Temporal.Instant.fromEpochNanoseconds(segment.startNs).toString(),
-        endInstant: Temporal.Instant.fromEpochNanoseconds(segment.endNs).toString(),
+        startInstant: Temporal.Instant.fromEpochNanoseconds(
+          segment.startNs,
+        ).toString(),
+        endInstant: Temporal.Instant.fromEpochNanoseconds(
+          segment.endNs,
+        ).toString(),
       });
     }
   }
@@ -324,9 +335,8 @@ export async function loadAvailableMinutes(
           baseRanges = overrideWallRanges(override.blocks);
         } else {
           baseRanges =
-            rulesByStaffWeekday.get(
-              `${staffId}|${location.id}|${weekday}`,
-            ) ?? [];
+            rulesByStaffWeekday.get(`${staffId}|${location.id}|${weekday}`) ??
+            [];
         }
         if (baseRanges.length === 0) continue;
         const intersected = intersectWallRanges(locRanges, baseRanges);
@@ -507,35 +517,30 @@ export async function getOccupancyHeatmap(
     cell.availableMinutes += minutes;
   }
 
-  const staff: OccupancyStaffRow[] = [...staffIds]
-    .sort()
-    .map((staffId) => {
-      const cells = [...(cellsByStaff.get(staffId)?.values() ?? [])]
-        .sort((a, b) => a.dow - b.dow || a.hour - b.hour)
-        .map((cell) => ({
-          ...cell,
-          occupancyBps: bpsOf(cell.bookedMinutes, cell.availableMinutes),
-          utilisationBps: bpsOf(
-            cell.occupiedMinutes,
-            cell.availableMinutes,
-          ),
-        }));
-      const bookedTotals = bookedByStaff.get(staffId) ?? {
-        booked: 0,
-        occupied: 0,
-      };
-      const availableMinutes = available.totalByStaff.get(staffId) ?? 0;
-      return {
-        staffProfileId: staffId,
-        label: labels.get(staffId) ?? 'Unassigned',
-        availableMinutes,
-        bookedMinutes: bookedTotals.booked,
-        occupiedMinutes: bookedTotals.occupied,
-        occupancyBps: bpsOf(bookedTotals.booked, availableMinutes),
-        utilisationBps: bpsOf(bookedTotals.occupied, availableMinutes),
-        cells,
-      };
-    });
+  const staff: OccupancyStaffRow[] = [...staffIds].sort().map((staffId) => {
+    const cells = [...(cellsByStaff.get(staffId)?.values() ?? [])]
+      .sort((a, b) => a.dow - b.dow || a.hour - b.hour)
+      .map((cell) => ({
+        ...cell,
+        occupancyBps: bpsOf(cell.bookedMinutes, cell.availableMinutes),
+        utilisationBps: bpsOf(cell.occupiedMinutes, cell.availableMinutes),
+      }));
+    const bookedTotals = bookedByStaff.get(staffId) ?? {
+      booked: 0,
+      occupied: 0,
+    };
+    const availableMinutes = available.totalByStaff.get(staffId) ?? 0;
+    return {
+      staffProfileId: staffId,
+      label: labels.get(staffId) ?? 'Unassigned',
+      availableMinutes,
+      bookedMinutes: bookedTotals.booked,
+      occupiedMinutes: bookedTotals.occupied,
+      occupancyBps: bpsOf(bookedTotals.booked, availableMinutes),
+      utilisationBps: bpsOf(bookedTotals.occupied, availableMinutes),
+      cells,
+    };
+  });
 
   return {
     asOfISO: meta.asOfISO,

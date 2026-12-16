@@ -239,10 +239,7 @@ async function kpiForRange(
     kpi.cancelled,
     kpi.completed + kpi.cancelled + kpi.noShows,
   );
-  kpi.averageVisitValueMinor = roundAverage(
-    kpi.revenueMinor,
-    kpi.visitCount,
-  );
+  kpi.averageVisitValueMinor = roundAverage(kpi.revenueMinor, kpi.visitCount);
   return kpi;
 }
 

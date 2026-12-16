@@ -1,9 +1,6 @@
 'use server';
 
-import {
-  exportReportHandler,
-  loadInsightsHandler,
-} from './handlers';
+import { exportReportHandler, loadInsightsHandler } from './handlers';
 
 // Thin reporting wrappers over the handler cores in ./handlers.ts.
 // Insights pages read through loadInsightsData server-side (house
