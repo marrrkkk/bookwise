@@ -401,13 +401,17 @@ describe('phase 8 schema (0034/0035/0036)', () => {
 
       // Refusals run as authenticated (withTenant): sqlDirect is the
       // postgres superuser, which 0037 deliberately bypasses.
-      const ownerMemberId = await makeMember(
-        world.tenantId,
-        'owner',
-        randomUUID(),
-      );
+      const ownerUser = randomUUID();
+      const ownerMemberId = await makeMember(world.tenantId, 'owner', ownerUser);
+      const ownerInput = {
+        tenantId: world.tenantId,
+        memberId: ownerMemberId,
+        role: 'owner' as const,
+        actorType: 'member' as const,
+        userId: ownerUser,
+      };
       const payloadErr = await captureError(() =>
-        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+        withTenant(ownerInput, async (ctx) => {
           await ctx.db.execute(sql`
             update public.outbox_events set payload = ${JSON.stringify({ tampered: true })}::jsonb
             where id = ${id}
@@ -417,7 +421,7 @@ describe('phase 8 schema (0034/0035/0036)', () => {
       expect(payloadErr.code).toBe('23514');
 
       const typeErr = await captureError(() =>
-        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+        withTenant(ownerInput, async (ctx) => {
           await ctx.db.execute(sql`
             update public.outbox_events set type = 'appointment.cancelled'
             where id = ${id}
@@ -442,7 +446,7 @@ describe('phase 8 schema (0034/0035/0036)', () => {
       expect(after?.attempts).toBe(1);
 
       const deleteErr = await captureError(() =>
-        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+        withTenant(ownerInput, async (ctx) => {
           await ctx.db.execute(sql`
             delete from public.outbox_events where id = ${id}
           `);
