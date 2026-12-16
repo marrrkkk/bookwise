@@ -10,7 +10,7 @@ import type { BookingContext } from './context';
 import { asTenantContext } from './context';
 import { BookingError, pgErrorMessage, pgSqlState } from './errors';
 import { emitOutbox } from '@/lib/jobs/enqueue';
-import { resolvePolicy } from './policy';
+import { buildPolicyAgreement, loadPolicyVersionById, resolvePolicy } from './policy';
 
 // The booking transaction (workflow §6.4, Ruling 3/6/9/11): idempotent
 // replay → guest/deposit gates (no writes) → staff row lock → assert →
@@ -58,9 +58,38 @@ export type SubmitResult =
       timezone: string;
       dstAmbiguous: boolean;
     }
+  // Phase 9 save_card: the appointment exists as 'pending' until the
+  // SetupIntent webhook confirms it (see payments/bookingPayment).
+  | {
+      outcome: 'pending';
+      appointmentId: string;
+      staffProfileId: string;
+      startAt: string;
+      endAt: string;
+      timezone: string;
+      dstAmbiguous: boolean;
+    }
   | { outcome: 'payment_required' }
   | { outcome: 'class_full' }
   | { outcome: 'guest_booking_disabled' };
+
+// Phase 9 payment orchestration opts (server-decided in the handler,
+// never client-supplied). 'standard' is the Phase 5 path byte-for-byte:
+// deposit gate applies, snapshot carries no payment fields, insert is
+// 'confirmed'. 'charge_now_confirmed' bypasses the deposit gate (the
+// webhook already proved the PaymentIntent succeeded) and snapshots
+// paymentMode + depositAmountMinor. 'save_card_pending' bypasses the
+// gate, inserts 'pending', and snapshots paymentMode + the consent hash.
+export interface SubmitBookingOptions {
+  paymentMode?: 'standard' | 'charge_now_confirmed' | 'save_card_pending';
+  depositAmountMinor?: number;
+  paymentModeLabel?: string;
+  cardConsentText?: string;
+  // charge_now consume path: the policy version frozen into the payment
+  // session at creation (plan Ruling 5), so a policy edit inside the
+  // hold window cannot change the terms this booking snapshot records.
+  policyVersionId?: string;
+}
 
 // timestamptz → ISO instant text. `expr` is only ever an internal column
 // literal ('start_at', 'now()', …) from this file, never caller input.
@@ -140,6 +169,7 @@ async function requiredResourceIds(
 export async function submitBooking(
   ctx: BookingContext,
   payload: SubmitBookingPayload,
+  opts: SubmitBookingOptions = {},
 ): Promise<SubmitResult> {
   if (!payload.idempotencyKey?.trim()) {
     throw new BookingError('VALIDATION', 'An idempotency key is required.');
@@ -151,6 +181,7 @@ export async function submitBooking(
   // before any gate below can refuse a retry.
   const replayed = (await ctx.db.execute(sql`
     select id::text as id, staff_profile_id::text as staff_profile_id,
+           status::text as status,
            ${iso('start_at', 'start_at')}, ${iso('end_at', 'end_at')},
            timezone, dst_ambiguous
       from public.appointments
@@ -160,6 +191,7 @@ export async function submitBooking(
   `)) as unknown as Array<{
     id: string;
     staff_profile_id: string;
+    status: string;
     start_at: string;
     end_at: string;
     timezone: string;
@@ -167,6 +199,20 @@ export async function submitBooking(
   }>;
   if (replayed[0]) {
     const row = replayed[0];
+    // A pending replay only reports 'pending' to the save_card path
+    // that created it (it needs a fresh SetupIntent secret); every
+    // other caller keeps the legacy confirmed shape.
+    if (row.status === 'pending' && opts.paymentMode === 'save_card_pending') {
+      return {
+        outcome: 'pending',
+        appointmentId: row.id,
+        staffProfileId: row.staff_profile_id,
+        startAt: row.start_at,
+        endAt: row.end_at,
+        timezone: row.timezone,
+        dstAmbiguous: row.dst_ambiguous,
+      };
+    }
     return {
       outcome: 'confirmed',
       appointmentId: row.id,
@@ -201,7 +247,16 @@ export async function submitBooking(
       'A class session is required to book a class.',
     );
   }
-  if (source === 'public' && service.deposit_mode !== 'none') {
+  // Phase 9: the payment-mode paths have already handled money outside
+  // this transaction (charge_now verified by the consume path,
+  // save_card by the pending + SetupIntent flow), so the Phase 5 gate
+  // only refuses on the standard path.
+  if (
+    source === 'public' &&
+    service.deposit_mode !== 'none' &&
+    opts.paymentMode !== 'charge_now_confirmed' &&
+    opts.paymentMode !== 'save_card_pending'
+  ) {
     return { outcome: 'payment_required' };
   }
   const addonsTotal = await addonTotalMinor(ctx, payload.addonIds ?? []);
@@ -297,16 +352,20 @@ export async function submitBooking(
 
   // (7) Policy version in force now, snapshotted onto the appointment.
   // termsHash is the Ruling-14 rendered hash of the full terms, not the
-  // stored legacy terms_hash (pre-Phase-8 rows keep the old value).
-  const policy = await resolvePolicy(ctx);
-  const agreement = JSON.stringify({
-    policyVersionId: policy.id,
-    termsHash: policy.renderedHash,
-    acceptedAt: policy.db_now,
-    ...(payload.ip?.trim() ? { ip: payload.ip.trim() } : {}),
-    ...(payload.userAgent?.trim()
-      ? { userAgent: payload.userAgent.trim() }
-      : {}),
+  // stored legacy terms_hash (pre-Phase-8 rows keep the old value). The
+  // charge_now consume path passes the version frozen at session
+  // creation; a since-deleted version falls back to the live resolve.
+  const frozenPolicy = opts.policyVersionId
+    ? await loadPolicyVersionById(ctx, opts.policyVersionId)
+    : null;
+  const policy = frozenPolicy ?? (await resolvePolicy(ctx));
+  const agreement = buildPolicyAgreement({
+    policy,
+    ip: payload.ip,
+    userAgent: payload.userAgent,
+    paymentMode: opts.paymentModeLabel,
+    depositAmountMinor: opts.depositAmountMinor,
+    cardConsentText: opts.cardConsentText,
   });
 
   // (8) Insert. Occupied cols are recomputed by the 0025 BEFORE trigger
@@ -332,7 +391,8 @@ export async function submitBooking(
       ${asserted.occupiedStartAt}, ${asserted.occupiedEndAt},
       ${asserted.durationMinutes}, ${service.name},
       ${Number(service.price_minor_text)}, ${addonsTotal},
-      'confirmed', ${source}, ${policy.id}, ${agreement}::jsonb,
+      ${opts.paymentMode === 'save_card_pending' ? 'pending' : 'confirmed'},
+      ${source}, ${policy.id}, ${agreement}::jsonb,
       ${payload.idempotencyKey}, ${payload.note ?? null}
     )
     returning id::text as id
@@ -413,13 +473,23 @@ export async function submitBooking(
 
   // (13) Availability changed for this tenant+service.
   bustAvailabilityCache(ctx.tenantId);
-  return {
-    outcome: 'confirmed',
-    appointmentId,
-    staffProfileId,
-    startAt: asserted.startAt,
-    endAt: asserted.endAt,
-    timezone: asserted.timezone,
-    dstAmbiguous: asserted.dstAmbiguous,
-  };
+  return opts.paymentMode === 'save_card_pending'
+    ? {
+        outcome: 'pending' as const,
+        appointmentId,
+        staffProfileId,
+        startAt: asserted.startAt,
+        endAt: asserted.endAt,
+        timezone: asserted.timezone,
+        dstAmbiguous: asserted.dstAmbiguous,
+      }
+    : {
+        outcome: 'confirmed' as const,
+        appointmentId,
+        staffProfileId,
+        startAt: asserted.startAt,
+        endAt: asserted.endAt,
+        timezone: asserted.timezone,
+        dstAmbiguous: asserted.dstAmbiguous,
+      };
 }

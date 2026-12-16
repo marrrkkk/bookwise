@@ -13,11 +13,16 @@ export interface PeekedClient {
   // Additive superset of {id}: submitBooking refuses blocked clients
   // before asserting the slot, so the flag travels with the peek.
   isBlocked: boolean;
+  // Phase 9 (book-33): a requires_deposit client pays 50% up front
+  // regardless of the service's deposit_mode — the booking handler's
+  // mode decision reads it from the same peek.
+  requiresDeposit: boolean;
 }
 
 interface ClientRow {
   id: string;
   is_blocked: boolean;
+  requires_deposit: boolean;
 }
 
 function lockClause(locked: boolean): SQL {
@@ -30,7 +35,7 @@ async function findClientByEmail(
   locked: boolean,
 ): Promise<PeekedClient | null> {
   const rows = (await ctx.db.execute(sql`
-    select id::text as id, is_blocked
+    select id::text as id, is_blocked, requires_deposit
       from public.clients
      where tenant_id = ${ctx.tenantId}
        and anonymised_at is null
@@ -39,7 +44,13 @@ async function findClientByEmail(
      ${lockClause(locked)}
   `)) as unknown as ClientRow[];
   const row = rows[0];
-  return row ? { id: row.id, isBlocked: row.is_blocked } : null;
+  return row
+    ? {
+        id: row.id,
+        isBlocked: row.is_blocked,
+        requiresDeposit: row.requires_deposit,
+      }
+    : null;
 }
 
 async function findClientByPhone(
@@ -48,7 +59,7 @@ async function findClientByPhone(
   locked: boolean,
 ): Promise<PeekedClient | null> {
   const rows = (await ctx.db.execute(sql`
-    select id::text as id, is_blocked
+    select id::text as id, is_blocked, requires_deposit
       from public.clients
      where tenant_id = ${ctx.tenantId}
        and anonymised_at is null
@@ -57,7 +68,13 @@ async function findClientByPhone(
      ${lockClause(locked)}
   `)) as unknown as ClientRow[];
   const row = rows[0];
-  return row ? { id: row.id, isBlocked: row.is_blocked } : null;
+  return row
+    ? {
+        id: row.id,
+        isBlocked: row.is_blocked,
+        requiresDeposit: row.requires_deposit,
+      }
+    : null;
 }
 
 async function findClient(

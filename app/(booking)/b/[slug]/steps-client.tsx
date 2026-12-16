@@ -5,10 +5,17 @@ import { useRouter } from 'next/navigation';
 import { Temporal } from 'temporal-polyfill';
 import {
   createHoldAction,
+  getBookingPaymentStatusAction,
   getPublicAvailabilityAction,
   submitBookingAction,
 } from '@/lib/actions/booking';
 import type { PublicBookingData } from '@/lib/actions/booking-handlers';
+import type {
+  Stripe as StripeJsInstance,
+  StripeElements,
+  StripePaymentElement,
+} from '@stripe/stripe-js';
+import { mulBps } from '@/lib/domain/money/round';
 import { Avatar, type AvatarColor } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -53,7 +60,25 @@ interface FlowState {
 interface Banner {
   message: string;
   alternatives: string[];
+  // provider_unavailable: resubmitting the same payload reuses the
+  // server-side payment session (new PaymentIntent attempt).
+  retry?: boolean;
 }
+
+// Phase 9 step-4 payment reveal state (shape mirrors the server
+// submit outcomes; set only after the server returns a secret).
+interface PendingPayment {
+  kind: 'charge_now' | 'save_card';
+  clientSecret: string;
+  sessionId?: string;
+  appointmentId?: string;
+  amountMinor?: number;
+}
+
+const PAYMENT_POLL_ATTEMPTS = 10;
+const PAYMENT_POLL_DELAY_MS = 1500;
+const PROVIDER_UNAVAILABLE_COPY =
+  "We couldn't reach the payment provider. Nothing was charged.";
 
 const WEEKDAY_SHORT = [
   'Mon',
@@ -324,9 +349,22 @@ export function StepsClient({
   const [marketing, setMarketing] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [payment, setPayment] = useState<PendingPayment | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
 
   const flowRef = useRef(flow);
   flowRef.current = flow;
+  const paymentRef = useRef<PendingPayment | null>(null);
+  paymentRef.current = payment;
+  // Stripe.js is lazy by contract (Phase 9 Ruling 10): the promise is
+  // created only when a payment UI actually mounts.
+  const stripePromiseRef = useRef<Promise<StripeJsInstance | null> | null>(
+    null,
+  );
+  const elementsRef = useRef<StripeElements | null>(null);
+  const paymentElementRef = useRef<StripePaymentElement | null>(null);
+  const paymentContainerRef = useRef<HTMLDivElement | null>(null);
   const daysKeyRef = useRef(daysFor);
   const holdKeyRef = useRef<string | null>(null);
   const idempotencyRef = useRef<string | null>(null);
@@ -786,6 +824,13 @@ export function StepsClient({
     if (submittingRef.current) {
       return;
     }
+    // Payment revealed: Enter in a field confirms the payment, it
+    // does not resubmit the booking (the server would mint a fresh
+    // PaymentIntent for the same session while this one is mounted).
+    if (paymentRef.current) {
+      void handleConfirmPayment();
+      return;
+    }
     const fieldErrors: Record<string, string> = {};
     const checks: Array<[string, string]> = [
       ['firstName', firstName],
@@ -828,16 +873,59 @@ export function StepsClient({
     setSubmitting(false);
 
     if (result.ok) {
-      idempotencyRef.current = null;
+      const data = result.data;
+      if (data.outcome === 'confirmed') {
+        idempotencyRef.current = null;
+        try {
+          window.sessionStorage.setItem(
+            `bw-manage:${data.appointmentId}`,
+            data.manageToken,
+          );
+        } catch {
+          // Confirmation still renders its no-token minimal state.
+        }
+        router.push(`/b/${slug}/confirmation/${data.appointmentId}`);
+        return;
+      }
+      // Payment outcomes keep idempotencyRef: a decline/provider
+      // retry resubmits the same key and the server reuses the
+      // payment session (fresh PaymentIntent attempt).
+      if (data.outcome === 'payment_required') {
+        setPaymentError(null);
+        if (!data.clientSecret) {
+          // Already consumed server-side: poll to confirmed (+token).
+          void pollPaymentStatus({ sessionId: data.sessionId });
+          return;
+        }
+        revealPayment({
+          kind: 'charge_now',
+          clientSecret: data.clientSecret,
+          sessionId: data.sessionId,
+          amountMinor: data.amountMinor,
+        });
+        return;
+      }
+      // save_card_pending: the manage token arrives with the submit
+      // result (issued in the booking transaction), like a confirmed
+      // booking's — store it before the SetupIntent confirm below.
       try {
         window.sessionStorage.setItem(
-          `bw-manage:${result.data.appointmentId}`,
-          result.data.manageToken,
+          `bw-manage:${data.appointmentId}`,
+          data.manageToken,
         );
       } catch {
         // Confirmation still renders its no-token minimal state.
       }
-      router.push(`/b/${slug}/confirmation/${result.data.appointmentId}`);
+      setPaymentError(null);
+      if (!data.clientSecret) {
+        void pollPaymentStatus({ appointmentId: data.appointmentId });
+        return;
+      }
+      revealPayment({
+        kind: 'save_card',
+        clientSecret: data.clientSecret,
+        appointmentId: data.appointmentId,
+      });
       return;
     }
     if (result.code === 'slot_taken') {
@@ -860,10 +948,222 @@ export function StepsClient({
       focusFirstInvalid(mapped);
       return;
     }
-    // payment_required / class_full / guest_booking_disabled and the
-    // rest surface the handler's own sentence verbatim.
+    if (result.code === 'provider_unavailable') {
+      // Nothing was charged and no appointment was written; Try again
+      // resubmits the same payload (same idempotency key → the server
+      // reuses the payment session with a fresh provider attempt).
+      setBanner({ message: result.message, alternatives: [], retry: true });
+      return;
+    }
+    // payment_required (failure form) / class_full /
+    // guest_booking_disabled and the rest surface the handler's own
+    // sentence verbatim.
     setBanner({ message: result.message, alternatives: [] });
   }
+
+  // --- Step-4 payment reveal (Phase 9) ----------------------------------
+  function revealPayment(next: PendingPayment): void {
+    setPayment(next);
+    setBanner(null);
+    try {
+      // Survives a redirect-based confirmation return: the mount
+      // effect below resumes polling from this marker.
+      window.sessionStorage.setItem(
+        'bw-pending-payment',
+        JSON.stringify({
+          kind: next.kind,
+          ...(next.sessionId ? { sessionId: next.sessionId } : {}),
+          ...(next.appointmentId ? { appointmentId: next.appointmentId } : {}),
+        }),
+      );
+    } catch {
+      // Polling still works in-page; only the redirect resume is lost.
+    }
+  }
+
+  async function pollPaymentStatus(target: {
+    sessionId?: string;
+    appointmentId?: string;
+  }): Promise<boolean> {
+    for (let attempt = 0; attempt < PAYMENT_POLL_ATTEMPTS; attempt += 1) {
+      if (attempt > 0) {
+        await new Promise<void>((resolve) =>
+          window.setTimeout(resolve, PAYMENT_POLL_DELAY_MS),
+        );
+      }
+      const result = await getBookingPaymentStatusAction({ slug, ...target });
+      if (!result.ok) {
+        continue;
+      }
+      if (result.data.status === 'confirmed') {
+        const appointmentId = result.data.appointmentId ?? target.appointmentId;
+        // charge_now browsers learn the manage token only here
+        // (single-reveal from the consumed session).
+        if (result.data.manageToken && appointmentId) {
+          try {
+            window.sessionStorage.setItem(
+              `bw-manage:${appointmentId}`,
+              result.data.manageToken,
+            );
+          } catch {
+            // Confirmation still renders its no-token minimal state.
+          }
+        }
+        try {
+          window.sessionStorage.removeItem('bw-pending-payment');
+        } catch {
+          // Nothing to resume either way.
+        }
+        idempotencyRef.current = null;
+        setPayment(null);
+        if (appointmentId) {
+          router.push(`/b/${slug}/confirmation/${appointmentId}`);
+        }
+        return true;
+      }
+      if (result.data.status === 'failed') {
+        try {
+          window.sessionStorage.removeItem('bw-pending-payment');
+        } catch {
+          // Nothing to resume either way.
+        }
+        setPayment(null);
+        setBanner({
+          message: 'This booking could not be completed. Please try booking again.',
+          alternatives: [],
+        });
+        return false;
+      }
+    }
+    setBanner({
+      message:
+        "We're finishing your booking… we'll email your confirmation as soon as it's ready.",
+      alternatives: [],
+    });
+    return false;
+  }
+
+  function paymentErrorCopy(error: {
+    code?: string | null;
+    decline_code?: string | null;
+    message?: string | null;
+  }): string {
+    // stripe-js reports every card decline as code 'card_error' (the
+    // specific decline_code never needs to reach the customer).
+    if (error.code === 'card_error') {
+      return 'Your card was declined. Try another card.';
+    }
+    return error.message ?? "We couldn't process that card. Try another card.";
+  }
+
+  async function handleConfirmPayment(): Promise<void> {
+    const current = paymentRef.current;
+    const stripePromise = stripePromiseRef.current;
+    const elements = elementsRef.current;
+    if (!current || !stripePromise || !elements || paying) {
+      return;
+    }
+    setPaying(true);
+    setPaymentError(null);
+    try {
+      const stripe = await stripePromise;
+      if (!stripe) {
+        setPaymentError(PROVIDER_UNAVAILABLE_COPY);
+        return;
+      }
+      const result =
+        current.kind === 'charge_now'
+          ? await stripe.confirmPayment({
+              elements,
+              clientSecret: current.clientSecret,
+              confirmReturnUrl: window.location.href,
+              redirect: 'if_required',
+            })
+          : await stripe.confirmSetup({
+              elements,
+              clientSecret: current.clientSecret,
+              confirmReturnUrl: window.location.href,
+              redirect: 'if_required',
+            });
+      if (result.error) {
+        // Declined: no appointment is lost here — charge_now has not
+        // booked yet and save_card stays pending until its webhook.
+        // The mounted element accepts another card on the same
+        // intent; resubmitting also mints a fresh one server-side.
+        setPaymentError(paymentErrorCopy(result.error));
+        return;
+      }
+      await pollPaymentStatus(
+        current.kind === 'charge_now'
+          ? { sessionId: current.sessionId }
+          : { appointmentId: current.appointmentId },
+      );
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  // Mount the Elements payment element for the revealed clientSecret
+  // (lazy stripe-js import — Ruling 10).
+  useEffect(() => {
+    if (!payment) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+      if (!publishableKey) {
+        setBanner({ message: PROVIDER_UNAVAILABLE_COPY, alternatives: [] });
+        setPayment(null);
+        return;
+      }
+      stripePromiseRef.current ??= import('@stripe/stripe-js').then((mod) =>
+        mod.loadStripe(publishableKey),
+      );
+      const stripe = await stripePromiseRef.current;
+      if (cancelled || !stripe || !paymentContainerRef.current) {
+        return;
+      }
+      const elements = stripe.elements({ clientSecret: payment.clientSecret });
+      const element = elements.create('payment');
+      element.mount(paymentContainerRef.current);
+      elementsRef.current = elements;
+      paymentElementRef.current = element;
+    })();
+    return () => {
+      cancelled = true;
+      paymentElementRef.current?.unmount();
+      paymentElementRef.current = null;
+      elementsRef.current = null;
+    };
+  }, [payment]);
+
+  // Redirect-return resume: a confirm that redirected lands back here
+  // with the pending marker in sessionStorage; poll to confirmation.
+  useEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem('bw-pending-payment');
+    } catch {
+      raw = null;
+    }
+    if (!raw) {
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw) as {
+        sessionId?: string;
+        appointmentId?: string;
+      };
+      if (parsed.sessionId || parsed.appointmentId) {
+        void pollPaymentStatus(parsed);
+      }
+    } catch {
+      // Stale marker: the normal flow runs.
+    }
+    // Mount once: the marker is written by revealPayment during the
+    // session, and redirect returns remount the page.
+  }, []);
 
   // --- Derived slot views -------------------------------------------------
   const stripDates = Array.from({ length: 14 }, (_, index) =>
@@ -912,6 +1212,45 @@ export function StepsClient({
     const first = days.find((day) => day.candidates.length > 0);
     return first ? relativeWord(first.date, today) : null;
   }
+
+  // Step-4 policy notice copy (arch §3.3): mode preview from the
+  // loader facts. The server re-decides the mode at submit (it also
+  // peeks the client), so a requires_deposit client sees the deposit
+  // line appear only after submit — the preview covers the
+  // service/tenant modes a first-time customer hits.
+  const previewDepositMinor = service
+    ? service.depositMode === 'fixed'
+      ? (service.depositValueMinor ?? 0)
+      : service.depositMode === 'percent'
+        ? mulBps(service.priceMinor, service.depositPercentBps ?? 0)
+        : service.depositMode === 'full'
+          ? service.priceMinor
+          : 0
+    : 0;
+  const previewMode =
+    service && service.depositMode !== 'none'
+      ? data.tenant.chargesEnabled
+        ? 'charge_now'
+        : 'deposit_unavailable'
+      : data.tenant.requireCard && data.tenant.chargesEnabled
+        ? 'save_card'
+        : 'none';
+  const policyCopy =
+    previewMode === 'charge_now'
+      ? service?.depositMode === 'full'
+        ? `${formatMoney(previewDepositMinor, data.tenant.currency)} is charged now to complete this booking.`
+        : `A ${formatMoney(previewDepositMinor, data.tenant.currency)} deposit is charged now and taken off your final bill.`
+      : previewMode === 'deposit_unavailable'
+        ? "A deposit is required to book online, but online payment isn't set up yet. Please call the business to book."
+        : previewMode === 'save_card'
+          ? `We'll save your card to hold your appointment. Nothing is charged now.${
+              data.tenant.policyFreeCancelHours !== null
+                ? ` If you cancel within ${data.tenant.policyFreeCancelHours} hours, you may be charged to that card.`
+                : ''
+            }`
+          : data.tenant.policyFreeCancelHours !== null
+            ? `No card needed. Please cancel at least ${data.tenant.policyFreeCancelHours} hours ahead.`
+            : 'No card needed. Please cancel as early as you can.';
 
   const summaryText = service
     ? `${service.name} · ${formatDateShort(flow.date)}${flow.slotStartAt ? ` · ${formatTime(flow.slotStartAt, timeZone, timeFormat)}` : ''} · ${formatDuration(service.durationMinutes)} · ${formatMoney(service.priceMinor, data.tenant.currency)}`
@@ -1191,6 +1530,15 @@ export function StepsClient({
                 ))}
               </div>
             ) : null}
+            {banner.retry ? (
+              <button
+                type="button"
+                onClick={() => void handleSubmit()}
+                className="self-start text-sm text-text-brand underline"
+              >
+                Try again
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -1354,6 +1702,15 @@ export function StepsClient({
                 ))}
               </div>
             ) : null}
+            {banner.retry ? (
+              <button
+                type="button"
+                onClick={() => void handleSubmit()}
+                className="self-start text-sm text-text-brand underline"
+              >
+                Try again
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -1505,14 +1862,19 @@ export function StepsClient({
             <p className="text-base font-semibold text-text-primary">
               Cancellation policy
             </p>
-            <p className="text-sm text-text-secondary">
-              {service?.depositMode !== 'none'
-                ? 'A deposit is required to book online. Payment is coming soon — please call the business to book.'
-                : data.tenant.policyFreeCancelHours !== null
-                  ? `No card needed. Please cancel at least ${data.tenant.policyFreeCancelHours} hours ahead.`
-                  : 'No card needed. Please cancel as early as you can.'}
-            </p>
+            <p className="text-sm text-text-secondary">{policyCopy}</p>
           </div>
+
+          {payment ? (
+            <div className="flex flex-col gap-2">
+              <div ref={paymentContainerRef} data-testid="payment-element" />
+              {paymentError ? (
+                <p role="alert" className="text-sm text-text-danger">
+                  {paymentError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -1533,6 +1895,18 @@ export function StepsClient({
                 className="shrink-0"
               >
                 Continue
+              </Button>
+            ) : payment ? (
+              <Button
+                type="button"
+                data-testid="confirm-payment"
+                loading={paying}
+                onClick={() => void handleConfirmPayment()}
+                className="w-full shrink-0 sm:w-auto"
+              >
+                {payment.kind === 'charge_now' && payment.amountMinor !== undefined
+                  ? `Pay ${formatMoney(payment.amountMinor, data.tenant.currency)} and confirm`
+                  : 'Confirm booking'}
               </Button>
             ) : (
               <Button

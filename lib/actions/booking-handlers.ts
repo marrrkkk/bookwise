@@ -30,7 +30,24 @@ import {
   slotAlternatives,
   type ManageView,
 } from '@/lib/domain/booking/manageBooking';
-import { submitBooking } from '@/lib/domain/booking/submitBooking';
+import { peekClient } from '@/lib/domain/booking/clients';
+import {
+  submitBooking,
+  type SubmitBookingPayload,
+} from '@/lib/domain/booking/submitBooking';
+import {
+  attachChargeNowIntent,
+  beginChargeNowSession,
+  decidePaymentMode,
+  depositAmountFor,
+  failChargeNowSession,
+  prepareSaveCard,
+} from '@/lib/domain/payments/bookingPayment';
+import {
+  ProviderUnavailableError,
+  type StripePort,
+} from '@/lib/domain/payments/port';
+import { createStripePort } from '@/lib/integrations/stripe';
 import { EMPTY_WEEK_HOURS, type WeekHours } from '@/lib/domain/tenancy/schema';
 import {
   getAvailability,
@@ -68,6 +85,10 @@ export interface PublicBookingDeps {
   // Ruling-14 evidence fields for the policy snapshot, supplied by the
   // 'use server' wrapper from request headers; absent in tests.
   getClientMeta?: () => { ip?: string | null; userAgent?: string | null };
+  // Phase 9 payment modes: the Stripe port for charge_now/save_card.
+  // Tests inject FakeStripePort; the default is the env-selected
+  // factory (real port, lazy client — safe to build unconfigured).
+  stripePort?: StripePort;
 }
 
 const defaultRunPublic: RunPublicFn = (tenantId, fn) =>
@@ -78,6 +99,7 @@ interface ResolvedDeps {
   runPrivileged: RunPrivilegedFn;
   resolveSlug: (slug: string) => Promise<{ tenantId: string } | null>;
   getClientMeta?: PublicBookingDeps['getClientMeta'];
+  stripePort: StripePort;
 }
 
 function resolveDeps(deps: PublicBookingDeps): ResolvedDeps {
@@ -86,6 +108,7 @@ function resolveDeps(deps: PublicBookingDeps): ResolvedDeps {
     runPublic: deps.runPublic ?? defaultRunPublic,
     runPrivileged,
     getClientMeta: deps.getClientMeta,
+    stripePort: deps.stripePort ?? createStripePort(),
     resolveSlug:
       deps.resolveSlug ??
       (async (slug) => {
@@ -211,6 +234,18 @@ const submitBookingInput = z.strictObject({
 const manageTokenInput = z.object({
   token: z.string().trim().min(1).max(256),
 });
+
+// Payment-status poll (Phase 9 M4): keyed by charge_now session id or
+// by save_card appointment id — at least one is required.
+const getBookingPaymentStatusInput = z
+  .strictObject({
+    slug: slugInput,
+    sessionId: uuidInput.optional(),
+    appointmentId: uuidInput.optional(),
+  })
+  .refine((value) => value.sessionId !== undefined || value.appointmentId !== undefined, {
+    message: 'A payment session or booking is required',
+  });
 
 const cancelByTokenInput = z.object({
   token: z.string().trim().min(1).max(256),
@@ -451,10 +486,43 @@ export interface SubmitConfirmedData {
   dstAmbiguous: boolean;
 }
 
+// Phase 9 submit outcomes (mode is server-decided; the client payload
+// is unchanged). 'payment_required' is now an ok:true payment reveal:
+// the client confirms the PaymentIntent, then polls
+// getBookingPaymentStatusAction until the webhook consumes the
+// session. 'save_card_pending' carries the SetupIntent secret plus
+// the manage token issued in the booking transaction (the client
+// stores it exactly like a confirmed booking's).
+export type SubmitBookingData =
+  | SubmitConfirmedData
+  | {
+      outcome: 'payment_required';
+      clientSecret: string | null;
+      sessionId: string;
+      paymentIntentId: string;
+      amountMinor: number;
+      currency: string;
+    }
+  | {
+      outcome: 'save_card_pending';
+      clientSecret: string | null;
+      setupIntentId: string;
+      appointmentId: string;
+      customerId: string;
+      manageToken: string;
+    };
+
+const PROVIDER_UNAVAILABLE_MESSAGE =
+  "We couldn't reach the payment provider. Nothing was charged.";
+const DEPOSIT_NOT_SET_UP_MESSAGE =
+  "This business takes a deposit online, but online payment isn't set up yet. Please call to book.";
+export const GUEST_BOOKING_DISABLED_MESSAGE =
+  'Online booking is not enabled for this business. Sign in at /login to book, or call to book.';
+
 export async function submitBookingHandler(
   deps: PublicBookingDeps,
   raw: unknown,
-): Promise<BookingActionResult<SubmitConfirmedData>> {
+): Promise<BookingActionResult<SubmitBookingData>> {
   return runAction(async () => {
     const parsed = submitBookingInput.safeParse(raw);
     if (!parsed.success) {
@@ -467,52 +535,354 @@ export async function submitBookingHandler(
     }
     const { tenantId } = tenant;
     const payload = parsed.data;
-    type SubmitOutcome =
-      | { outcome: 'confirmed'; data: SubmitConfirmedData }
+    const clientMeta = resolved.getClientMeta?.() ?? {};
+    const domainPayload: SubmitBookingPayload = {
+      serviceId: payload.serviceId,
+      locationId: payload.locationId,
+      staffId: payload.staffId,
+      startAt: payload.startAt,
+      addonIds: payload.addonIds,
+      firstName: payload.firstName,
+      email: payload.email,
+      phone: payload.phone,
+      note: payload.note ?? null,
+      idempotencyKey: payload.idempotencyKey,
+      sessionKey: payload.sessionKey,
+      classSessionId: payload.classSessionId ?? null,
+      ip: clientMeta.ip ?? null,
+      userAgent: clientMeta.userAgent ?? null,
+    };
+
+    // Pre-load (one read transaction): idempotent replay first (the
+    // submitBooking replay precedes every gate), then the tenant +
+    // service + client facts the mode decision needs. Guest/blocked
+    // refusals happen HERE, before any hold or provider call exists.
+    type Preload =
+      | { kind: 'replay_confirmed'; data: SubmitConfirmedData }
+      | { kind: 'tenant_missing' | 'service_missing' | 'blocked' }
       | {
-          outcome: 'payment_required' | 'class_full' | 'guest_booking_disabled';
+          kind: 'ok';
+          allowGuestBooking: boolean;
+          currency: string;
+          service: {
+            depositMode: string;
+            depositValueMinor: number | null;
+            depositPercentBps: number | null;
+            priceMinor: number;
+          };
+          mode: ReturnType<typeof decidePaymentMode>;
+          amountMinor: number;
         };
-    let outcome: SubmitOutcome;
+    const preload: Preload = await resolved.runPublic(tenantId, async (ctx) => {
+      const replayRows = (await ctx.db.execute(sql`
+        select id::text as id, staff_profile_id::text as staff_profile_id,
+               status::text as status,
+               to_char(start_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as start_at,
+               to_char(end_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as end_at,
+               timezone, dst_ambiguous
+          from public.appointments
+         where tenant_id = ${tenantId}
+           and idempotency_key = ${payload.idempotencyKey}
+         limit 1
+      `)) as unknown as Array<{
+        id: string;
+        staff_profile_id: string;
+        status: string;
+        start_at: string;
+        end_at: string;
+        timezone: string;
+        dst_ambiguous: boolean;
+      }>;
+      const replay = replayRows[0];
+      // A pending replay falls through: the save_card path replays it
+      // as pending and mints a fresh SetupIntent secret.
+      if (replay && replay.status !== 'pending') {
+        const issued = await issueManageToken(ctx, replay.id);
+        return {
+          kind: 'replay_confirmed',
+          data: {
+            outcome: 'confirmed' as const,
+            appointmentId: replay.id,
+            manageToken: issued.token,
+            staffProfileId: replay.staff_profile_id,
+            startAt: replay.start_at,
+            endAt: replay.end_at,
+            timezone: replay.timezone,
+            dstAmbiguous: replay.dst_ambiguous,
+          },
+        };
+      }
+      const tenantRows = (await ctx.db.execute(sql`
+        select allow_guest_booking, require_card, charges_enabled,
+               currency::text as currency
+          from public.tenants
+         where id = ${tenantId}
+         limit 1
+      `)) as unknown as Array<{
+        allow_guest_booking: boolean;
+        require_card: boolean;
+        charges_enabled: boolean;
+        currency: string;
+      }>;
+      const tenantRow = tenantRows[0];
+      if (!tenantRow) {
+        return { kind: 'tenant_missing' as const };
+      }
+      const serviceRows = (await ctx.db.execute(sql`
+        select deposit_mode::text as deposit_mode,
+               deposit_value_minor::text as deposit_value_text,
+               deposit_percent_bps, price_minor::text as price_minor_text
+          from public.services
+         where id = ${payload.serviceId} and tenant_id = ${tenantId}
+         limit 1
+      `)) as unknown as Array<{
+        deposit_mode: string;
+        deposit_value_text: string | null;
+        deposit_percent_bps: number | null;
+        price_minor_text: string;
+      }>;
+      const serviceRow = serviceRows[0];
+      if (!serviceRow) {
+        return { kind: 'service_missing' as const };
+      }
+      const peeked = await peekClient(ctx, {
+        email: payload.email,
+        phone: payload.phone,
+      });
+      if (peeked?.isBlocked) {
+        return { kind: 'blocked' as const };
+      }
+      const service = {
+        depositMode: serviceRow.deposit_mode,
+        depositValueMinor:
+          serviceRow.deposit_value_text === null
+            ? null
+            : Number(serviceRow.deposit_value_text),
+        depositPercentBps: serviceRow.deposit_percent_bps,
+        priceMinor: Number(serviceRow.price_minor_text),
+      };
+      // shortcut: class-session bookings stay on the standard path —
+      // createHold/assert are staff-slot based while class capacity is
+      // submitBooking's domain, so deposit-for-class needs its own
+      // design (a class with a deposit mode then refuses honestly via
+      // the standard deposit gate). Upgrade when that lands.
+      const mode = payload.classSessionId
+        ? 'none'
+        : decidePaymentMode({
+            depositMode: service.depositMode,
+            tenantRequireCard: tenantRow.require_card,
+            chargesEnabled: tenantRow.charges_enabled,
+            clientRequiresDeposit: peeked?.requiresDeposit ?? false,
+          });
+      return {
+        kind: 'ok' as const,
+        allowGuestBooking: tenantRow.allow_guest_booking,
+        currency: tenantRow.currency,
+        service,
+        mode,
+        amountMinor: depositAmountFor({
+          depositMode: service.depositMode,
+          depositValueMinor: service.depositValueMinor,
+          depositPercentBps: service.depositPercentBps,
+          priceMinor: service.priceMinor,
+          requiresDepositClient: peeked?.requiresDeposit ?? false,
+        }),
+      };
+    });
+    if (preload.kind === 'replay_confirmed') {
+      return { ok: true, data: preload.data };
+    }
+    if (preload.kind === 'tenant_missing') {
+      return { ok: false, code: 'not_found', message: BOOKING_PAGE_GONE };
+    }
+    if (preload.kind === 'service_missing') {
+      return {
+        ok: false,
+        code: 'not_found',
+        message: 'Service not found in this workspace.',
+      };
+    }
+    if (preload.kind === 'blocked') {
+      return {
+        ok: false,
+        code: 'conflict',
+        message: 'This client can no longer book online.',
+      };
+    }
+    if (!preload.allowGuestBooking) {
+      return {
+        ok: false,
+        code: 'guest_booking_disabled',
+        message: GUEST_BOOKING_DISABLED_MESSAGE,
+      };
+    }
+
     try {
-      outcome = await resolved.runPublic(tenantId, async (ctx) => {
-        const clientMeta = resolved.getClientMeta?.() ?? {};
-        const result = await submitBooking(ctx, {
-          serviceId: payload.serviceId,
-          locationId: payload.locationId,
-          staffId: payload.staffId,
-          startAt: payload.startAt,
-          addonIds: payload.addonIds,
-          firstName: payload.firstName,
-          email: payload.email,
-          phone: payload.phone,
-          note: payload.note ?? null,
-          idempotencyKey: payload.idempotencyKey,
-          sessionKey: payload.sessionKey,
-          classSessionId: payload.classSessionId ?? null,
-          ip: clientMeta.ip ?? null,
-          userAgent: clientMeta.userAgent ?? null,
+      // charge_now: begin (hold + session) commits BEFORE the provider
+      // call; attach commits after. A decline/provider retry resubmits
+      // the same payload + idempotency key and reuses the session
+      // (new PaymentIntent, previous one abandoned).
+      if (preload.mode === 'charge_now' && preload.amountMinor > 0) {
+        const begun = await resolved.runPublic(tenantId, (ctx) =>
+          beginChargeNowSession(ctx, {
+            payload: domainPayload,
+            depositAmountMinor: preload.amountMinor,
+            currency: preload.currency,
+            depositMode: preload.service.depositMode,
+          }),
+        );
+        if (begun.consumedAppointmentId) {
+          return {
+            ok: true,
+            data: {
+              outcome: 'payment_required' as const,
+              clientSecret: null,
+              sessionId: begun.sessionId,
+              paymentIntentId: begun.existingPaymentIntentId ?? '',
+              amountMinor: begun.amountMinor,
+              currency: begun.currency,
+            },
+          };
+        }
+        let intent: Awaited<
+          ReturnType<StripePort['createPaymentIntent']>
+        >;
+        try {
+          intent = await resolved.stripePort.createPaymentIntent({
+            amountMinor: begun.amountMinor,
+            currency: begun.currency,
+            metadata: {
+              tenant_id: tenantId,
+              booking_session_id: begun.sessionId,
+              idempotency_key: payload.idempotencyKey,
+            },
+            idempotencyKey: `${begun.sessionId}:${begun.attempts}`,
+          });
+        } catch (error) {
+          if (error instanceof ProviderUnavailableError) {
+            // Own transaction: the 'failed' mark persists for retry.
+            await resolved
+              .runPublic(tenantId, (ctx) =>
+                failChargeNowSession(ctx, { sessionId: begun.sessionId }),
+              )
+              .catch(() => undefined);
+            return {
+              ok: false,
+              code: 'provider_unavailable',
+              message: PROVIDER_UNAVAILABLE_MESSAGE,
+            };
+          }
+          throw error;
+        }
+        await resolved.runPublic(tenantId, (ctx) =>
+          attachChargeNowIntent(ctx, {
+            sessionId: begun.sessionId,
+            paymentIntentId: intent.id,
+          }),
+        );
+        return {
+          ok: true,
+          data: {
+            outcome: 'payment_required' as const,
+            clientSecret: intent.clientSecret,
+            sessionId: begun.sessionId,
+            paymentIntentId: intent.id,
+            amountMinor: begun.amountMinor,
+            currency: begun.currency,
+          },
+        };
+      }
+
+      // save_card: one transaction (pending booking + Stripe customer
+      // + SetupIntent + manage token). A provider failure rolls the
+      // pending booking back; the client retries with the same key.
+      if (preload.mode === 'save_card') {
+        const prepared = await resolved.runPublic(tenantId, async (ctx) => {
+          const ready = await prepareSaveCard(
+            ctx,
+            { payload: domainPayload },
+            resolved.stripePort,
+          );
+          const issued = await issueManageToken(ctx, ready.appointmentId);
+          return { ready, issued };
         });
-        if (result.outcome !== 'confirmed') {
-          return result;
+        return {
+          ok: true,
+          data: {
+            outcome: 'save_card_pending' as const,
+            clientSecret: prepared.ready.clientSecret,
+            setupIntentId: prepared.ready.setupIntentId,
+            appointmentId: prepared.ready.appointmentId,
+            customerId: prepared.ready.customerId,
+            manageToken: prepared.issued.token,
+          },
+        };
+      }
+
+      // none (incl. a zero-amount charge_now basis: a free service has
+      // nothing to charge, so it books on the standard path).
+      const result = await resolved.runPublic(tenantId, async (ctx) => {
+        const submitted = await submitBooking(ctx, domainPayload);
+        if (submitted.outcome === 'pending') {
+          // Unreachable on the standard path (pending rows replay as
+          // confirmed there); defensive only.
+          throw new BookingError(
+            'CONFLICT',
+            'This booking is still being confirmed. Try again in a moment.',
+          );
+        }
+        if (submitted.outcome !== 'confirmed') {
+          return submitted;
         }
         // Same transaction: a booking without its manage token can
         // never commit (the customer would have no way back in).
-        const issued = await issueManageToken(ctx, result.appointmentId);
+        const issued = await issueManageToken(ctx, submitted.appointmentId);
         return {
           outcome: 'confirmed' as const,
           data: {
             outcome: 'confirmed' as const,
-            appointmentId: result.appointmentId,
+            appointmentId: submitted.appointmentId,
             manageToken: issued.token,
-            staffProfileId: result.staffProfileId,
-            startAt: result.startAt,
-            endAt: result.endAt,
-            timezone: result.timezone,
-            dstAmbiguous: result.dstAmbiguous,
+            staffProfileId: submitted.staffProfileId,
+            startAt: submitted.startAt,
+            endAt: submitted.endAt,
+            timezone: submitted.timezone,
+            dstAmbiguous: submitted.dstAmbiguous,
           },
         };
       });
+      if (result.outcome === 'confirmed') {
+        return { ok: true, data: result.data };
+      }
+      if (result.outcome === 'payment_required') {
+        // Deposit service but payments not chargeable (mode fell back
+        // to none): submitBooking refused pre-insert, nothing charged.
+        return {
+          ok: false,
+          code: 'payment_required',
+          message: DEPOSIT_NOT_SET_UP_MESSAGE,
+        };
+      }
+      if (result.outcome === 'class_full') {
+        return {
+          ok: false,
+          code: 'class_full',
+          message: 'That class is now full.',
+        };
+      }
+      return {
+        ok: false,
+        code: 'guest_booking_disabled',
+        message: GUEST_BOOKING_DISABLED_MESSAGE,
+      };
     } catch (error) {
+      if (error instanceof ProviderUnavailableError) {
+        return {
+          ok: false,
+          code: 'provider_unavailable',
+          message: PROVIDER_UNAVAILABLE_MESSAGE,
+        };
+      }
       if (isSlotTaken(error)) {
         return slotTakenFailure(resolved, tenantId, {
           serviceId: payload.serviceId,
@@ -529,33 +899,166 @@ export async function submitBookingHandler(
       // server log, generic client message — never a stack/payload).
       throw error;
     }
+  });
+}
 
-    if (outcome.outcome === 'confirmed') {
-      return { ok: true, data: outcome.data };
+export interface BookingPaymentStatusData {
+  status: 'confirmed' | 'pending' | 'failed';
+  appointmentId: string | null;
+  // Single-reveal (charge_now sessions): the plaintext manage token
+  // issued at consume, returned on the FIRST confirmed poll and
+  // nulled in the session payload in the same transaction. Save-card
+  // polls return null (their token arrived with the submit result).
+  manageToken: string | null;
+}
+
+// Poll target for the step-4 payment reveal: by charge_now session
+// (awaiting → pending; consumed → confirmed + token once;
+// failed/expired → failed) or by save_card appointment (pending →
+// confirmed once the SetupIntent webhook lands).
+export async function getBookingPaymentStatusHandler(
+  deps: PublicBookingDeps,
+  raw: unknown,
+): Promise<BookingActionResult<BookingPaymentStatusData>> {
+  return runAction(async () => {
+    const parsed = getBookingPaymentStatusInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
     }
-    if (outcome.outcome === 'payment_required') {
-      // Ruling 3: honest Phase 5 refusal, no charge attempted and no
-      // appointment row created (submitBooking returned pre-insert).
+    const resolved = resolveDeps(deps);
+    const tenant = await resolved.resolveSlug(parsed.data.slug);
+    if (!tenant) {
+      return { ok: false, code: 'not_found', message: BOOKING_PAGE_GONE };
+    }
+    const { tenantId } = tenant;
+    const { sessionId, appointmentId } = parsed.data;
+
+    if (sessionId) {
+      const data = await resolved.runPublic(tenantId, async (ctx) => {
+        const rows = (await ctx.db.execute(sql`
+          select id::text as id, status, appointment_id::text as appointment_id,
+                 payload,
+                 to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as expires_at,
+                 to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as db_now
+            from public.booking_payment_sessions
+           where id = ${sessionId} and tenant_id = ${tenantId}
+           limit 1
+        `)) as unknown as Array<{
+          id: string;
+          status: string;
+          appointment_id: string | null;
+          payload: unknown;
+          expires_at: string;
+          db_now: string;
+        }>;
+        const session = rows[0];
+        if (!session) {
+          return null;
+        }
+        if (session.status === 'awaiting_payment' && session.expires_at <= session.db_now) {
+          await ctx.db.execute(sql`
+            update public.booking_payment_sessions
+               set status = 'expired'
+             where id = ${session.id} and tenant_id = ${tenantId}
+               and status = 'awaiting_payment'
+          `);
+          return {
+            status: 'failed' as const,
+            appointmentId: null,
+            manageToken: null,
+          };
+        }
+        if (session.status === 'consumed') {
+          const stored: unknown =
+            typeof session.payload === 'string'
+              ? JSON.parse(session.payload)
+              : session.payload;
+          const meta = (
+            stored as {
+              _payment?: { consumedToken?: string | null };
+            }
+          )._payment;
+          const token = meta?.consumedToken ?? null;
+          if (token) {
+            // Single-reveal: clear the plaintext in the same tx.
+            const cleared = {
+              ...(stored as Record<string, unknown>),
+              _payment: { ...meta, consumedToken: null },
+            };
+            await ctx.db.execute(sql`
+              update public.booking_payment_sessions
+                 set payload = ${JSON.stringify(cleared)}::jsonb
+               where id = ${session.id} and tenant_id = ${tenantId}
+            `);
+          }
+          return {
+            status: 'confirmed' as const,
+            appointmentId: session.appointment_id,
+            manageToken: token,
+          };
+        }
+        if (session.status === 'awaiting_payment') {
+          return {
+            status: 'pending' as const,
+            appointmentId: null,
+            manageToken: null,
+          };
+        }
+        return {
+          status: 'failed' as const,
+          appointmentId: null,
+          manageToken: null,
+        };
+      });
+      if (!data) {
+        return {
+          ok: false,
+          code: 'not_found',
+          message: 'Payment session not found.',
+        };
+      }
+      return { ok: true, data };
+    }
+
+    const data = await resolved.runPublic(tenantId, async (ctx) => {
+      const rows = (await ctx.db.execute(sql`
+        select status::text as status
+          from public.appointments
+         where id = ${appointmentId} and tenant_id = ${tenantId}
+         limit 1
+      `)) as unknown as Array<{ status: string }>;
+      const row = rows[0];
+      if (!row) {
+        return null;
+      }
+      if (row.status === 'pending') {
+        return {
+          status: 'pending' as const,
+          appointmentId: appointmentId as string,
+          manageToken: null,
+        };
+      }
+      if (row.status === 'cancelled' || row.status === 'rescheduled') {
+        return {
+          status: 'failed' as const,
+          appointmentId: appointmentId as string,
+          manageToken: null,
+        };
+      }
+      return {
+        status: 'confirmed' as const,
+        appointmentId: appointmentId as string,
+        manageToken: null,
+      };
+    });
+    if (!data) {
       return {
         ok: false,
-        code: 'payment_required',
-        message:
-          'This business takes a deposit online — payment is coming soon. Please call to book.',
+        code: 'not_found',
+        message: 'Booking not found.',
       };
     }
-    if (outcome.outcome === 'class_full') {
-      return {
-        ok: false,
-        code: 'class_full',
-        message: 'That class is now full.',
-      };
-    }
-    return {
-      ok: false,
-      code: 'guest_booking_disabled',
-      message:
-        'Online booking is not enabled for this business. Sign in at /login to book, or call to book.',
-    };
+    return { ok: true, data };
   });
 }
 
@@ -797,6 +1300,11 @@ export interface PublicBookingData {
     slotGranularityMinutes: number;
     policyFreeCancelHours: number | null;
     marketingEnabled: boolean;
+    // Phase 9 (additive): step-4 payment copy preview. The mode is
+    // still decided server-side at submit; these only let the notice
+    // state the right consequence before the submit round trip.
+    requireCard: boolean;
+    chargesEnabled: boolean;
   };
   locations: Array<{
     id: string;
@@ -817,6 +1325,10 @@ export interface PublicBookingData {
     capacity: number;
     visibility: string;
     depositMode: string;
+    // Phase 9 (additive): deposit basis for the step-4 charge_now
+    // preview amount (see tenant.requireCard note above).
+    depositValueMinor: number | null;
+    depositPercentBps: number | null;
     bufferBeforeMinutes: number;
     bufferAfterMinutes: number;
     photoUrl: string | null;
@@ -865,7 +1377,7 @@ export async function loadPublicBookingData(
     const tenantRows = (await ctx.db.execute(sql`
       select id::text as id, name, brand_color, currency::text as currency,
              timezone, phone, allow_any_staff, show_unavailable_slots,
-             slot_granularity_minutes
+             slot_granularity_minutes, require_card, charges_enabled
         from public.tenants
        where id = ${tenantId} and deleted_at is null
        limit 1
@@ -879,6 +1391,8 @@ export async function loadPublicBookingData(
       allow_any_staff: boolean;
       show_unavailable_slots: boolean;
       slot_granularity_minutes: number;
+      require_card: boolean;
+      charges_enabled: boolean;
     }>;
     const tenantRow = tenantRows[0];
     if (!tenantRow) {
@@ -937,7 +1451,9 @@ export async function loadPublicBookingData(
       select id::text as id, name, slug::text as slug, duration_minutes,
              price_minor::text as price_minor_text, kind::text as kind,
              capacity, visibility::text as visibility,
-             deposit_mode::text as deposit_mode, buffer_before_minutes,
+             deposit_mode::text as deposit_mode,
+             deposit_value_minor::text as deposit_value_text,
+             deposit_percent_bps, buffer_before_minutes,
              buffer_after_minutes, image_url
         from public.services
        where tenant_id = ${tenantId}
@@ -953,6 +1469,8 @@ export async function loadPublicBookingData(
       capacity: number;
       visibility: string;
       deposit_mode: string;
+      deposit_value_text: string | null;
+      deposit_percent_bps: number | null;
       buffer_before_minutes: number;
       buffer_after_minutes: number;
       image_url: string | null;
@@ -967,6 +1485,9 @@ export async function loadPublicBookingData(
       capacity: row.capacity,
       visibility: row.visibility,
       depositMode: row.deposit_mode,
+      depositValueMinor:
+        row.deposit_value_text === null ? null : Number(row.deposit_value_text),
+      depositPercentBps: row.deposit_percent_bps,
       bufferBeforeMinutes: row.buffer_before_minutes,
       bufferAfterMinutes: row.buffer_after_minutes,
       photoUrl: row.image_url,
@@ -1022,6 +1543,8 @@ export async function loadPublicBookingData(
         slotGranularityMinutes: tenantRow.slot_granularity_minutes,
         policyFreeCancelHours: policyRows[0]?.free_cancellation_hours ?? null,
         marketingEnabled: false,
+        requireCard: tenantRow.require_card,
+        chargesEnabled: tenantRow.charges_enabled,
       },
       locations,
       services,

@@ -221,6 +221,43 @@ export async function resolvePolicy(ctx: BookingContext): Promise<PolicyRow> {
   );
 }
 
+// The policy_agreement snapshot written onto every booking (submitBooking
+// is the single site; Phase 9 payment paths share this builder). The
+// Phase 8 shape is unchanged for standard bookings; payment modes add
+// fields additively (plan Ruling 5): paymentMode ('save_card' |
+// 'charge_now'), depositAmountMinor (charge_now), and cardConsentHash =
+// sha256 of the rendered canonical consent sentence (save_card only —
+// the rendered text itself is never stored, only its hash).
+export function buildPolicyAgreement(input: {
+  policy: PolicyRow;
+  ip?: string | null;
+  userAgent?: string | null;
+  paymentMode?: string;
+  depositAmountMinor?: number;
+  cardConsentText?: string;
+}): string {
+  return JSON.stringify({
+    policyVersionId: input.policy.id,
+    termsHash: input.policy.renderedHash,
+    acceptedAt: input.policy.db_now,
+    ...(input.ip?.trim() ? { ip: input.ip.trim() } : {}),
+    ...(input.userAgent?.trim()
+      ? { userAgent: input.userAgent.trim() }
+      : {}),
+    ...(input.paymentMode ? { paymentMode: input.paymentMode } : {}),
+    ...(input.depositAmountMinor !== undefined
+      ? { depositAmountMinor: input.depositAmountMinor }
+      : {}),
+    ...(input.cardConsentText
+      ? {
+          cardConsentHash: createHash('sha256')
+            .update(input.cardConsentText)
+            .digest('hex'),
+        }
+      : {}),
+  });
+}
+
 export interface CreatePolicyVersionFields {
   freeCancellationHours: number;
   lateFeeType: FeeType;

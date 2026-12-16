@@ -290,6 +290,9 @@ describe('submitBookingHandler (public, real slug resolution)', () => {
         throw new Error(`submit failed: ${result.code} ${result.message}`);
       }
       expect(result.data.outcome).toBe('confirmed');
+      if (result.data.outcome !== 'confirmed') {
+        throw new Error('expected confirmed outcome');
+      }
       expect(result.data.manageToken.length).toBeGreaterThan(0);
       expect(result.data.staffProfileId).toBe(world.staffId);
 
@@ -329,6 +332,9 @@ describe('submitBookingHandler (public, real slug resolution)', () => {
       expect(second.ok).toBe(true);
       if (!first.ok || !second.ok) {
         throw new Error('idempotent submit failed unexpectedly');
+      }
+      if (first.data.outcome !== 'confirmed' || second.data.outcome !== 'confirmed') {
+        throw new Error('expected confirmed outcomes');
       }
       expect(second.data.appointmentId).toBe(first.data.appointmentId);
 

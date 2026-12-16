@@ -3,6 +3,7 @@
 import {
   cancelByTokenHandler,
   createHoldHandler,
+  getBookingPaymentStatusHandler,
   getFormByTokenHandler,
   getPublicAvailabilityHandler,
   previewManageHandler,
@@ -42,6 +43,13 @@ export async function submitBookingAction(raw: unknown) {
     },
     raw,
   );
+}
+
+// Phase 9 payment poll: after a charge_now confirmPayment or a
+// save_card confirmSetup, step 4 polls until the webhook consumes /
+// confirms (see getBookingPaymentStatusHandler).
+export async function getBookingPaymentStatusAction(raw: unknown) {
+  return getBookingPaymentStatusHandler({}, raw);
 }
 
 export async function previewManageAction(raw: unknown) {
