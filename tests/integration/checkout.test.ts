@@ -16,7 +16,6 @@ import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createServiceHandler, finaliseVisitHandler } from '../../lib/actions/handlers';
 import type { SessionContext } from '../../lib/auth/session';
-import { getDb } from '../../lib/db/client';
 import { withPrivileged } from '../../lib/db/privileged';
 import { withTenant } from '../../lib/db/withTenant';
 import { BookingError } from '../../lib/domain/booking/errors';
@@ -281,7 +280,7 @@ async function countTable(
 ): Promise<number> {
   const [row] = await sqlDirect.unsafe<{ n: number }[]>(
     `select count(*)::int as n from public.${table} where tenant_id = $1 ${extra}`,
-    [ws.tenantId, ...params],
+    [ws.tenantId, ...params] as never[],
   );
   return row?.n ?? 0;
 }
@@ -303,7 +302,7 @@ afterAll(async () => {
     }
   } finally {
     await sqlDirect.end();
-    await getDb().$client.end();
+    // Shared lib/db pools stay open (worker reuse across spec files).
   }
 });
 
