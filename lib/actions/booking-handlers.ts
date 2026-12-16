@@ -14,7 +14,6 @@ import {
   type BookingErrorCode,
 } from '@/lib/domain/booking/errors';
 import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
-import { emitFunnelEvent } from '@/lib/domain/reporting/funnel';
 import { getFormWithFields } from '@/lib/domain/forms/forms';
 import {
   getAppointmentSubmission,
