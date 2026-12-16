@@ -7,7 +7,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { getDb, getDirectDb } from '../../lib/db/client';
 import { withPrivileged } from '../../lib/db/privileged';
 import { createTenant } from '../../lib/domain/tenancy/createTenant';
 
@@ -183,8 +182,8 @@ test.afterAll(async () => {
     }
   } finally {
     await sqlDirect.end();
-    await getDb().$client.end();
-    await getDirectDb().$client.end();
+    // NOTE: shared lib/db pools stay open — worker processes are
+    // reused across spec files; ending them kills the next file.
   }
 });
 
