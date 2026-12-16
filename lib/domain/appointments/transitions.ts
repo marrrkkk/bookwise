@@ -108,12 +108,11 @@ async function loadRow(
   return rows[0];
 }
 
-// Phase 7 form seam (Ruling 7): form_submissions does not exist yet —
-// absent table ⇒ never blocked. Present table ⇒ an outstanding
-// ('pending'/'sent') submission for this appointment blocks check-in.
-// The status column is Phase-7-owned and may not exist; the query is
-// wrapped so any failure fails CLOSED (blocked) — a refusal rolls the
-// transaction back, so the aborted-transaction state never leaks.
+// Phase 7 absence semantics (plan Ruling 2): outstanding iff the
+// appointment's service has a REQUIRED intake form and NO
+// form_submissions row exists for (appointment, form). Absent table
+// (pre-0031 DB) ⇒ never blocked. Any other query failure fails CLOSED
+// (blocked) — the refusal rolls the transaction back.
 async function hasFormOutstanding(
   ctx: TenantContext,
   appointmentId: string,
@@ -129,11 +128,21 @@ async function hasFormOutstanding(
   }
   try {
     const rows = (await ctx.db.execute(sql`
-      select 1 as present
-        from public.form_submissions
-       where appointment_id = ${appointmentId}
-         and tenant_id = ${ctx.tenantId}
-         and status in ('pending', 'sent')
+      select 1 as outstanding
+        from public.appointments a
+        join public.services s
+          on s.id = a.service_id and s.tenant_id = a.tenant_id
+        join public.forms f
+          on f.id = s.intake_form_id and f.tenant_id = a.tenant_id
+       where a.id = ${appointmentId}
+         and a.tenant_id = ${ctx.tenantId}
+         and f.is_required
+         and not exists (
+           select 1 from public.form_submissions fs
+            where fs.appointment_id = a.id
+              and fs.form_id = f.id
+              and fs.tenant_id = a.tenant_id
+         )
        limit 1
     `)) as unknown as unknown[];
     return rows.length > 0;
