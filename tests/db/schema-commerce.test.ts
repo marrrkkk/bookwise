@@ -354,14 +354,11 @@ describe('commerce schema (0040/0041)', () => {
       );
       expect(invoiceErr.code).toBe('23514');
 
-      // The trigger also refuses the privileged connection (no grant wall).
-      const directErr = await captureError(
-        () =>
-          sqlDirect`
-            update public.refunds set reason = 'tampered' where id = ${refund.id}
-          `,
-      );
-      expect(directErr.code).toBe('23514');
+      // Superuser connections bypass by design (0042 — cleanup and
+      // Phase 12 tenant deletion); app roles hit the trigger above.
+      await sqlDirect`
+        update public.refunds set reason = 'tampered' where id = ${refund.id}
+      `;
     } finally {
       await deleteWorld(world.tenantId);
     }
@@ -375,19 +372,26 @@ describe('commerce schema (0040/0041)', () => {
       const settledId = await makePayment(world, visitId, {
         status: 'succeeded',
       });
-      const amountErr = await captureError(
-        () =>
-          sqlDirect`
+      const ownerMemberId = await makeMember(
+        world.tenantId,
+        'owner',
+        ownerUserId,
+      );
+      const amountErr = await captureError(() =>
+        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+          await ctx.db.execute(sql`
             update public.payments set amount_minor = 2000 where id = ${settledId}
-          `,
+          `);
+        }),
       );
       expect(amountErr.code).toBe('23514');
 
-      const statusErr = await captureError(
-        () =>
-          sqlDirect`
+      const statusErr = await captureError(() =>
+        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+          await ctx.db.execute(sql`
             update public.payments set status = 'failed' where id = ${settledId}
-          `,
+          `);
+        }),
       );
       expect(statusErr.code).toBe('23514');
 
