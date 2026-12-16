@@ -144,13 +144,19 @@ function isNontransactional(content) {
 }
 
 // Naive split for nontransactional files: a statement ends at a semicolon
-// at the end of a line. See the header for the documented limitation.
+// at the end of a line, except inside dollar-quoted bodies ($$…$$), whose
+// interior semicolons must not flush. See the header for the documented
+// limitation (a literal $$ inside a string would still confuse it).
 function splitStatements(content) {
   const statements = [];
   let current = '';
+  let inDollarQuote = false;
   for (const line of content.split('\n')) {
     current += `${line}\n`;
-    if (/;\s*$/.test(line)) {
+    if ((line.match(/\$\$/g) ?? []).length % 2 === 1) {
+      inDollarQuote = !inDollarQuote;
+    }
+    if (!inDollarQuote && /;\s*$/.test(line)) {
       const statement = current.trim();
       if (statement) {
         statements.push(statement);
