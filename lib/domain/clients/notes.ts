@@ -35,9 +35,15 @@ export async function addClientNote(
 ): Promise<AddClientNoteResult> {
   const body = input.body.trim();
   if (body.length < 1 || body.length > 4000) {
-    throw new BookingError('VALIDATION', 'Add a note between 1 and 4000 characters.');
+    throw new BookingError(
+      'VALIDATION',
+      'Add a note between 1 and 4000 characters.',
+    );
   }
-  if (input.visibility !== 'internal' && input.visibility !== 'client_visible') {
+  if (
+    input.visibility !== 'internal' &&
+    input.visibility !== 'client_visible'
+  ) {
     throw new BookingError('VALIDATION', 'Choose who can see this note.');
   }
 

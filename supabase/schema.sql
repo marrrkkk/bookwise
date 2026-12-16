@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 4eURs9kPP6tkZADwQ3l7NI9JMTdskLYF1pNIIs2IQ8TmaI72ywBWFHwdRUILeLs
+\restrict ICAMmbIYdN0rBljj2xpamFphNbuDfS0ABXhrcAxzwjObTZzLH3fE6CwBt05TAGy
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -1136,7 +1136,7 @@ CREATE TABLE public.clients (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_clients__consent CHECK ((((marketing_email_opt_in = false) AND (marketing_sms_opt_in = false)) OR (consent_at IS NOT NULL))),
-    CONSTRAINT ck_clients__contact CHECK (((email IS NOT NULL) OR (phone IS NOT NULL))),
+    CONSTRAINT ck_clients__contact CHECK (((anonymised_at IS NOT NULL) OR (email IS NOT NULL) OR (phone IS NOT NULL))),
     CONSTRAINT clients_first_name_check CHECK (((length(btrim(first_name)) >= 1) AND (length(btrim(first_name)) <= 80))),
     CONSTRAINT clients_no_show_count_check CHECK ((no_show_count >= 0)),
     CONSTRAINT clients_notes_check CHECK ((length(notes) <= 4000))
@@ -3668,6 +3668,13 @@ CREATE POLICY client_merge_log_update ON public.client_merge_log FOR UPDATE TO a
 ALTER TABLE public.client_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: client_notes client_notes_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY client_notes_delete ON public.client_notes FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'client:write'::text));
+
+
+--
 -- Name: client_notes client_notes_insert; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -3746,6 +3753,13 @@ CREATE POLICY currencies_select ON public.currencies FOR SELECT TO authenticated
 --
 
 ALTER TABLE public.form_fields ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: form_fields form_fields_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY form_fields_delete ON public.form_fields FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text));
+
 
 --
 -- Name: form_fields form_fields_insert; Type: POLICY; Schema: public; Owner: -
@@ -4294,5 +4308,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 4eURs9kPP6tkZADwQ3l7NI9JMTdskLYF1pNIIs2IQ8TmaI72ywBWFHwdRUILeLs
+\unrestrict ICAMmbIYdN0rBljj2xpamFphNbuDfS0ABXhrcAxzwjObTZzLH3fE6CwBt05TAGy
 

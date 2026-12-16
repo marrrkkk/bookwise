@@ -179,10 +179,7 @@ import {
   SlotUnavailableError,
   type AvailableDay,
 } from '@/lib/domain/scheduling/availability';
-import {
-  addClientNote,
-  deleteClientNote,
-} from '@/lib/domain/clients/notes';
+import { addClientNote, deleteClientNote } from '@/lib/domain/clients/notes';
 import {
   anonymiseClient,
   createClient,
@@ -191,14 +188,8 @@ import {
   updateClient,
 } from '@/lib/domain/clients/admin';
 import { getClientDetail } from '@/lib/domain/clients/detail';
-import {
-  listClients,
-  type ClientListSort,
-} from '@/lib/domain/clients/list';
-import {
-  mergeClients,
-  MERGE_FIELDS,
-} from '@/lib/domain/clients/merge';
+import { listClients, type ClientListSort } from '@/lib/domain/clients/list';
+import { mergeClients, MERGE_FIELDS } from '@/lib/domain/clients/merge';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import {
   acceptInvitationInput,
@@ -3900,9 +3891,7 @@ export async function getClientDetailHandler(
 const createClientInput = z.strictObject({
   firstName: z.string().trim().min(1).max(80),
   lastName: phase7NullableText(80),
-  email: z
-    .union([z.string().trim().max(254).email(), z.null()])
-    .optional(),
+  email: z.union([z.string().trim().max(254).email(), z.null()]).optional(),
   phone: phase6PhoneInput.nullable().optional(),
   countryCode: phase7CountryCodeInput,
   birthDate: phase6PlainDateInput.nullable().optional(),
@@ -3955,9 +3944,7 @@ const updateClientInput = z
     clientId: phase6Uuid,
     firstName: z.string().trim().min(1).max(80).optional(),
     lastName: phase7NullableText(80),
-    email: z
-      .union([z.string().trim().max(254).email(), z.null()])
-      .optional(),
+    email: z.union([z.string().trim().max(254).email(), z.null()]).optional(),
     phone: phase6PhoneInput.nullable().optional(),
     countryCode: phase7CountryCodeInput,
     birthDate: phase6PlainDateInput.nullable().optional(),
@@ -3990,22 +3977,20 @@ export async function updateClientHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) =>
-          updateClient(tenantCtx, parsed.data.clientId, {
-            firstName: parsed.data.firstName,
-            lastName: parsed.data.lastName,
-            email: parsed.data.email,
-            phone: parsed.data.phone,
-            countryCode: parsed.data.countryCode,
-            birthDate: parsed.data.birthDate,
-            addressLine1: parsed.data.addressLine1,
-            addressLine2: parsed.data.addressLine2,
-            city: parsed.data.city,
-            region: parsed.data.region,
-            postalCode: parsed.data.postalCode,
-          }),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        updateClient(tenantCtx, parsed.data.clientId, {
+          firstName: parsed.data.firstName,
+          lastName: parsed.data.lastName,
+          email: parsed.data.email,
+          phone: parsed.data.phone,
+          countryCode: parsed.data.countryCode,
+          birthDate: parsed.data.birthDate,
+          addressLine1: parsed.data.addressLine1,
+          addressLine2: parsed.data.addressLine2,
+          city: parsed.data.city,
+          region: parsed.data.region,
+          postalCode: parsed.data.postalCode,
+        }),
       );
       return { ok: true, data: result };
     } catch (error) {
@@ -4035,15 +4020,13 @@ export async function setClientBlockedHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) =>
-          setClientBlocked(
-            tenantCtx,
-            parsed.data.clientId,
-            parsed.data.blocked,
-            parsed.data.reason ?? null,
-          ),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        setClientBlocked(
+          tenantCtx,
+          parsed.data.clientId,
+          parsed.data.blocked,
+          parsed.data.reason ?? null,
+        ),
       );
       return { ok: true, data: result };
     } catch (error) {
@@ -4071,9 +4054,8 @@ export async function anonymiseClientHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) => anonymiseClient(tenantCtx, parsed.data.clientId),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        anonymiseClient(tenantCtx, parsed.data.clientId),
       );
       return { ok: true, data: result };
     } catch (error) {
@@ -4173,9 +4155,8 @@ export async function deleteClientNoteHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) => deleteClientNote(tenantCtx, parsed.data.noteId),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        deleteClientNote(tenantCtx, parsed.data.noteId),
       );
       return { ok: true, data: result };
     } catch (error) {
@@ -4221,13 +4202,11 @@ export async function linkClientAccountHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) =>
-          linkClientAccount(tenantCtx, {
-            clientId: parsed.data.clientId,
-            userId,
-          }),
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        linkClientAccount(tenantCtx, {
+          clientId: parsed.data.clientId,
+          userId,
+        }),
       );
       return { ok: true, data: result };
     } catch (error) {

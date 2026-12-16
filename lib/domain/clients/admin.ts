@@ -100,9 +100,7 @@ function normalizeFirstName(value: string): string {
   return trimmed;
 }
 
-function normalizeCountryCode(
-  value: string | null | undefined,
-): string | null {
+function normalizeCountryCode(value: string | null | undefined): string | null {
   const trimmed = value?.trim().toUpperCase() ?? '';
   if (!trimmed) {
     return null;
@@ -113,9 +111,7 @@ function normalizeCountryCode(
   return trimmed;
 }
 
-function normalizeBirthDate(
-  value: string | null | undefined,
-): string | null {
+function normalizeBirthDate(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? '';
   if (!trimmed) {
     return null;
@@ -250,7 +246,9 @@ export async function updateClient(
     sets.push(sql`first_name = ${normalizeFirstName(patch.firstName)}`);
   }
   if (patch.lastName !== undefined) {
-    sets.push(sql`last_name = ${normalizeText(patch.lastName, 80, 'Last name')}`);
+    sets.push(
+      sql`last_name = ${normalizeText(patch.lastName, 80, 'Last name')}`,
+    );
   }
   if (patch.email !== undefined) {
     sets.push(sql`email = ${nextEmail}`);
@@ -265,10 +263,14 @@ export async function updateClient(
     sets.push(sql`birth_date = ${normalizeBirthDate(patch.birthDate)}`);
   }
   if (patch.addressLine1 !== undefined) {
-    sets.push(sql`address_line1 = ${normalizeText(patch.addressLine1, 200, 'Address line 1')}`);
+    sets.push(
+      sql`address_line1 = ${normalizeText(patch.addressLine1, 200, 'Address line 1')}`,
+    );
   }
   if (patch.addressLine2 !== undefined) {
-    sets.push(sql`address_line2 = ${normalizeText(patch.addressLine2, 200, 'Address line 2')}`);
+    sets.push(
+      sql`address_line2 = ${normalizeText(patch.addressLine2, 200, 'Address line 2')}`,
+    );
   }
   if (patch.city !== undefined) {
     sets.push(sql`city = ${normalizeText(patch.city, 120, 'City')}`);
@@ -277,7 +279,9 @@ export async function updateClient(
     sets.push(sql`region = ${normalizeText(patch.region, 120, 'Region')}`);
   }
   if (patch.postalCode !== undefined) {
-    sets.push(sql`postal_code = ${normalizeText(patch.postalCode, 20, 'Postal code')}`);
+    sets.push(
+      sql`postal_code = ${normalizeText(patch.postalCode, 20, 'Postal code')}`,
+    );
   }
 
   if (sets.length === 0) {
@@ -307,10 +311,17 @@ export async function setClientBlocked(
   clientId: string,
   blocked: boolean,
   reason?: string | null,
-): Promise<{ clientId: string; isBlocked: boolean; blockedReason: string | null }> {
+): Promise<{
+  clientId: string;
+  isBlocked: boolean;
+  blockedReason: string | null;
+}> {
   const trimmed = reason?.trim() ?? '';
   if (blocked && !trimmed) {
-    throw new BookingError('VALIDATION', 'Add a reason for blocking this client.');
+    throw new BookingError(
+      'VALIDATION',
+      'Add a reason for blocking this client.',
+    );
   }
   if (blocked && trimmed.length > 500) {
     throw new BookingError('VALIDATION', 'Blocking reason is too long.');

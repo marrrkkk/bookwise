@@ -254,7 +254,9 @@ async function book(
   );
 }
 
-function confirmed(result: SubmitResult): Extract<SubmitResult, { outcome: 'confirmed' }> {
+function confirmed(
+  result: SubmitResult,
+): Extract<SubmitResult, { outcome: 'confirmed' }> {
   if (result.outcome !== 'confirmed') {
     throw new Error(`expected confirmed, got ${result.outcome}`);
   }
@@ -307,9 +309,7 @@ async function directAppointment(
     offsetHours: number;
   },
 ): Promise<string> {
-  const [row] = await sqlDirect<
-    Array<{ start_at: string; end_at: string }>
-  >`
+  const [row] = await sqlDirect<Array<{ start_at: string; end_at: string }>>`
     select to_char((now() + (${opts.offsetHours}::int * interval '1 hour'))
                     at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SSZ') as start_at,
            to_char((now() + (${opts.offsetHours}::int * interval '1 hour')
@@ -570,7 +570,11 @@ describe('merge C4', () => {
       });
 
       const [keeperRow] = await sqlDirect<
-        Array<{ first_name: string; email: string | null; phone: string | null }>
+        Array<{
+          first_name: string;
+          email: string | null;
+          phone: string | null;
+        }>
       >`
         select first_name, email::text as email, phone
           from public.clients where id = ${keeperId}
@@ -632,10 +636,9 @@ describe('merge C4', () => {
       expect(audit!.metadata).toContain(loserId);
       expect(audit!.metadata).toMatch(/"appointments":\s*2/);
 
-      const detail = await withOwner<Awaited<ReturnType<typeof getClientDetail>>>(
-        world,
-        async (ctx) => getClientDetail(ctx, keeperId),
-      );
+      const detail = await withOwner<
+        Awaited<ReturnType<typeof getClientDetail>>
+      >(world, async (ctx) => getClientDetail(ctx, keeperId));
       expect(detail.history).toHaveLength(3);
       expect(detail.notes.map((n) => n.body)).toEqual(
         expect.arrayContaining(['Keeper note', 'Loser note']),
@@ -880,11 +883,10 @@ describe('list search, sorts, cursor', () => {
       );
       expect(ghost.clients).toHaveLength(0);
 
-      const lifetime =
-        await withOwner<Awaited<ReturnType<typeof listClients>>>(
-          world,
-          async (ctx) => listClients(ctx, { sort: '-lifetime' }),
-        );
+      const lifetime = await withOwner<Awaited<ReturnType<typeof listClients>>>(
+        world,
+        async (ctx) => listClients(ctx, { sort: '-lifetime' }),
+      );
       expect(lifetime.clients.map((c) => c.id)).toEqual([
         aliceId,
         carolId,
@@ -905,8 +907,7 @@ describe('list search, sorts, cursor', () => {
       expect(page1.nextCursor).toBeTruthy();
       const page2 = await withOwner<Awaited<ReturnType<typeof listClients>>>(
         world,
-        async (ctx) =>
-          listClients(ctx, { limit: 2, cursor: page1.nextCursor }),
+        async (ctx) => listClients(ctx, { limit: 2, cursor: page1.nextCursor }),
       );
       expect(page2.clients.map((c) => c.id)).toEqual([aliceId]);
       expect(page2.nextCursor).toBeNull();
@@ -956,7 +957,8 @@ describe('notes + tenant isolation', () => {
         },
       );
       expect(viaHandler.ok).toBe(true);
-      if (!viaHandler.ok) throw new Error(`note handler failed: ${viaHandler.message}`);
+      if (!viaHandler.ok)
+        throw new Error(`note handler failed: ${viaHandler.message}`);
 
       const internal = viaHandler.data;
       await withOwner(worldA, async (ctx) =>
@@ -1007,17 +1009,14 @@ describe('notes + tenant isolation', () => {
       await withOwner(worldA, async (ctx) =>
         deleteClientNote(ctx, internal.id),
       );
-      const after = await withOwner<Awaited<ReturnType<typeof getClientDetail>>>(
-        worldA,
-        async (ctx) => getClientDetail(ctx, clientId),
-      );
+      const after = await withOwner<
+        Awaited<ReturnType<typeof getClientDetail>>
+      >(worldA, async (ctx) => getClientDetail(ctx, clientId));
       expect(after.notes.map((n) => n.body)).toEqual(['Visible note']);
 
       let caught: unknown;
       try {
-        await withOwner(worldB, async (ctx) =>
-          getClientDetail(ctx, clientId),
-        );
+        await withOwner(worldB, async (ctx) => getClientDetail(ctx, clientId));
       } catch (error) {
         caught = error;
       }

@@ -14,11 +14,7 @@ import { BookingError } from '../booking/errors';
 // formatting variants of one number find the stored row either way.
 
 export type ClientListSort =
-  | 'name'
-  | '-last_visit'
-  | '-lifetime'
-  | 'created'
-  | '-created';
+  'name' | '-last_visit' | '-lifetime' | 'created' | '-created';
 
 export interface ListClientsInput {
   query?: string | null;
@@ -114,7 +110,10 @@ function decodeCursor(raw: string, sort: CanonicalSort): Cursor {
     throw new BookingError('VALIDATION', 'Invalid cursor.');
   }
   const value = v as string | null;
-  if (typeof value === 'string' && (sort === 'created' || sort === '-last_visit')) {
+  if (
+    typeof value === 'string' &&
+    (sort === 'created' || sort === '-last_visit')
+  ) {
     try {
       Temporal.Instant.from(value);
     } catch {
@@ -215,7 +214,10 @@ interface ListClientDbRow {
   spend_minor_text: string;
 }
 
-function sortKeyOf(row: ListClientDbRow, sort: CanonicalSort): string | number | null {
+function sortKeyOf(
+  row: ListClientDbRow,
+  sort: CanonicalSort,
+): string | number | null {
   if (sort === 'name') {
     return row.name_key;
   }
@@ -307,6 +309,7 @@ export async function listClients(
       visitsCount: row.visits_count,
       spendMinor: Number(row.spend_minor_text),
     })),
-    nextCursor: hasMore && last ? encodeCursor(sortKeyOf(last, sort), last.id) : null,
+    nextCursor:
+      hasMore && last ? encodeCursor(sortKeyOf(last, sort), last.id) : null,
   };
 }

@@ -1513,32 +1513,32 @@ export function StepsClient({
           under content: sticky at the flow's bottom edge. */}
       {flow.step >= 3 ? (
         <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border-subtle bg-bg-surface">
-        <div className="mx-auto flex w-full max-w-160 items-center justify-between gap-3 px-4 py-3">
-          <p className="min-w-0 truncate text-sm text-text-secondary">
-            {summaryText}
-          </p>
-          {flow.step === 3 ? (
-            <Button
-              type="button"
-              data-testid="continue-booking"
-              disabled={!flow.slotStartAt}
-              onClick={() => update({ step: 4 }, true)}
-              className="shrink-0"
-            >
-              Continue
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              data-testid="submit-booking"
-              loading={submitting}
-              onClick={() => void handleSubmit()}
-              className="w-full shrink-0 sm:w-auto"
-            >
-              Confirm booking
-            </Button>
-          )}
-        </div>
+          <div className="mx-auto flex w-full max-w-160 items-center justify-between gap-3 px-4 py-3">
+            <p className="min-w-0 truncate text-sm text-text-secondary">
+              {summaryText}
+            </p>
+            {flow.step === 3 ? (
+              <Button
+                type="button"
+                data-testid="continue-booking"
+                disabled={!flow.slotStartAt}
+                onClick={() => update({ step: 4 }, true)}
+                className="shrink-0"
+              >
+                Continue
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                data-testid="submit-booking"
+                loading={submitting}
+                onClick={() => void handleSubmit()}
+                className="w-full shrink-0 sm:w-auto"
+              >
+                Confirm booking
+              </Button>
+            )}
+          </div>
         </div>
       ) : null}
     </form>

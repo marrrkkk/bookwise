@@ -195,10 +195,12 @@ export async function getClientDetail(
      where client_id = ${clientId} and tenant_id = ${ctx.tenantId}
      order by start_at desc, id desc
      limit 100
-  `)) as unknown as Array<AppointmentDbRow & {
-    price_minor_text: string;
-    addons_total_minor_text: string;
-  }>;
+  `)) as unknown as Array<
+    AppointmentDbRow & {
+      price_minor_text: string;
+      addons_total_minor_text: string;
+    }
+  >;
 
   // Notes visibility is RLS's job (0030 §4.2 narrowing): under
   // withTenant the rows returned are already the caller's permitted
