@@ -23,7 +23,10 @@ import {
 import type { SessionContext } from '../../lib/auth/session';
 import { withPrivileged } from '../../lib/db/privileged';
 import { withTenant } from '../../lib/db/withTenant';
-import { getClientReport, getPastDue } from '../../lib/domain/reporting/clients';
+import {
+  getClientReport,
+  getPastDue,
+} from '../../lib/domain/reporting/clients';
 import { buildReportExport } from '../../lib/domain/reporting/exports';
 import { emitFunnelEvent, getFunnel } from '../../lib/domain/reporting/funnel';
 import { getKpiSummary } from '../../lib/domain/reporting/insights';
@@ -66,9 +69,15 @@ async function trySql(text: string): Promise<void> {
 }
 
 async function deleteTenantWithMembers(id: string): Promise<void> {
-  await trySql('alter table public.refunds disable trigger tg_refunds__append_only');
-  await trySql('alter table public.invoices disable trigger tg_invoices__append_only');
-  await trySql('alter table public.payments disable trigger tg_payments__append_only_when_settled');
+  await trySql(
+    'alter table public.refunds disable trigger tg_refunds__append_only',
+  );
+  await trySql(
+    'alter table public.invoices disable trigger tg_invoices__append_only',
+  );
+  await trySql(
+    'alter table public.payments disable trigger tg_payments__append_only_when_settled',
+  );
   try {
     await sqlDirect`delete from public.refunds where tenant_id = ${id}`;
     await sqlDirect`delete from public.audit_log where tenant_id = ${id}`;
@@ -87,9 +96,15 @@ async function deleteTenantWithMembers(id: string): Promise<void> {
       await sqlDirect`alter table public.members enable trigger tg_members__ensure_owner`;
     }
   } finally {
-    await trySql('alter table public.refunds enable trigger tg_refunds__append_only');
-    await trySql('alter table public.invoices enable trigger tg_invoices__append_only');
-    await trySql('alter table public.payments enable trigger tg_payments__append_only_when_settled');
+    await trySql(
+      'alter table public.refunds enable trigger tg_refunds__append_only',
+    );
+    await trySql(
+      'alter table public.invoices enable trigger tg_invoices__append_only',
+    );
+    await trySql(
+      'alter table public.payments enable trigger tg_payments__append_only_when_settled',
+    );
   }
 }
 
@@ -220,7 +235,9 @@ async function makeClient(
   firstName = 'Casey',
   lastName: string | null = 'Client',
 ): Promise<string> {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const [row] = await sqlDirect<{ id: string }[]>`
     insert into public.clients (tenant_id, first_name, last_name, email, phone)
     values (
@@ -364,7 +381,11 @@ async function seedRefund(
 function plainDaysAgo(daysAgo: number): string {
   const now = new Date();
   const date = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysAgo),
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() - daysAgo,
+    ),
   );
   return date.toISOString().slice(0, 10);
 }
@@ -467,8 +488,14 @@ describe('R2 refund lands in its own period', () => {
         succeededAtISO: '2025-02-10T12:00:00Z',
       });
 
-      const january: ReportRange = { fromISO: '2025-01-01', toISO: '2025-01-31' };
-      const february: ReportRange = { fromISO: '2025-02-01', toISO: '2025-02-28' };
+      const january: ReportRange = {
+        fromISO: '2025-01-01',
+        toISO: '2025-01-31',
+      };
+      const february: ReportRange = {
+        fromISO: '2025-02-01',
+        toISO: '2025-02-28',
+      };
 
       const jan = await tx(ws, (ctx) => getKpiSummary(ctx, january));
       expect(jan.kpi.revenueMinor).toBe(5000);
@@ -672,7 +699,9 @@ describe('R8 deactivated staff keeps historical figures', () => {
 
       const range: ReportRange = { fromISO: '2025-01-01', toISO: '2025-01-31' };
       const report = await tx(ws, (ctx) => getStaffReport(ctx, range));
-      const row = report.staff.find((entry) => entry.staffProfileId === staffId);
+      const row = report.staff.find(
+        (entry) => entry.staffProfileId === staffId,
+      );
       expect(row?.label).toBe('Legacy Larry');
       expect(row?.isDeactivated).toBe(true);
       expect(row?.revenueMinor).toBe(6100);
@@ -792,12 +821,16 @@ describe('R10 payout mismatch flagged with difference', () => {
         },
         { report: 'payouts', range },
       );
-      const groups = (viaLoader.data as { groups: Array<{
-        payoutId: string | null;
-        grossMinor: number;
-        status: string;
-        differenceMinor: number | null;
-      }> }).groups;
+      const groups = (
+        viaLoader.data as {
+          groups: Array<{
+            payoutId: string | null;
+            grossMinor: number;
+            status: string;
+            differenceMinor: number | null;
+          }>;
+        }
+      ).groups;
       const group = groups.find((row) => row.payoutId === 'po_r10_test');
       expect(group?.grossMinor).toBe(10000);
       expect(group?.status).toBe('mismatch');
@@ -821,8 +854,7 @@ describe('R12 readonly export rules', () => {
       });
       const range: ReportRange = { fromISO: '2025-01-01', toISO: '2025-01-31' };
       const deps = {
-        resolveContext: async () =>
-          sessionFor(ws, readonly, 'readonly'),
+        resolveContext: async () => sessionFor(ws, readonly, 'readonly'),
       };
 
       const refused = await exportReportHandler(deps, {
@@ -909,9 +941,7 @@ describe('C17 past-due list (median interval)', () => {
       expect(mine?.usualIntervalDays).toBe(30);
       expect(mine?.lastVisitISO).toBe(plainDaysAgo(60));
       expect(mine?.daysOverdue).toBe(30);
-      expect(
-        result.pastDue.some((row) => row.clientId === recent),
-      ).toBe(false);
+      expect(result.pastDue.some((row) => row.clientId === recent)).toBe(false);
     },
     TIMEOUT,
   );
