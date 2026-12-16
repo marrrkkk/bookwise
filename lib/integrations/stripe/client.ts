@@ -188,7 +188,7 @@ export class RealStripePort implements StripePort {
     }
     const intent = await this.call((stripe) =>
       stripe.paymentIntents.create(
-        params as Stripe.PaymentIntentCreateParams,
+        params as unknown as Stripe.PaymentIntentCreateParams,
         input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined,
       ),
     );
@@ -213,14 +213,11 @@ export class RealStripePort implements StripePort {
     );
     const paymentMethodId = expandedId(intent.payment_method);
     const card = cardFields(intent.payment_method);
+    const cardRecord = asRecord(asRecord(intent.payment_method).card);
     const expMonth =
-      typeof asRecord(asRecord(intent.payment_method).card).exp_month === 'number'
-        ? (asRecord(intent.payment_method).card.exp_month as number)
-        : null;
+      typeof cardRecord.exp_month === 'number' ? cardRecord.exp_month : null;
     const expYear =
-      typeof asRecord(asRecord(intent.payment_method).card).exp_year === 'number'
-        ? (asRecord(intent.payment_method).card.exp_year as number)
-        : null;
+      typeof cardRecord.exp_year === 'number' ? cardRecord.exp_year : null;
     return {
       id: intent.id,
       status: intent.status,
