@@ -390,21 +390,30 @@ describe('phase 8 schema (0034/0035/0036)', () => {
       }
       const id = row.id;
 
-      const payloadErr = await captureError(
-        () =>
-          sqlDirect`
+      // Refusals run as authenticated (withTenant): sqlDirect is the
+      // postgres superuser, which 0037 deliberately bypasses.
+      const ownerMemberId = await makeMember(
+        world.tenantId,
+        'owner',
+        randomUUID(),
+      );
+      const payloadErr = await captureError(() =>
+        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+          await ctx.db.execute(sql`
             update public.outbox_events set payload = ${sqlDirect.json({ tampered: true })}
             where id = ${id}
-          `,
+          `);
+        }),
       );
       expect(payloadErr.code).toBe('23514');
 
-      const typeErr = await captureError(
-        () =>
-          sqlDirect`
+      const typeErr = await captureError(() =>
+        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+          await ctx.db.execute(sql`
             update public.outbox_events set type = 'appointment.cancelled'
             where id = ${id}
-          `,
+          `);
+        }),
       );
       expect(typeErr.code).toBe('23514');
 
@@ -423,10 +432,16 @@ describe('phase 8 schema (0034/0035/0036)', () => {
       expect(after?.dispatched_at).not.toBeNull();
       expect(after?.attempts).toBe(1);
 
-      const deleteErr = await captureError(
-        () => sqlDirect`delete from public.outbox_events where id = ${id}`,
+      const deleteErr = await captureError(() =>
+        withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+          await ctx.db.execute(sql`
+            delete from public.outbox_events where id = ${id}
+          `);
+        }),
       );
-      expect(deleteErr.code).toBe('23514');
+      // Authenticated has no DELETE grant (42501); the trigger's 23514
+      // is the privileged-role backstop, bypassed only for superuser.
+      expect(deleteErr.code).toBe('42501');
     } finally {
       await deleteWorld(world.tenantId);
     }
