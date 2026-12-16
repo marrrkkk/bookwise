@@ -220,10 +220,7 @@ export async function runDueJobs(
 // attempts is deliberately unchanged — the crashed attempt may or
 // may not have committed its writes, and the handler re-run is
 // at-least-once either way.
-export async function resetStuckJobs(
-  db: Tx,
-  nowISO?: string,
-): Promise<number> {
+export async function resetStuckJobs(db: Tx, nowISO?: string): Promise<number> {
   const rows = (await db.execute(sql`
     update public.jobs
        set state = 'queued', locked_by = null, locked_until = null

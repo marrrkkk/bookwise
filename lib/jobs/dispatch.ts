@@ -113,8 +113,7 @@ export async function dispatchOutbox(
           tenantId: row.tenant_id,
           kind: 'notify.schedule_appointment',
           payload: { appointmentId, lifecycle },
-          dedupeKey:
-            `notify.schedule_appointment:${appointmentId}:${lifecycle}`,
+          dedupeKey: `notify.schedule_appointment:${appointmentId}:${lifecycle}`,
         });
         if (enqueued.enqueued) {
           result.enqueued += 1;

@@ -263,9 +263,7 @@ describe('jobs runner + outbox (job-02..05, pay-14)', () => {
         expect(rest.enqueued).toBe(false);
         expect(rest.jobId).toBeNull();
       }
-      const [row] = await sqlDirect<
-        Array<{ n: number; max_attempts: number }>
-      >`
+      const [row] = await sqlDirect<Array<{ n: number; max_attempts: number }>>`
         select count(*)::int as n, max(max_attempts) as max_attempts
           from public.jobs
          where tenant_id = ${world.tenantId} and dedupe_key = ${key}
@@ -350,9 +348,7 @@ describe('jobs runner + outbox (job-02..05, pay-14)', () => {
       `;
 
       const now = await dbNow();
-      const reset = await withPrivileged(({ db }) =>
-        resetStuckJobs(db, now),
-      );
+      const reset = await withPrivileged(({ db }) => resetStuckJobs(db, now));
       expect(reset).toBeGreaterThanOrEqual(1);
 
       const [before] = await sqlDirect<
@@ -499,9 +495,7 @@ describe('jobs runner + outbox (job-02..05, pay-14)', () => {
       expect(job?.payload.appointmentId).toBe(appointmentId);
       expect(job?.payload.lifecycle).toBe('created');
 
-      const [event] = await sqlDirect<
-        Array<{ dispatched_at: string | null }>
-      >`
+      const [event] = await sqlDirect<Array<{ dispatched_at: string | null }>>`
         select dispatched_at::text as dispatched_at
           from public.outbox_events where id = ${outboxId}
       `;
