@@ -913,7 +913,7 @@ export function StepsClient({
   const errorNames = Object.keys(errors);
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} noValidate className="pb-24">
       <div className="flex items-center justify-between gap-3 pb-4">
         <h1
           ref={headingRef}
@@ -1512,7 +1512,8 @@ export function StepsClient({
       {/* Summary bar: step 3 Continue, step 4 Confirm. Never hidden
           under content: sticky at the flow's bottom edge. */}
       {flow.step >= 3 ? (
-        <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t border-border-subtle bg-bg-surface py-3">
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border-subtle bg-bg-surface">
+        <div className="mx-auto flex w-full max-w-160 items-center justify-between gap-3 px-4 py-3">
           <p className="min-w-0 truncate text-sm text-text-secondary">
             {summaryText}
           </p>
@@ -1537,6 +1538,7 @@ export function StepsClient({
               Confirm booking
             </Button>
           )}
+        </div>
         </div>
       ) : null}
     </form>
