@@ -3,8 +3,10 @@ import { sql } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
 import { withPrivileged } from '@/lib/db/privileged';
 import type { Tx } from '@/lib/domain/tenancy/context';
+import { dispatchOutbox } from '@/lib/jobs/dispatch';
 import { enqueueJob } from '@/lib/jobs/enqueue';
 import { JOB_HANDLERS } from '@/lib/jobs/handlers';
+import { runDueJobs } from '@/lib/jobs/runner';
 import { JOB_KINDS, type JobKind } from '@/lib/jobs/types';
 
 // Cron-protected job trigger (06-api/04-webhooks §4, pay-14): POST
@@ -138,18 +140,28 @@ async function handleJobsWebhook(
     const kinds: string[] = [];
     for (const kind of selected) {
       const bucket = await bucketFor(db, kind, deps.nowISO);
-      const result = await enqueueJob(db, {
+      await enqueueJob(db, {
         tenantId: null,
         kind,
         payload: {},
         dedupeKey: `${kind}:${bucket}`,
       });
-      if (result.enqueued) {
-        kinds.push(kind);
-      }
+      // Attempted kinds are reported whether newly inserted or deduped
+      // against a job queued in the same bucket by an earlier ping.
+      kinds.push(kind);
     }
     return kinds;
   });
+  // Single-instance cadence: an external cron pinging this route every
+  // minute also drives execution (dispatch outbox, then run due jobs).
+  // Bounded batches; failures here never fail the enqueue response —
+  // jobs stay queued for the next ping or a dedicated worker.
+  try {
+    await dispatchOutbox({ withDb: runPrivileged });
+    await runDueJobs({ handlers: JOB_HANDLERS, withDb: runPrivileged });
+  } catch (error) {
+    console.error('jobs webhook run failed', error);
+  }
   return jsonResponse({ enqueued }, 202);
 }
 

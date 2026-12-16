@@ -409,7 +409,7 @@ describe('phase 8 schema (0034/0035/0036)', () => {
       const payloadErr = await captureError(() =>
         withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
           await ctx.db.execute(sql`
-            update public.outbox_events set payload = ${sqlDirect.json({ tampered: true })}
+            update public.outbox_events set payload = ${JSON.stringify({ tampered: true })}::jsonb
             where id = ${id}
           `);
         }),
