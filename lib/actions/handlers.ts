@@ -179,6 +179,26 @@ import {
   SlotUnavailableError,
   type AvailableDay,
 } from '@/lib/domain/scheduling/availability';
+import {
+  addClientNote,
+  deleteClientNote,
+} from '@/lib/domain/clients/notes';
+import {
+  anonymiseClient,
+  createClient,
+  linkClientAccount,
+  setClientBlocked,
+  updateClient,
+} from '@/lib/domain/clients/admin';
+import { getClientDetail } from '@/lib/domain/clients/detail';
+import {
+  listClients,
+  type ClientListSort,
+} from '@/lib/domain/clients/list';
+import {
+  mergeClients,
+  MERGE_FIELDS,
+} from '@/lib/domain/clients/merge';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import {
   acceptInvitationInput,
@@ -3762,4 +3782,498 @@ export async function loadAppointmentDrawerData(
       chain: chainReversed.reverse(),
     };
   });
+}
+
+// ---------------------------------------------------------------------
+// Phase 7 additions (F2): client list/detail/CRUD/merge/notes cores.
+// Same member contract as Phase 6 above: resolve → capability BEFORE
+// parse → domain inside withTenant (RLS backstops, incl. the §4.2
+// clients_select narrowing that scopes client:read:own callers).
+// Domain BookingErrors map through phase7Failure; unknown errors
+// rethrow into runAction's internal_error conversion. The composer
+// search above keeps its searchClientsHandler name; the S10 list
+// core is listClientsHandler (no clash).
+// ---------------------------------------------------------------------
+
+function phase7Failure(error: unknown): ActionResult<never> | null {
+  if (error instanceof BookingError) {
+    return {
+      ok: false,
+      code: PHASE6_BOOKING_CODE_MAP[error.code],
+      message: error.message,
+      ...(error.details !== undefined ? { details: error.details } : {}),
+    };
+  }
+  if (pgSqlState(error) === '23505') {
+    return {
+      ok: false,
+      code: 'conflict',
+      message: 'This conflicts with an existing client record.',
+    };
+  }
+  return null;
+}
+
+const phase7NullableText = (max: number) =>
+  z.union([z.string().trim().max(max), z.null()]).optional();
+
+const phase7CountryCodeInput = z
+  .union([
+    z
+      .string()
+      .trim()
+      .length(2)
+      .regex(/^[A-Za-z]{2}$/, 'Use a 2-letter country code')
+      .transform((value) => value.toUpperCase()),
+    z.null(),
+  ])
+  .optional();
+
+const listClientsInput = z.object({
+  query: z.string().trim().max(120).optional(),
+  sort: z
+    .enum(['name', '-last_visit', '-lifetime', 'created', '-created'])
+    .optional(),
+  cursor: z.string().trim().max(512).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+export async function listClientsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof listClients>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:read:all', 'client:read:own');
+    const parsed = listClientsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        listClients(tenantCtx, {
+          query: parsed.data.query,
+          sort: parsed.data.sort,
+          cursor: parsed.data.cursor,
+          limit: parsed.data.limit,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const getClientDetailInput = z.object({
+  clientId: phase6Uuid,
+});
+
+export async function getClientDetailHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof getClientDetail>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:read:all', 'client:read:own');
+    const parsed = getClientDetailInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        getClientDetail(tenantCtx, parsed.data.clientId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const createClientInput = z.strictObject({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: phase7NullableText(80),
+  email: z
+    .union([z.string().trim().max(254).email(), z.null()])
+    .optional(),
+  phone: phase6PhoneInput.nullable().optional(),
+  countryCode: phase7CountryCodeInput,
+  birthDate: phase6PlainDateInput.nullable().optional(),
+  addressLine1: phase7NullableText(200),
+  addressLine2: phase7NullableText(200),
+  city: phase7NullableText(120),
+  region: phase7NullableText(120),
+  postalCode: phase7NullableText(20),
+});
+
+export async function createClientHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createClient>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:write');
+    const parsed = createClientInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        createClient(tenantCtx, {
+          firstName: parsed.data.firstName,
+          lastName: parsed.data.lastName ?? null,
+          email: parsed.data.email ?? null,
+          phone: parsed.data.phone ?? null,
+          countryCode: parsed.data.countryCode ?? null,
+          birthDate: parsed.data.birthDate ?? null,
+          addressLine1: parsed.data.addressLine1 ?? null,
+          addressLine2: parsed.data.addressLine2 ?? null,
+          city: parsed.data.city ?? null,
+          region: parsed.data.region ?? null,
+          postalCode: parsed.data.postalCode ?? null,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const updateClientInput = z
+  .strictObject({
+    clientId: phase6Uuid,
+    firstName: z.string().trim().min(1).max(80).optional(),
+    lastName: phase7NullableText(80),
+    email: z
+      .union([z.string().trim().max(254).email(), z.null()])
+      .optional(),
+    phone: phase6PhoneInput.nullable().optional(),
+    countryCode: phase7CountryCodeInput,
+    birthDate: phase6PlainDateInput.nullable().optional(),
+    addressLine1: phase7NullableText(200),
+    addressLine2: phase7NullableText(200),
+    city: phase7NullableText(120),
+    region: phase7NullableText(120),
+    postalCode: phase7NullableText(20),
+  })
+  .superRefine((value, zctx) => {
+    const patchKeys = Object.keys(value).filter((key) => key !== 'clientId');
+    if (patchKeys.length === 0) {
+      zctx.addIssue({
+        code: 'custom',
+        message: 'Nothing to update',
+      });
+    }
+  });
+
+export async function updateClientHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof updateClient>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:write');
+    const parsed = updateClientInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) =>
+          updateClient(tenantCtx, parsed.data.clientId, {
+            firstName: parsed.data.firstName,
+            lastName: parsed.data.lastName,
+            email: parsed.data.email,
+            phone: parsed.data.phone,
+            countryCode: parsed.data.countryCode,
+            birthDate: parsed.data.birthDate,
+            addressLine1: parsed.data.addressLine1,
+            addressLine2: parsed.data.addressLine2,
+            city: parsed.data.city,
+            region: parsed.data.region,
+            postalCode: parsed.data.postalCode,
+          }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const setClientBlockedInput = z.object({
+  clientId: phase6Uuid,
+  blocked: z.boolean(),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export async function setClientBlockedHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setClientBlocked>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:write');
+    const parsed = setClientBlockedInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) =>
+          setClientBlocked(
+            tenantCtx,
+            parsed.data.clientId,
+            parsed.data.blocked,
+            parsed.data.reason ?? null,
+          ),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const anonymiseClientInput = z.object({
+  clientId: phase6Uuid,
+});
+
+export async function anonymiseClientHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof anonymiseClient>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:delete');
+    const parsed = anonymiseClientInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => anonymiseClient(tenantCtx, parsed.data.clientId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const mergeClientsInput = z.object({
+  keeperId: phase6Uuid,
+  loserId: phase6Uuid,
+  fieldChoices: z
+    .partialRecord(z.enum(MERGE_FIELDS), z.string().trim().max(254))
+    .optional(),
+});
+
+export async function mergeClientsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof mergeClients>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:delete');
+    const parsed = mergeClientsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        mergeClients(tenantCtx, {
+          keeperId: parsed.data.keeperId,
+          loserId: parsed.data.loserId,
+          fieldChoices: parsed.data.fieldChoices,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const addClientNoteInput = z.object({
+  clientId: phase6Uuid,
+  visibility: z.enum(['internal', 'client_visible']),
+  body: z.string().trim().min(1).max(4000),
+});
+
+export async function addClientNoteHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof addClientNote>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:write');
+    const parsed = addClientNoteInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        addClientNote(tenantCtx, {
+          clientId: parsed.data.clientId,
+          visibility: parsed.data.visibility,
+          body: parsed.data.body,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const deleteClientNoteInput = z.object({
+  noteId: phase6Uuid,
+});
+
+export async function deleteClientNoteHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof deleteClientNote>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:write');
+    const parsed = deleteClientNoteInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => deleteClientNote(tenantCtx, parsed.data.noteId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const linkClientAccountInput = z.object({
+  clientId: phase6Uuid,
+  userEmail: z.string().trim().max(254).email(),
+});
+
+export async function linkClientAccountHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof linkClientAccount>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:write');
+    const parsed = linkClientAccountInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    // Privileged-adjacent lookup (sanctioned executor): auth.users
+    // is outside tenant RLS, so the email → userId resolution runs
+    // there with the email lower-cased on both sides; the client
+    // row check and the insert stay in withTenant below.
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const userRows = (await runPrivileged(async ({ db }) =>
+      db.execute(sql`
+        select id::text as id
+          from auth.users
+         where lower(email::text) = lower(${parsed.data.userEmail})
+         limit 1
+      `),
+    )) as unknown as Array<{ id: string }>;
+    const userId = userRows[0]?.id;
+    if (!userId) {
+      throw new NotFoundError('No user with that email');
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) =>
+          linkClientAccount(tenantCtx, {
+            clientId: parsed.data.clientId,
+            userId,
+          }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+// --- Phase 7 client loaders (plain server reads, not actions) ---
+// Mirrors the Phase 6 calendar loaders: resolve, open ONE withTenant
+// tx, return the domain result (BookingError propagates to the page
+// boundary). Capability gating lives on the action cores above and
+// in RLS (clients_select §4.2 scoping for read:own callers).
+
+export interface LoadClientsPageParams {
+  query?: string;
+  sort?: ClientListSort;
+  cursor?: string;
+  limit?: number;
+}
+
+export async function loadClientsPageData(
+  deps: LoaderDeps = {},
+  params: LoadClientsPageParams = {},
+): Promise<Awaited<ReturnType<typeof listClients>>> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+    listClients(tenantCtx, {
+      query: params.query,
+      sort: params.sort,
+      cursor: params.cursor,
+      limit: params.limit,
+    }),
+  );
+}
+
+export async function loadClientDetailData(
+  deps: LoaderDeps = {},
+  clientId: string,
+): Promise<Awaited<ReturnType<typeof getClientDetail>>> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+    getClientDetail(tenantCtx, clientId),
+  );
 }
