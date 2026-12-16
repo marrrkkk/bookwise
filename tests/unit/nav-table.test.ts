@@ -112,10 +112,10 @@ describe('nav §3.1 matrix', () => {
     expect(isReadonly('owner', 'team')).toBe(false);
   });
 
-  it('Phase 7 available set adds clients (no dead links)', () => {
-    // Clients visibility per the EXPECTED table above: full for
-    // owner/manager/staff/front_desk, readonly for readonly — so
-    // 'clients' is available for every role (never hidden).
+  it('Phase 9 available set adds sales (no dead links)', () => {
+    // Clients + sales visibility per the EXPECTED table above: full
+    // for owner/manager/staff/front_desk, readonly for readonly — so
+    // both are available for every role (never hidden).
     for (const role of [
       'owner',
       'manager',
@@ -125,8 +125,8 @@ describe('nav §3.1 matrix', () => {
     ] as Role[]) {
       const ids = availableDestinations(role).map((d) => d.id);
       expect(ids).toContain('calendar');
+      expect(ids).toContain('sales');
       expect(ids).toContain('clients');
-      expect(ids).not.toContain('sales');
       expect(ids).not.toContain('insights');
       expect(ids).toContain('services');
       expect(ids).toContain('availability');
@@ -134,6 +134,7 @@ describe('nav §3.1 matrix', () => {
     }
     expect(availableDestinations('owner').map((d) => d.id)).toEqual([
       'calendar',
+      'sales',
       'clients',
       'services',
       'availability',
@@ -142,6 +143,7 @@ describe('nav §3.1 matrix', () => {
     ]);
     expect(availableDestinations('manager').map((d) => d.id)).toEqual([
       'calendar',
+      'sales',
       'clients',
       'services',
       'availability',
@@ -150,6 +152,7 @@ describe('nav §3.1 matrix', () => {
     ]);
     expect(availableDestinations('staff').map((d) => d.id)).toEqual([
       'calendar',
+      'sales',
       'clients',
       'services',
       'availability',
@@ -157,6 +160,7 @@ describe('nav §3.1 matrix', () => {
     ]);
     expect(availableDestinations('front_desk').map((d) => d.id)).toEqual([
       'calendar',
+      'sales',
       'clients',
       'services',
       'availability',
@@ -164,6 +168,7 @@ describe('nav §3.1 matrix', () => {
     ]);
     expect(availableDestinations('readonly').map((d) => d.id)).toEqual([
       'calendar',
+      'sales',
       'clients',
       'services',
       'availability',
