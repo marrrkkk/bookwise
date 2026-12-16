@@ -354,8 +354,13 @@ export async function pullCalendar(
   }
 
   const now = Temporal.Now.instant();
-  const timeMinISO = now.subtract({ days: FULL_SYNC_BACK_DAYS }).toString();
-  const timeMaxISO = now.add({ days: FULL_SYNC_FORWARD_DAYS }).toString();
+  // Instant.add/subtract reject date units: days as hours.
+  const timeMinISO = now
+    .subtract({ hours: FULL_SYNC_BACK_DAYS * 24 })
+    .toString();
+  const timeMaxISO = now
+    .add({ hours: FULL_SYNC_FORWARD_DAYS * 24 })
+    .toString();
   // Tenant zone is the all-day fallback when a provider event (or
   // calendar) carries no zone of its own.
   const tzRows = (await ctx.db.execute(sql`
