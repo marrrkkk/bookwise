@@ -35,9 +35,7 @@ export function ChartCard({
     <Card>
       <CardBody className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-base font-medium text-text-primary">
-            {title}
-          </h2>
+          <h2 className="text-base font-medium text-text-primary">{title}</h2>
           <Button
             variant="ghost"
             size="sm"

@@ -66,7 +66,11 @@ export function presetRange(
       const first = today.with({ day: 1 }).subtract({ months: 1 });
       return {
         fromISO: first.toString(),
-        toISO: first.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).toString(),
+        toISO: first
+          .with({ day: 1 })
+          .add({ months: 1 })
+          .subtract({ days: 1 })
+          .toString(),
       };
     }
     case 'this-year':
@@ -159,9 +163,7 @@ export function RangePicker({ value, timeZone, onChange }: RangePickerProps) {
           data-testid="insights-range-preset"
           aria-label="Range preset"
           value={preset}
-          onChange={(event) =>
-            handlePreset(event.target.value as RangePreset)
-          }
+          onChange={(event) => handlePreset(event.target.value as RangePreset)}
         >
           {PRESET_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
@@ -203,8 +205,8 @@ export function RangePicker({ value, timeZone, onChange }: RangePickerProps) {
       ) : null}
       {longCustom ? (
         <p role="status" className="w-full text-sm text-text-warning">
-          This range is over 2 years and may take longer to load. Use
-          monthly grouping for ranges this long.
+          This range is over 2 years and may take longer to load. Use monthly
+          grouping for ranges this long.
         </p>
       ) : null}
     </div>

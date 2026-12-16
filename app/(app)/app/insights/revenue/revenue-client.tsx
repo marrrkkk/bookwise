@@ -5,7 +5,10 @@ import { BarSeries, type BarPoint } from '@/components/reporting/BarSeries';
 import { ChartCard } from '@/components/reporting/ChartCard';
 import { DataTable } from '@/components/reporting/DataTable';
 import { ExportCsvButton } from '../export-csv-button';
-import { LocationSelect, type LocationOption } from '@/components/reporting/LocationSelect';
+import {
+  LocationSelect,
+  type LocationOption,
+} from '@/components/reporting/LocationSelect';
 import { RangePicker, isLongRange } from '@/components/reporting/RangePicker';
 import { useReportUrl } from '@/components/reporting/use-report-url';
 import { Field } from '@/components/ui/field';

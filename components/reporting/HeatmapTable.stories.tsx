@@ -11,9 +11,7 @@ export default meta;
 type Story = StoryObj<typeof HeatmapTable>;
 
 function Panel({ children }: { children: ReactNode }) {
-  return (
-    <div className="w-full max-w-2xl bg-bg-canvas p-4">{children}</div>
-  );
+  return <div className="w-full max-w-2xl bg-bg-canvas p-4">{children}</div>;
 }
 
 export const Occupancy: Story = {

@@ -45,10 +45,13 @@ export default async function FunnelPage({
 
   let result: FunnelResult | null = null;
   try {
-    const page = await loadInsightsData({}, {
-      report: 'funnel',
-      range: parsed.range,
-    });
+    const page = await loadInsightsData(
+      {},
+      {
+        report: 'funnel',
+        range: parsed.range,
+      },
+    );
     result = page.data as FunnelResult;
   } catch {
     result = null;

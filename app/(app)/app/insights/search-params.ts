@@ -66,7 +66,8 @@ export function parseReportParams(
       : null;
   range.locationId = loc;
 
-  const granularityRaw = typeof params.granularity === 'string' ? params.granularity : null;
+  const granularityRaw =
+    typeof params.granularity === 'string' ? params.granularity : null;
   const granularity: ReportGranularity =
     granularityRaw && (GRANULARITIES as string[]).includes(granularityRaw)
       ? (granularityRaw as ReportGranularity)
@@ -108,8 +109,7 @@ export async function loadReportShell(): Promise<ReportShell> {
     loadLocationsPageData().catch(() => null),
   ]);
   return {
-    timeZone:
-      settingsData?.settings?.timezone ?? Temporal.Now.timeZoneId(),
+    timeZone: settingsData?.settings?.timezone ?? Temporal.Now.timeZoneId(),
     locations: (locationsData?.locations ?? []).map((location) => ({
       id: location.id,
       name: location.name,

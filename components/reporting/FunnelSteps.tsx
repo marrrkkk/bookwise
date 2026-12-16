@@ -18,10 +18,7 @@ export interface FunnelStepsProps {
 // is computed server-side from the same counts (loader-owned) and
 // passed in here to render verbatim.
 export function FunnelSteps({ steps, interpretation }: FunnelStepsProps) {
-  const max = steps.reduce(
-    (highest, step) => Math.max(highest, step.count),
-    0,
-  );
+  const max = steps.reduce((highest, step) => Math.max(highest, step.count), 0);
 
   if (steps.length === 0) {
     return (

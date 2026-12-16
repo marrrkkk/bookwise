@@ -17,7 +17,10 @@ export interface BarSeriesProps {
 export function BarSeries({ points, unit, formatValue }: BarSeriesProps) {
   const format =
     formatValue ?? ((value: number) => `${value}${unit ? ` ${unit}` : ''}`);
-  const max = points.reduce((highest, point) => Math.max(highest, point.value), 0);
+  const max = points.reduce(
+    (highest, point) => Math.max(highest, point.value),
+    0,
+  );
 
   if (points.length === 0) {
     return (

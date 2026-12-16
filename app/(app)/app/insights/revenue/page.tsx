@@ -47,12 +47,15 @@ export default async function RevenuePage({
   let report: RevenueReportResult | null = null;
   let series: RevenueSeriesResult | null = null;
   try {
-    const page = await loadInsightsData({}, {
-      report: 'revenue',
-      range: parsed.range,
-      granularity: parsed.granularity,
-      splitBy: parsed.splitBy,
-    });
+    const page = await loadInsightsData(
+      {},
+      {
+        report: 'revenue',
+        range: parsed.range,
+        granularity: parsed.granularity,
+        splitBy: parsed.splitBy,
+      },
+    );
     const data = page.data as {
       report: RevenueReportResult;
       series: RevenueSeriesResult;

@@ -13,9 +13,7 @@ export default meta;
 type Story = StoryObj<typeof ChartCard>;
 
 function Panel({ children }: { children: ReactNode }) {
-  return (
-    <div className="w-full max-w-2xl bg-bg-canvas p-4">{children}</div>
-  );
+  return <div className="w-full max-w-2xl bg-bg-canvas p-4">{children}</div>;
 }
 
 const POINTS = [
@@ -23,10 +21,7 @@ const POINTS = [
   { label: '2026-12-14', value: 62000 },
   { label: '2026-12-15', value: 71000 },
 ];
-const ROWS = POINTS.map((point) => [
-  point.label,
-  `$${point.value / 100}.00`,
-]);
+const ROWS = POINTS.map((point) => [point.label, `$${point.value / 100}.00`]);
 
 function Example({ defaultShowTable = false }: { defaultShowTable?: boolean }) {
   return (
@@ -39,10 +34,7 @@ function Example({ defaultShowTable = false }: { defaultShowTable?: boolean }) {
         defaultShowTable={defaultShowTable}
         table={<DataTable headers={['Bucket', 'Gross']} rows={ROWS} />}
       >
-        <BarSeries
-          points={POINTS}
-          formatValue={(value) => `$${value / 100}`}
-        />
+        <BarSeries points={POINTS} formatValue={(value) => `$${value / 100}`} />
       </ChartCard>
     </Panel>
   );

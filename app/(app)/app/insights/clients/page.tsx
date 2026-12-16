@@ -56,10 +56,13 @@ export default async function ClientsPage({
 
   let result: ClientReportResult | null = null;
   try {
-    const page = await loadInsightsData({}, {
-      report: 'clients',
-      range: parsed.range,
-    });
+    const page = await loadInsightsData(
+      {},
+      {
+        report: 'clients',
+        range: parsed.range,
+      },
+    );
     result = page.data as ClientReportResult;
   } catch {
     result = null;

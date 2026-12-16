@@ -6,7 +6,10 @@ import { BarSeries } from '@/components/reporting/BarSeries';
 import { ChartCard } from '@/components/reporting/ChartCard';
 import { DataTable } from '@/components/reporting/DataTable';
 import { ExportCsvButton } from '../export-csv-button';
-import { LocationSelect, type LocationOption } from '@/components/reporting/LocationSelect';
+import {
+  LocationSelect,
+  type LocationOption,
+} from '@/components/reporting/LocationSelect';
 import { RangePicker } from '@/components/reporting/RangePicker';
 import { formatCount } from '@/components/reporting/format';
 import { useReportUrl } from '@/components/reporting/use-report-url';
@@ -115,7 +118,10 @@ export function ClientsClient({
         />
       </ChartCard>
 
-      <section aria-labelledby="clients-cohorts-heading" className="flex flex-col gap-2">
+      <section
+        aria-labelledby="clients-cohorts-heading"
+        className="flex flex-col gap-2"
+      >
         <h2
           id="clients-cohorts-heading"
           className="text-base font-medium text-text-primary"
@@ -138,7 +144,10 @@ export function ClientsClient({
         </p>
       </section>
 
-      <section aria-labelledby="clients-past-due-heading" className="flex flex-col gap-2">
+      <section
+        aria-labelledby="clients-past-due-heading"
+        className="flex flex-col gap-2"
+      >
         <h2
           id="clients-past-due-heading"
           className="text-base font-medium text-text-primary"
@@ -163,8 +172,8 @@ export function ClientsClient({
                   </span>
                   <span className="text-xs text-text-secondary">
                     Last visit {client.lastVisitISO} · usual interval{' '}
-                    {client.usualIntervalDays} days · {client.daysOverdue}{' '}
-                    days overdue
+                    {client.usualIntervalDays} days · {client.daysOverdue} days
+                    overdue
                   </span>
                 </span>
                 <Button asChild variant="secondary" size="sm">

@@ -59,10 +59,7 @@ export function DataTable({
             </tr>
           ) : (
             rows.map((row, rowIndex) => (
-              <tr
-                key={rowIndex}
-                className="border-b border-border-subtle"
-              >
+              <tr key={rowIndex} className="border-b border-border-subtle">
                 {row.map((cell, cellIndex) => (
                   <td
                     key={cellIndex}

@@ -44,10 +44,13 @@ export default async function PayoutsPage({
 
   let result: PayoutReportResult | null = null;
   try {
-    const page = await loadInsightsData({}, {
-      report: 'payouts',
-      range: parsed.range,
-    });
+    const page = await loadInsightsData(
+      {},
+      {
+        report: 'payouts',
+        range: parsed.range,
+      },
+    );
     result = page.data as PayoutReportResult;
   } catch {
     result = null;

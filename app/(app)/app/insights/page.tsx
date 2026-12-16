@@ -48,17 +48,23 @@ export default async function InsightsPage({
   let summary: KpiResult | null = null;
   let series: RevenueSeriesResult | null = null;
   try {
-    const summaryPage = await loadInsightsData({}, {
-      report: 'summary',
-      range: parsed.range,
-    });
+    const summaryPage = await loadInsightsData(
+      {},
+      {
+        report: 'summary',
+        range: parsed.range,
+      },
+    );
     summary = summaryPage.data as KpiResult;
-    const revenuePage = await loadInsightsData({}, {
-      report: 'revenue',
-      range: parsed.range,
-      granularity: parsed.granularity,
-      splitBy: 'none',
-    });
+    const revenuePage = await loadInsightsData(
+      {},
+      {
+        report: 'revenue',
+        range: parsed.range,
+        granularity: parsed.granularity,
+        splitBy: 'none',
+      },
+    );
     const revenueData = revenuePage.data as {
       series: RevenueSeriesResult;
     };

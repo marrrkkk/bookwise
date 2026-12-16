@@ -48,10 +48,13 @@ export default async function OccupancyPage({
 
   let result: OccupancyResult | null = null;
   try {
-    const page = await loadInsightsData({}, {
-      report: 'occupancy',
-      range: parsed.range,
-    });
+    const page = await loadInsightsData(
+      {},
+      {
+        report: 'occupancy',
+        range: parsed.range,
+      },
+    );
     result = page.data as OccupancyResult;
   } catch {
     result = null;
@@ -71,7 +74,9 @@ export default async function OccupancyPage({
   }
 
   const hours = [
-    ...new Set(result.staff.flatMap((row) => row.cells.map((cell) => cell.hour))),
+    ...new Set(
+      result.staff.flatMap((row) => row.cells.map((cell) => cell.hour)),
+    ),
   ].sort((a, b) => a - b);
   const columnLabels: string[] = [];
   for (let dow = 0; dow < 7; dow += 1) {

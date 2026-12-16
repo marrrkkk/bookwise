@@ -6,7 +6,10 @@ import { BarSeries, type BarPoint } from '@/components/reporting/BarSeries';
 import { ChartCard } from '@/components/reporting/ChartCard';
 import { DataTable } from '@/components/reporting/DataTable';
 import { ExportCsvButton } from './export-csv-button';
-import { LocationSelect, type LocationOption } from '@/components/reporting/LocationSelect';
+import {
+  LocationSelect,
+  type LocationOption,
+} from '@/components/reporting/LocationSelect';
 import { RangePicker, presetRange } from '@/components/reporting/RangePicker';
 import { formatBps } from '@/components/reporting/format';
 import { useReportUrl } from '@/components/reporting/use-report-url';
@@ -182,11 +185,7 @@ export function InsightsClient({
           value={String(kpi.newClients)}
           delta={`${newClientsDelta > 0 ? '+' : newClientsDelta < 0 ? '−' : ''}${Math.abs(newClientsDelta)} vs previous period`}
           direction={
-            newClientsDelta > 0
-              ? 'up'
-              : newClientsDelta < 0
-                ? 'down'
-                : 'flat'
+            newClientsDelta > 0 ? 'up' : newClientsDelta < 0 ? 'down' : 'flat'
           }
         />
       </div>
@@ -231,11 +230,19 @@ export function InsightsClient({
       <div className="flex flex-wrap gap-2">
         <ExportCsvButton
           report="summary"
-          range={{ fromISO: range.fromISO, toISO: range.toISO, locationId: loc }}
+          range={{
+            fromISO: range.fromISO,
+            toISO: range.toISO,
+            locationId: loc,
+          }}
         />
         <ExportCsvButton
           report="revenue"
-          range={{ fromISO: range.fromISO, toISO: range.toISO, locationId: loc }}
+          range={{
+            fromISO: range.fromISO,
+            toISO: range.toISO,
+            locationId: loc,
+          }}
         />
       </div>
 

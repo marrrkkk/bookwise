@@ -49,10 +49,13 @@ export default async function StaffPage({
 
   let result: StaffReportResult | null = null;
   try {
-    const page = await loadInsightsData({}, {
-      report: 'staff',
-      range: parsed.range,
-    });
+    const page = await loadInsightsData(
+      {},
+      {
+        report: 'staff',
+        range: parsed.range,
+      },
+    );
     result = page.data as StaffReportResult;
   } catch {
     result = null;
