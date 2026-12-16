@@ -2259,7 +2259,10 @@ function phase6Failure(error: unknown): ActionResult<never> | null {
       code: PHASE6_BOOKING_CODE_MAP[error.code],
       message: error.message,
       ...(error instanceof PolicyViolationBookingError
-        ? { newOutcome: error.newOutcome, details: { newOutcome: error.newOutcome } }
+        ? {
+            newOutcome: error.newOutcome,
+            details: { newOutcome: error.newOutcome },
+          }
         : {}),
       ...(error.alternatives && error.alternatives.length > 0
         ? {
@@ -3856,7 +3859,10 @@ function phase7Failure(error: unknown): ActionResult<never> | null {
       code: PHASE6_BOOKING_CODE_MAP[error.code],
       message: error.message,
       ...(error instanceof PolicyViolationBookingError
-        ? { newOutcome: error.newOutcome, details: { newOutcome: error.newOutcome } }
+        ? {
+            newOutcome: error.newOutcome,
+            details: { newOutcome: error.newOutcome },
+          }
         : {}),
       ...(error.details !== undefined ? { details: error.details } : {}),
     };

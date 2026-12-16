@@ -54,8 +54,7 @@ function expectedOutcome(input: {
       ? { kind: 'forfeit_deposit', amountMinor: deposit }
       : { kind: 'manual' };
   }
-  const lateByWindow =
-    nowNs > startNs - 24n * 3_600_000_000_000n;
+  const lateByWindow = nowNs > startNs - 24n * 3_600_000_000_000n;
   const lateByReschedules = input.reschedulesUsed >= LIMIT;
   if (!lateByWindow && !lateByReschedules) {
     return { kind: 'free' };
@@ -147,11 +146,12 @@ describe('policy-01: generated evaluator table (720 cases)', () => {
                   outcome.kind === 'forfeit_deposit') &&
                 expected.amountMinor !== undefined
               ) {
-                expect(outcome.amountMinor, label).toBe(
-                  expected.amountMinor,
-                );
+                expect(outcome.amountMinor, label).toBe(expected.amountMinor);
               }
-              if (outcome.kind === 'manual' && expected.amountMinor !== undefined) {
+              if (
+                outcome.kind === 'manual' &&
+                expected.amountMinor !== undefined
+              ) {
                 // The manual note carries the unenforceable amount.
                 expect(outcome.note, label).toContain(
                   String(expected.amountMinor),
@@ -313,9 +313,9 @@ describe('countReschedules + rendered hash/text', () => {
     const expected = createHash('sha256').update(basis).digest('hex');
     expect(renderedPolicyHash(terms)).toBe(expected);
     // Any fee change changes the hash.
-    expect(
-      renderedPolicyHash({ ...terms, lateFeeValueBps: 2500 }),
-    ).not.toBe(expected);
+    expect(renderedPolicyHash({ ...terms, lateFeeValueBps: 2500 })).not.toBe(
+      expected,
+    );
     // Nulls render as empty segments.
     const withNulls = {
       ...terms,

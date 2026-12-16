@@ -107,14 +107,17 @@ function refineFeeFields(value: FeeRefineValue, ctx: z.RefinementCtx): void {
     },
     {
       path: 'noShowFeeValueMinor',
-      bad:
-        value.noShowFeeType === 'fixed' && value.noShowFeeValueMinor == null,
+      bad: value.noShowFeeType === 'fixed' && value.noShowFeeValueMinor == null,
       message: 'An amount is required for a fixed fee',
     },
   ];
   for (const check of checks) {
     if (check.bad) {
-      ctx.addIssue({ code: 'custom', path: [check.path], message: check.message });
+      ctx.addIssue({
+        code: 'custom',
+        path: [check.path],
+        message: check.message,
+      });
     }
   }
 }

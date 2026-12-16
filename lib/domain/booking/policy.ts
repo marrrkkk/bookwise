@@ -278,8 +278,18 @@ export async function createPolicyVersion(
   ) {
     throw new BookingError('VALIDATION', 'Check the policy fields.');
   }
-  assertFeeFields('Late cancellation', fields.lateFeeType, fields.lateFeeValueMinor, fields.lateFeeValueBps);
-  assertFeeFields('No-show', fields.noShowFeeType, fields.noShowFeeValueMinor, fields.noShowFeeValueBps);
+  assertFeeFields(
+    'Late cancellation',
+    fields.lateFeeType,
+    fields.lateFeeValueMinor,
+    fields.lateFeeValueBps,
+  );
+  assertFeeFields(
+    'No-show',
+    fields.noShowFeeType,
+    fields.noShowFeeValueMinor,
+    fields.noShowFeeValueBps,
+  );
 
   const tenantRows = (await ctx.db.execute(sql`
     select id::text as id
@@ -376,7 +386,6 @@ export async function loadPolicySettings(
     appointmentCount: row.appointment_count,
   }));
   const dbNow = versions[0]?.db_now ?? '';
-  const current =
-    versions.find((row) => row.effective_from <= dbNow) ?? null;
+  const current = versions.find((row) => row.effective_from <= dbNow) ?? null;
   return { current, versions, dbNow };
 }

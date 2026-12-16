@@ -288,8 +288,8 @@ export function ManageClient({
 
       {movedTo ? (
         <p role="status" className="text-base text-text-primary">
-          Moved to {formatDateTime(movedTo, view.timezone)}. You'll be
-          emailed, and the business will be told.
+          Moved to {formatDateTime(movedTo, view.timezone)}. You'll be emailed,
+          and the business will be told.
         </p>
       ) : null}
 
@@ -399,9 +399,9 @@ export function ManageClient({
           {rescheduling ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-text-secondary">
-                Choose a new time. If this move is inside the
-                cancellation window, the business's policy may apply —
-                you'll be told before anything is charged.
+                Choose a new time. If this move is inside the cancellation
+                window, the business's policy may apply — you'll be told before
+                anything is charged.
               </p>
               {moveViolation ? (
                 <div

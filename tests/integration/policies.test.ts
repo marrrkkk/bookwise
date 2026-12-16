@@ -12,9 +12,7 @@ import { createServiceHandler } from '../../lib/actions/handlers';
 import type { SessionContext } from '../../lib/auth/session';
 import { withPrivileged } from '../../lib/db/privileged';
 import { withTenant } from '../../lib/db/withTenant';
-import {
-  PolicyViolationBookingError,
-} from '../../lib/domain/booking/errors';
+import { PolicyViolationBookingError } from '../../lib/domain/booking/errors';
 import {
   cancelAppointment,
   previewCancellation,
@@ -47,8 +45,7 @@ interface Workspace {
   locationId: string;
 }
 
-const uniq = (prefix: string) =>
-  `${prefix}-${randomUUID().slice(0, 8)}`;
+const uniq = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
 async function deleteTenantWithMembers(id: string): Promise<void> {
   await sqlDirect`delete from public.appointments where tenant_id = ${id}`;
@@ -194,7 +191,9 @@ const atHour = (date: string, hour: number): string =>
   `${date}T${String(hour).padStart(2, '0')}:00:00Z`;
 
 async function book(world: BookableWorld, startAt: string) {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const result = await withPrivileged(({ db }) =>
     submitBooking(
       { tenantId: world.tenantId, db },
@@ -270,14 +269,20 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       const booked = await book(world, atHour(world.date, 10));
 
       const preview = await withPrivileged(({ db }) =>
-        previewCancellation({ tenantId: world.tenantId, db }, booked.appointmentId),
+        previewCancellation(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
       );
       expect(preview.feeState).toBe('ready');
       expect(preview.outcome).toEqual({ kind: 'free' });
       expect(preview.freeUntil).toBeTruthy();
 
       const movePreview = await withPrivileged(({ db }) =>
-        previewReschedule({ tenantId: world.tenantId, db }, booked.appointmentId),
+        previewReschedule(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
       );
       expect(movePreview.allowed).toBe(true);
       expect(movePreview.outcome).toEqual({ kind: 'free' });
@@ -323,7 +328,10 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       const booked = await book(world, atHour(world.date, 10));
 
       const preview = await withPrivileged(({ db }) =>
-        previewCancellation({ tenantId: world.tenantId, db }, booked.appointmentId),
+        previewCancellation(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
       );
       expect(preview.outcome).toEqual({ kind: 'free' });
 
@@ -382,7 +390,10 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       `;
 
       const preview = await withPrivileged(({ db }) =>
-        previewCancellation({ tenantId: world.tenantId, db }, booked.appointmentId),
+        previewCancellation(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
       );
       expect(preview.outcome.kind).toBe('manual');
       if (preview.outcome.kind !== 'manual') {
@@ -427,9 +438,7 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
     async () => {
       const world = await setupBookable(await makeWorkspace());
       const first = await book(world, atHour(world.date, 10));
-      const [before] = await sqlDirect<
-        Array<{ policy_version_id: string }>
-      >`
+      const [before] = await sqlDirect<Array<{ policy_version_id: string }>>`
         select policy_version_id::text as policy_version_id
           from public.appointments where id = ${first.appointmentId}
       `;
@@ -438,9 +447,7 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       const v2 = await createV2(world);
       expect(v2.version).toBe(2);
 
-      const [after] = await sqlDirect<
-        Array<{ policy_version_id: string }>
-      >`
+      const [after] = await sqlDirect<Array<{ policy_version_id: string }>>`
         select policy_version_id::text as policy_version_id
           from public.appointments where id = ${first.appointmentId}
       `;
@@ -448,9 +455,7 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       expect(after?.policy_version_id).not.toBe(v2.id);
 
       const second = await book(world, atHour(world.date, 11));
-      const [secondRow] = await sqlDirect<
-        Array<{ policy_version_id: string }>
-      >`
+      const [secondRow] = await sqlDirect<Array<{ policy_version_id: string }>>`
         select policy_version_id::text as policy_version_id
           from public.appointments where id = ${second.appointmentId}
       `;
@@ -459,7 +464,10 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       // The stored v1 row is still loadable by id (old confirmations
       // render their own version).
       const loaded = await withPrivileged(({ db }) =>
-        loadPolicyVersionById({ tenantId: world.tenantId, db }, before!.policy_version_id),
+        loadPolicyVersionById(
+          { tenantId: world.tenantId, db },
+          before!.policy_version_id,
+        ),
       );
       expect(loaded?.version).toBe(1);
     },

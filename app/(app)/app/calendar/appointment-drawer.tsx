@@ -1035,10 +1035,7 @@ export function AppointmentDrawer({
         }}
       >
         <DialogContent size="sm" hideClose>
-          <DialogHeader
-            title="Mark as no-show?"
-            description={noShowCopy()}
-          />
+          <DialogHeader title="Mark as no-show?" description={noShowCopy()} />
           <DialogFooter>
             <Button
               type="button"

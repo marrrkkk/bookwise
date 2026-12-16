@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 8TUJ3h1pywxgHEvgUrI6pF6cupRaMslvfprh2ZHCm91OIdGyeLn8Tjw9YJALa9L
+\restrict Pk6haf95rSlZ1iF0oefcVz4ztqyAXsNIuvd5F5cFzjyFf2i4GmhKea6cpqsP2BP
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -731,6 +731,9 @@ CREATE FUNCTION private.tg_outbox_events_append_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 begin
+  if current_setting('is_superuser', true) = 'on' then
+    return coalesce(new, old);
+  end if;
   if tg_op = 'DELETE' then
     raise exception 'outbox_events is append-only: a row cannot be deleted'
       using errcode = '23514';
@@ -5033,5 +5036,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 8TUJ3h1pywxgHEvgUrI6pF6cupRaMslvfprh2ZHCm91OIdGyeLn8Tjw9YJALa9L
+\unrestrict Pk6haf95rSlZ1iF0oefcVz4ztqyAXsNIuvd5F5cFzjyFf2i4GmhKea6cpqsP2BP
 

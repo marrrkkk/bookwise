@@ -82,7 +82,12 @@ function computeFeeAmountMinor(
 // only take what was paid — the excess is uncollectable in Phase 8 and
 // the outcome stays `fee` with the capped amount (documented ruling).
 // A saved card can be charged the full computed amount.
-function feeOutcome(amountMinor: number, depositPaidMinor: number, savedCardLast4: string | null, manualNote: string): CancellationOutcome {
+function feeOutcome(
+  amountMinor: number,
+  depositPaidMinor: number,
+  savedCardLast4: string | null,
+  manualNote: string,
+): CancellationOutcome {
   if (amountMinor <= 0) {
     return { kind: 'free' };
   }
