@@ -107,12 +107,12 @@ export function MonthGrid({
                     <button
                       type="button"
                       onClick={() => onDayOpen(plainDate)}
-                      aria-label={`Open ${plainDate}`}
                       className={cn(
-                        'self-start rounded-xs px-1 text-sm font-numeric text-text-primary',
+                        'min-h-6 self-start rounded-xs px-1 text-sm font-numeric text-text-primary',
                         focusRing,
                       )}
                     >
+                      <span className="sr-only">Open {plainDate} </span>
                       {dayNumber}
                     </button>
                     {shown.map((appointment) => (
@@ -123,7 +123,7 @@ export function MonthGrid({
                         data-appointment-id={appointment.id}
                         onClick={() => onBlockOpen(appointment.id)}
                         className={cn(
-                          'truncate rounded-xs bg-cal-appointment-fill px-1 py-0.5 text-left text-xs text-text-primary hover:bg-bg-hover',
+                          'min-h-6 truncate rounded-xs bg-cal-appointment-fill px-1 py-0.5 text-left text-xs text-text-primary hover:bg-bg-hover',
                           focusRing,
                         )}
                       >
@@ -136,7 +136,7 @@ export function MonthGrid({
                         type="button"
                         onClick={() => onDayOpen(plainDate)}
                         className={cn(
-                          'self-start rounded-xs px-1 text-xs font-medium text-text-brand',
+                          'min-h-6 self-start rounded-xs px-1 text-xs font-medium text-text-brand',
                           focusRing,
                         )}
                       >

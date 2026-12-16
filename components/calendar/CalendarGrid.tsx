@@ -445,6 +445,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       ref={scrollRef}
       data-testid="calendar-grid"
       role="grid"
+      tabIndex={0}
       aria-label={ariaLabel}
       className="relative flex-1 overflow-auto"
     >
