@@ -62,7 +62,10 @@ const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 function statusBadge(status: string) {
-  const meta = STATUS_META[status] ?? { label: status, tone: 'neutral' as const };
+  const meta = STATUS_META[status] ?? {
+    label: status,
+    tone: 'neutral' as const,
+  };
   return <Badge tone={meta.tone}>{meta.label}</Badge>;
 }
 
@@ -89,7 +92,10 @@ function usualGapDays(dates: readonly string[]): number | null {
   return Math.round(median);
 }
 
-function optionLabel(field: FormFieldRecord | undefined, value: string): string {
+function optionLabel(
+  field: FormFieldRecord | undefined,
+  value: string,
+): string {
   const option = field?.options.find((candidate) => candidate.value === value);
   return option ? option.label : value;
 }
@@ -101,7 +107,9 @@ function answerText(
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) {
-    const text = value.map((item) => optionLabel(field, String(item))).join(', ');
+    const text = value
+      .map((item) => optionLabel(field, String(item)))
+      .join(', ');
     return text === '' ? '—' : text;
   }
   if (typeof value === 'object') {
@@ -188,9 +196,9 @@ export function ClientDetailView({
   const [editError, setEditError] = useState<string | null>(null);
 
   // Notes
-  const [noteVisibility, setNoteVisibility] = useState<'internal' | 'client_visible'>(
-    'internal',
-  );
+  const [noteVisibility, setNoteVisibility] = useState<
+    'internal' | 'client_visible'
+  >('internal');
   const [noteBody, setNoteBody] = useState('');
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -203,13 +211,17 @@ export function ClientDetailView({
   const [fieldsByFormId, setFieldsByFormId] = useState<
     Record<string, FormFieldRecord[]>
   >({});
-  const [loadingSubmissionId, setLoadingSubmissionId] = useState<string | null>(null);
+  const [loadingSubmissionId, setLoadingSubmissionId] = useState<string | null>(
+    null,
+  );
   const [formsError, setFormsError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [revealTarget, setRevealTarget] = useState<RevealTarget | null>(null);
   const [revealBusy, setRevealBusy] = useState(false);
   const [revealError, setRevealError] = useState<string | null>(null);
-  const [revealRecordedFor, setRevealRecordedFor] = useState<string | null>(null);
+  const [revealRecordedFor, setRevealRecordedFor] = useState<string | null>(
+    null,
+  );
 
   function shortDate(iso: string): string {
     return dateShortLabel(plainDateOf(iso, tz));
@@ -455,7 +467,8 @@ export function ClientDetailView({
             ) : null}
             {client.noShowCount > 0 ? (
               <Badge tone="warning">
-                {client.noShowCount} no-show{client.noShowCount === 1 ? '' : 's'}
+                {client.noShowCount} no-show
+                {client.noShowCount === 1 ? '' : 's'}
               </Badge>
             ) : null}
             {preferredStaffName ? (
@@ -498,8 +511,15 @@ export function ClientDetailView({
                         {nextAppointment.serviceName}
                       </span>
                       <span className="text-sm text-text-secondary">
-                        {dateShortLabel(plainDateOf(nextAppointment.startAt, tz))}{' '}
-                        · {timeRangeLabel(nextAppointment.startAt, nextAppointment.endAt, tz)}
+                        {dateShortLabel(
+                          plainDateOf(nextAppointment.startAt, tz),
+                        )}{' '}
+                        ·{' '}
+                        {timeRangeLabel(
+                          nextAppointment.startAt,
+                          nextAppointment.endAt,
+                          tz,
+                        )}
                       </span>
                       <span>{statusBadge(nextAppointment.status)}</span>
                     </a>
@@ -521,8 +541,8 @@ export function ClientDetailView({
                         {data.lastVisit.serviceName}
                       </span>
                       <span className="text-sm text-text-secondary">
-                        {dateShortLabel(plainDateOf(data.lastVisit.endAt, tz))} ·{' '}
-                        {timeLabel(data.lastVisit.endAt, tz)}
+                        {dateShortLabel(plainDateOf(data.lastVisit.endAt, tz))}{' '}
+                        · {timeLabel(data.lastVisit.endAt, tz)}
                       </span>
                     </p>
                   ) : (
@@ -546,12 +566,16 @@ export function ClientDetailView({
                   Quick facts
                 </h2>
                 <dl className="flex flex-col">
-                  <Fact label="Client since">{shortDate(client.createdAt)}</Fact>
+                  <Fact label="Client since">
+                    {shortDate(client.createdAt)}
+                  </Fact>
                   {client.countryCode ? (
                     <Fact label="Country">{client.countryCode}</Fact>
                   ) : null}
                   {client.birthDate ? (
-                    <Fact label="Birth date">{shortDate(client.birthDate)}</Fact>
+                    <Fact label="Birth date">
+                      {shortDate(client.birthDate)}
+                    </Fact>
                   ) : null}
                   {preferredStaffName ? (
                     <Fact label="Preferred staff">{preferredStaffName}</Fact>
@@ -582,8 +606,15 @@ export function ClientDetailView({
                             {appointment.serviceName}
                           </span>
                           <span className="text-xs text-text-secondary">
-                            {dateShortLabel(plainDateOf(appointment.startAt, tz))} ·{' '}
-                            {timeRangeLabel(appointment.startAt, appointment.endAt, tz)}
+                            {dateShortLabel(
+                              plainDateOf(appointment.startAt, tz),
+                            )}{' '}
+                            ·{' '}
+                            {timeRangeLabel(
+                              appointment.startAt,
+                              appointment.endAt,
+                              tz,
+                            )}
                           </span>
                         </span>
                         {statusBadge(appointment.status)}
@@ -598,9 +629,7 @@ export function ClientDetailView({
 
         <TabsContent value="history">
           {data.history.length === 0 ? (
-            <p className="text-sm text-text-secondary">
-              No appointments yet.
-            </p>
+            <p className="text-sm text-text-secondary">No appointments yet.</p>
           ) : (
             <ul className="flex flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-surface">
               {data.history.map((appointment) => (
@@ -615,7 +644,11 @@ export function ClientDetailView({
                       </span>
                       <span className="text-xs text-text-secondary">
                         {dateShortLabel(plainDateOf(appointment.startAt, tz))} ·{' '}
-                        {timeRangeLabel(appointment.startAt, appointment.endAt, tz)}
+                        {timeRangeLabel(
+                          appointment.startAt,
+                          appointment.endAt,
+                          tz,
+                        )}
                       </span>
                     </span>
                     {statusBadge(appointment.status)}
@@ -650,7 +683,11 @@ export function ClientDetailView({
                           ? (authorNames[note.authorId] ?? 'Staff')
                           : 'Staff'}
                       </span>
-                      <Badge tone={note.visibility === 'internal' ? 'warning' : 'info'}>
+                      <Badge
+                        tone={
+                          note.visibility === 'internal' ? 'warning' : 'info'
+                        }
+                      >
                         {note.visibility === 'internal'
                           ? 'Internal'
                           : 'Client-visible'}
@@ -781,7 +818,9 @@ export function ClientDetailView({
                           <Badge tone="info">Encrypted</Badge>
                         ) : null}
                         <span className="text-xs text-text-tertiary">
-                          {dateShortLabel(plainDateOf(submission.submittedAt, tz))}
+                          {dateShortLabel(
+                            plainDateOf(submission.submittedAt, tz),
+                          )}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1285,7 +1324,10 @@ export function ClientDetailView({
                     autoComplete="address-level1"
                     value={editValues.region}
                     onChange={(event) =>
-                      setEditValues({ ...editValues, region: event.target.value })
+                      setEditValues({
+                        ...editValues,
+                        region: event.target.value,
+                      })
                     }
                   />
                 </Field>
@@ -1315,7 +1357,11 @@ export function ClientDetailView({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" loading={busy} data-testid="client-edit-save">
+                <Button
+                  type="submit"
+                  loading={busy}
+                  data-testid="client-edit-save"
+                >
                   Save changes
                 </Button>
               </DialogFooter>
