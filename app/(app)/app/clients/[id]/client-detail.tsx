@@ -71,11 +71,13 @@ function usualGapDays(dates: readonly string[]): number | null {
   if (dates.length < 3) return null;
   const gaps: number[] = [];
   for (let index = 1; index < dates.length; index += 1) {
-    const gap = Temporal.Instant.from(dates[index - 1] as string)
-      .until(Temporal.Instant.from(dates[index] as string), {
-        largestUnit: 'days',
-      })
-      .total({ unit: 'days' });
+    // Instant durations reject date units: hours in, days out.
+    const gap =
+      Temporal.Instant.from(dates[index - 1] as string)
+        .until(Temporal.Instant.from(dates[index] as string), {
+          largestUnit: 'hours',
+        })
+        .total({ unit: 'hours' }) / 24;
     gaps.push(Math.abs(gap));
   }
   gaps.sort((a, b) => a - b);
