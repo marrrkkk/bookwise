@@ -160,7 +160,6 @@ export function PoliciesClient({ current, canWrite }: PoliciesClientProps) {
       }
     };
     // Rebuilds from the field state on every change (debounced above).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     termsText,
     freeHours,

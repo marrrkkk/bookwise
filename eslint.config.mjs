@@ -324,6 +324,54 @@ export default [
     },
   },
   {
+    // /me portal cores (privileged.ts sanctioned uses, Phase 8 P6):
+    // magic-link claim lookup runs privileged; session reads via
+    // withTenant. This one exact file.
+    files: ['lib/actions/me-handlers.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
+    // Calendar sync routes (privileged.ts sanctioned use 9, Phase 8 P5):
+    // OAuth callback + provider webhooks resolve connections/tokens on
+    // the privileged executor (no member session on webhooks).
+    files: [
+      'app/api/integrations/**/*.{ts,tsx}',
+      'app/api/webhooks/google-calendar/route.ts',
+      'app/api/webhooks/microsoft-graph/route.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
+    // Domain sync may import the calendar port (lib/domain/sync is the
+    // one domain module sanctioned to depend on lib/integrations —
+    // ports only, no provider SDKs leak: implementations live in
+    // lib/integrations/calendar and are injected by routes/handlers).
+    files: ['lib/domain/sync/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...domainDbImportPatterns,
+            { regex: '^(next|react|react-dom)(/.*)?$' },
+            { regex: '^(@/)?(components|app)(/.*)?$' },
+            { regex: '^(\\.\\./)+(components|app)(/.*)?$' },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Money maths on *_minor/amount/price/total/cost values only inside
     // lib/domain/money (T6).
     files: [
