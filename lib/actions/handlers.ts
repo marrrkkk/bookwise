@@ -3067,41 +3067,45 @@ export async function sendFeePaymentLinkHandler(
     }
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(
-        tenantInput(ctx),
-        async (tenantCtx) => {
-          await assertAppointmentOwnOrAll(
-            deps,
-            ctx,
-            tenantCtx,
-            parsed.data.appointmentId,
-            'appointment:status:all',
-            'appointment:status:own',
-          );
-          const issued = await issueManageToken(
-            tenantCtx,
-            parsed.data.appointmentId,
-          );
-          const latest = await loadLatestFeePayment(
-            tenantCtx,
-            parsed.data.appointmentId,
-          );
-          await tenantCtx.db.execute(sql`
+      // Own/all peek under member RLS first; token issuance + audit run
+      // privileged (0028 grants authenticated nothing on tokens — the
+      // F3 issueManageTokenHandler precedent).
+      await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+        await assertAppointmentOwnOrAll(
+          deps,
+          ctx,
+          tenantCtx,
+          parsed.data.appointmentId,
+          'appointment:status:all',
+          'appointment:status:own',
+        );
+      });
+      const runPrivileged = deps.runPrivileged ?? withPrivileged;
+      const result = await runPrivileged(async ({ db }) => {
+        const privilegedCtx = { tenantId: ctx.tenantId, db };
+        const issued = await issueManageToken(
+          privilegedCtx,
+          parsed.data.appointmentId,
+        );
+        const latest = await loadLatestFeePayment(
+          privilegedCtx,
+          parsed.data.appointmentId,
+        );
+        await db.execute(sql`
             insert into public.audit_log (
               tenant_id, actor_member_id, actor_user_id,
               action, entity_type, entity_id, metadata
             )
             values (
-              ${tenantCtx.tenantId}, ${tenantCtx.memberId ?? null},
-              ${tenantCtx.userId ?? null},
+              ${ctx.tenantId}, ${ctx.memberId ?? null},
+              ${ctx.userId ?? null},
               'appointment.fee_payment_link_sent', 'appointment',
               ${parsed.data.appointmentId},
               ${JSON.stringify({ paymentId: latest?.paymentId ?? null })}::jsonb
             )
           `);
-          return issued;
-        },
-      );
+        return issued;
+      });
       return { ok: true, data: result };
     } catch (error) {
       const failure = phase6Failure(error);
