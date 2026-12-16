@@ -877,7 +877,8 @@ describe('P8 undo: completed restores status, refunds the fee, decrements the co
       await markNoShow(world, booked.appointmentId, stripe);
 
       const opened = await latestFeeRow(world, booked.appointmentId);
-      const charged = await charge(world, opened?.id as string, stripe);
+      if (!opened) throw new Error('fee payment row missing after auto-charge mark');
+      const charged = await charge(world, opened.id, stripe);
       expect(charged).toEqual({ status: 'succeeded' });
       expect((await clientFlags(world, booked.clientId)).no_show_count).toBe(1);
 
@@ -900,7 +901,7 @@ describe('P8 undo: completed restores status, refunds the fee, decrements the co
         Array<{ status: string; provider_refund_id: string | null }>
       >`
         select status::text as status, provider_refund_id
-          from public.refunds where payment_id = ${opened?.id}
+          from public.refunds where payment_id = ${opened.id}
       `;
       expect(refund?.status).toBe('succeeded');
       expect(refund?.provider_refund_id).toMatch(/^re_fake_/);
