@@ -172,7 +172,7 @@ function refFromRowBestEffort(row: ConnectionRow): CalendarConnectionRef {
 // enqueue normally.
 export function pullDedupeKey(
   connectionId: string,
-  nowMs = Date.now(),
+  nowMs = Temporal.Now.instant().epochMilliseconds,
 ): string {
   return `sync.pull:${connectionId}:${Math.floor(nowMs / 60_000)}`;
 }
