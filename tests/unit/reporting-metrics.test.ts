@@ -118,7 +118,9 @@ describe('rep-17 snapshot-only metric SQL', () => {
 
   it('revenue fragments read visit snapshots, bucketed by finalised_at', () => {
     expect(METRIC_SQL.M7).toMatch(/sum\(v\.total_minor\)/);
-    expect(METRIC_SQL.M7).toContain("v.status = 'finalised'");
+    expect(METRIC_SQL.M7).toContain(
+      "v.status in ('finalised', 'partially_refunded', 'refunded')",
+    );
     expect(METRIC_SQL.M7).toContain('v.finalised_at at time zone t.timezone');
     expect(METRIC_SQL.M9).toContain('public.visit_lines l');
     expect(METRIC_SQL.M9).toContain('sum(l.amount_minor)');

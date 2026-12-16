@@ -318,12 +318,21 @@ describe('reporting schema (0043)', () => {
       expect(rows).toHaveLength(2);
       expect(rows.every((row) => row.relrowsecurity)).toBe(true);
 
-      const selects = [
+      // 0045 grants member SELECT on funnel events + client_stats
+      // (tenant-pinned policies / invoker RLS); reporting_meta and the
+      // MVs stay privileged-only (42501 for authenticated).
+      for (const statement of [
         'select id from public.booking_funnel_events limit 1',
+        'select client_id from public.client_stats limit 1',
+      ] as const) {
+        await withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
+          await ctx.db.execute(sql.raw(statement));
+        });
+      }
+      const selects = [
         'select tenant_id from public.reporting_meta limit 1',
         'select tenant_id from public.mv_visits_daily limit 1',
         'select tenant_id from public.mv_occupancy_daily limit 1',
-        'select client_id from public.client_stats limit 1',
       ] as const;
       for (const statement of selects) {
         const err = await captureError(() =>
