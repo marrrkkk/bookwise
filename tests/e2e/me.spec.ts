@@ -500,6 +500,9 @@ test.describe('magic link', () => {
         .click();
       const status = page.getByRole('status');
       await expect(status).toBeVisible();
+      await expect
+        .poll(async () => (await status.textContent()) ?? '')
+        .toContain('sign-in link is on its way');
       return (await status.textContent()) ?? '';
     }
 
