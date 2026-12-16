@@ -44,6 +44,10 @@ export type TipInput =
 export interface ComputeVisitTotalsInput {
   lines: readonly LineForTotals[];
   discount?: DiscountInput | null;
+  // Phase 9 M5 additive: discount_codes.applies_to='services' restricts
+  // the discount base/allocation to these line kinds. Tax and tip
+  // eligibility are unchanged. Absent = every eligible line (legacy).
+  discountEligibleKinds?: readonly string[];
   tip: TipInput | null;
   tipOnTotal: boolean;
   defaultTaxRateBps: number;
@@ -81,14 +85,23 @@ export function computeVisitTotals(
   const eligibleLines = input.lines
     .filter((_, index) => eligible[index])
     .map((line) => ({ amountMinor: line.amountMinor }));
+  const discountEligible = input.lines.map(
+    (line, index) =>
+      eligible[index] === true &&
+      (input.discountEligibleKinds === undefined ||
+        input.discountEligibleKinds.includes(line.kind)),
+  );
+  const discountLines = input.lines
+    .filter((_, index) => discountEligible[index])
+    .map((line) => ({ amountMinor: line.amountMinor }));
   const eligibleAllocations = input.discount
-    ? allocateDiscount(eligibleLines, input.discount)
-    : eligibleLines.map(() => 0);
+    ? allocateDiscount(discountLines, input.discount)
+    : discountLines.map(() => 0);
 
   const lineAllocations = input.lines.map(() => 0);
   let eligibleCursor = 0;
   input.lines.forEach((_, index) => {
-    if (eligible[index]) {
+    if (discountEligible[index]) {
       lineAllocations[index] = eligibleAllocations[eligibleCursor] ?? 0;
       eligibleCursor += 1;
     }

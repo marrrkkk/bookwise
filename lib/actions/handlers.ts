@@ -209,6 +209,7 @@ import {
 } from '@/lib/domain/forms/forms';
 import {
   getAppointmentSubmission,
+  hasOutstandingRequiredForm,
   revealSubmissionAnswer,
 } from '@/lib/domain/forms/submissions';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
@@ -247,6 +248,26 @@ import {
   ProviderUnavailableError,
   type StripePort,
 } from '@/lib/domain/payments/port';
+import {
+  addVisitLine,
+  finaliseVisit,
+  getVisitTotals,
+  openVisitForAppointment,
+  openWalkInVisit,
+  prepareVisitCardPayment,
+  removeVisitLine,
+  setVisitDiscount,
+  setVisitTip,
+  VisitTotalMismatchError,
+  type VisitLineInput,
+} from '@/lib/domain/payments/visits';
+import {
+  getShiftReport,
+  listPayouts,
+  refundPayment,
+  type RefundResult,
+} from '@/lib/domain/payments/refunds';
+import type { DiscountInput, TipInput } from '@/lib/domain/money';
 import { createStripePort } from '@/lib/integrations/stripe';
 import {
   acceptInvitationInput,
@@ -5436,5 +5457,739 @@ export async function getConnectStateHandler(
       getConnectState(tenantCtx, stripe),
     );
     return { ok: true, data: result };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Phase 9 additions (M5): checkout (visits/lines/finalise/refunds).
+// Same core contract: resolve → capability BEFORE parse → domain
+// inside withTenant (RLS backstops: visits/lines/payments/invoices
+// sale:read:all/sale:write:all, refunds sale:refund). Domain errors
+// map through salesFailure: BookingError codes mirror the Phase 6
+// table, VisitTotalMismatch is the 409-shaped conflict carrying
+// serverTotals in details (money-10/P11), provider failures are
+// provider_unavailable with nothing written by the domain call.
+// ---------------------------------------------------------------------
+
+const salesUuid = z.uuid();
+const salesMinorInput = z.number().int().min(0).max(1_000_000_000_000);
+
+function salesFailure(error: unknown): ActionResult<never> | null {
+  if (error instanceof VisitTotalMismatchError) {
+    return {
+      ok: false,
+      code: 'conflict',
+      message: error.message,
+      details: { serverTotals: error.serverTotals },
+    };
+  }
+  if (error instanceof ProviderUnavailableError) {
+    return {
+      ok: false,
+      code: 'provider_unavailable',
+      message: 'Payments are not available right now',
+    };
+  }
+  if (error instanceof BookingError) {
+    return { ok: false, code: PHASE6_BOOKING_CODE_MAP[error.code], message: error.message };
+  }
+  return null;
+}
+
+const openVisitInput = z.object({ appointmentId: salesUuid });
+
+export async function openVisitForAppointmentHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof openVisitForAppointment>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = openVisitInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        openVisitForAppointment(tenantCtx, parsed.data.appointmentId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const visitIdInput = z.object({ visitId: salesUuid });
+
+export async function getVisitHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof getVisitTotals>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:read:all', 'sale:read:own');
+    const parsed = visitIdInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        getVisitTotals(tenantCtx, parsed.data.visitId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const visitLineInput = z.strictObject({
+  kind: z.string().trim().min(1).max(32),
+  label: z.string().trim().min(1).max(200),
+  amountMinor: salesMinorInput,
+  taxRateBps: z.number().int().min(0).max(10000).nullable().optional(),
+});
+
+const addVisitLineInput = z.object({
+  visitId: salesUuid,
+  line: visitLineInput,
+});
+
+export async function addVisitLineHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof addVisitLine>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = addVisitLineInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const line: VisitLineInput = {
+      kind: parsed.data.line.kind,
+      label: parsed.data.line.label,
+      amountMinor: parsed.data.line.amountMinor,
+      taxRateBps: parsed.data.line.taxRateBps ?? null,
+    };
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        addVisitLine(tenantCtx, parsed.data.visitId, line),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const removeVisitLineInput = z.object({ visitId: salesUuid, lineId: salesUuid });
+
+export async function removeVisitLineHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = removeVisitLineInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        removeVisitLine(tenantCtx, parsed.data.visitId, parsed.data.lineId),
+      );
+      return { ok: true, data: null };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const percentDiscountInput = z.strictObject({
+  kind: z.literal('percent'),
+  bps: z.number().int().min(0).max(10000),
+});
+const fixedDiscountInput = z.strictObject({
+  kind: z.literal('fixed'),
+  amountMinor: salesMinorInput,
+});
+const moneyDiscountInput = z.discriminatedUnion('kind', [
+  percentDiscountInput,
+  fixedDiscountInput,
+]);
+
+const setVisitDiscountInput = z.object({
+  visitId: salesUuid,
+  discount: z
+    .discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('code'), code: z.string().trim().min(1).max(64) }),
+      z.strictObject({ kind: z.literal('manual'), discount: moneyDiscountInput }),
+    ])
+    .nullable(),
+});
+
+export async function setVisitDiscountHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setVisitDiscount>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = setVisitDiscountInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    // Manual discounts are a manager move (UI hides the control from
+    // other roles; the cap is enforced here, before the domain call).
+    if (parsed.data.discount?.kind === 'manual') {
+      requireCapability(ctx, 'sale:write:all');
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        setVisitDiscount(tenantCtx, parsed.data.visitId, parsed.data.discount),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const setVisitTipInput = z.object({
+  visitId: salesUuid,
+  tip: moneyDiscountInput.nullable(),
+});
+
+export async function setVisitTipHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = setVisitTipInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        setVisitTip(tenantCtx, parsed.data.visitId, parsed.data.tip),
+      );
+      return { ok: true, data: null };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const prepareVisitCardPaymentInput = z.object({
+  visitId: salesUuid,
+  amountMinor: z.number().int().positive().max(1_000_000_000_000),
+  paymentMethodId: z.string().trim().max(512).nullable().optional(),
+  customerId: z.string().trim().max(512).nullable().optional(),
+});
+
+export async function prepareVisitCardPaymentHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof prepareVisitCardPayment>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = prepareVisitCardPaymentInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const stripe = deps.stripePort ?? createStripePort();
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        prepareVisitCardPayment(tenantCtx, {
+          visitId: parsed.data.visitId,
+          amountMinor: parsed.data.amountMinor,
+          stripe,
+          paymentMethodId: parsed.data.paymentMethodId ?? null,
+          customerId: parsed.data.customerId ?? null,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const finalisePaymentInput = z.strictObject({
+  method: z.enum(['card', 'cash', 'other']),
+  amountMinor: z.number().int().positive().max(1_000_000_000_000),
+  providerPaymentIntentId: z.string().trim().max(512).nullable().optional(),
+  reference: z.string().trim().max(500).nullable().optional(),
+});
+
+const finaliseVisitInput = z.object({
+  visitId: salesUuid,
+  clientTotalMinor: z.number().int().min(0).max(1_000_000_000_000),
+  payments: z.array(finalisePaymentInput).max(20),
+});
+
+export async function finaliseVisitHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof finaliseVisit>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = finaliseVisitInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const stripe = deps.stripePort ?? createStripePort();
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        finaliseVisit(tenantCtx, {
+          visitId: parsed.data.visitId,
+          clientTotalMinor: parsed.data.clientTotalMinor,
+          payments: parsed.data.payments.map((payment) => ({
+            method: payment.method,
+            amountMinor: payment.amountMinor,
+            providerPaymentIntentId: payment.providerPaymentIntentId ?? null,
+            reference: payment.reference ?? null,
+          })),
+          stripe,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const refundPaymentInput = z.object({
+  paymentId: salesUuid,
+  amountMinor: z.number().int().positive().max(1_000_000_000_000),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export async function refundPaymentHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<RefundResult>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:refund');
+    const parsed = refundPaymentInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const stripe = deps.stripePort ?? createStripePort();
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    let refundResult: RefundResult | null = null;
+    let providerFailed = false;
+    try {
+      await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+        try {
+          refundResult = await refundPayment(tenantCtx, {
+            paymentId: parsed.data.paymentId,
+            amountMinor: parsed.data.amountMinor,
+            reason: parsed.data.reason ?? null,
+            stripe,
+          });
+        } catch (error) {
+          // Caught INSIDE the transaction: the domain's 'failed' refund
+          // row commits with it (the expiry-mark pattern in M4).
+          if (error instanceof ProviderUnavailableError) {
+            providerFailed = true;
+            return;
+          }
+          throw error;
+        }
+      });
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+    if (providerFailed) {
+      return {
+        ok: false,
+        code: 'provider_unavailable',
+        message: 'Payments are not available right now',
+      };
+    }
+    if (!refundResult) throw new Error('refundPaymentHandler: no result');
+    return { ok: true, data: refundResult };
+  });
+}
+
+const openWalkInVisitInput = z.object({
+  clientId: salesUuid,
+  locationId: salesUuid.nullable().optional(),
+  lines: z.array(visitLineInput).max(50),
+});
+
+export async function openWalkInVisitHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof openWalkInVisit>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:write:all', 'sale:write:own');
+    const parsed = openWalkInVisitInput.safeParse(raw);
+    if (!parsed.success) return validationFailure(parsed.error);
+    const lines: VisitLineInput[] = parsed.data.lines.map((line) => ({
+      kind: line.kind,
+      label: line.label,
+      amountMinor: line.amountMinor,
+      taxRateBps: line.taxRateBps ?? null,
+    }));
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        openWalkInVisit(tenantCtx, {
+          clientId: parsed.data.clientId,
+          locationId: parsed.data.locationId ?? null,
+          lines,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+export interface SalesVisitListRow {
+  visitId: string;
+  clientName: string;
+  status: string;
+  totalMinor: number;
+  currency: string;
+  invoiceNumber: string | null;
+  atISO: string;
+}
+
+async function listSalesVisitsInTx(tenantCtx: TenantContext): Promise<SalesVisitListRow[]> {
+  const rows = (await tenantCtx.db.execute(sql`
+    select v.id::text as id, c.first_name as first_name, c.last_name as last_name,
+           v.status::text as status, v.total_minor::text as total_text,
+           v.currency::text as currency, i.invoice_number as invoice_number,
+           ${phase6Iso("coalesce(v.finalised_at, v.created_at)", 'at_iso')}
+      from public.visits v
+      join public.clients c on c.id = v.client_id and c.tenant_id = v.tenant_id
+      left join public.invoices i on i.visit_id = v.id and i.tenant_id = v.tenant_id
+     where v.tenant_id = ${tenantCtx.tenantId}
+     order by v.created_at desc, v.id desc
+     limit 50
+  `)) as unknown as Array<{
+    id: string;
+    first_name: string;
+    last_name: string | null;
+    status: string;
+    total_text: string;
+    currency: string;
+    invoice_number: string | null;
+    at_iso: string;
+  }>;
+  return rows.map((row) => ({
+    visitId: row.id,
+    clientName: `${row.first_name}${row.last_name ? ` ${row.last_name}` : ''}`,
+    status: row.status,
+    totalMinor: Number(row.total_text),
+    currency: row.currency.trim(),
+    invoiceNumber: row.invoice_number,
+    atISO: row.at_iso,
+  }));
+}
+
+export async function listSalesVisitsHandler(
+  deps: PaymentsActionDeps = {},
+  raw?: unknown,
+): Promise<ActionResult<{ visits: SalesVisitListRow[] }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:read:all', 'sale:read:own');
+    const parsed = z.strictObject({}).safeParse(raw ?? {});
+    if (!parsed.success) return validationFailure(parsed.error);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const visits = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        listSalesVisitsInTx(tenantCtx),
+      );
+      return { ok: true, data: { visits } };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const shiftReportInput = z.object({
+  dateISO: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date as YYYY-MM-DD')
+    .optional(),
+  locationId: salesUuid.nullable().optional(),
+});
+
+export async function shiftReportHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof getShiftReport>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'sale:read:all', 'sale:read:own');
+    const parsed = shiftReportInput.safeParse(raw ?? {});
+    if (!parsed.success) return validationFailure(parsed.error);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+        let dateISO = parsed.data.dateISO;
+        if (!dateISO) {
+          const rows = (await tenantCtx.db.execute(sql`
+            select to_char(now() at time zone t.timezone, 'YYYY-MM-DD') as today
+              from public.tenants t where t.id = ${tenantCtx.tenantId} limit 1
+          `)) as unknown as Array<{ today: string }>;
+          dateISO = rows[0]?.today ?? '';
+        }
+        return getShiftReport(tenantCtx, {
+          dateISO,
+          locationId: parsed.data.locationId ?? null,
+        });
+      });
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = salesFailure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+// --- Phase 9 sales page loaders (plain server reads, not actions) ---
+
+export interface CheckoutPageData {
+  visit: {
+    id: string;
+    status: string;
+    clientId: string;
+    clientName: string;
+    appointmentId: string | null;
+    currency: string;
+  };
+  totals: Awaited<ReturnType<typeof getVisitTotals>>;
+  taxRates: Array<{
+    id: string;
+    name: string;
+    rateBps: number;
+    isInclusive: boolean;
+    isDefault: boolean;
+  }>;
+  discountCodes: Array<{ id: string; code: string; kind: string }>;
+  savedMethods: Array<{
+    id: string;
+    providerPaymentMethodId: string;
+    providerCustomerId: string;
+    brand: string | null;
+    last4: string | null;
+    expMonth: number | null;
+    expYear: number | null;
+    isDefault: boolean;
+  }>;
+  hasOutstandingForm: boolean;
+  canManualDiscount: boolean;
+  // Additive (M5 preview parity): the visit's stored discount/tip
+  // snapshot terms, so the client preview recomputes exactly what
+  // the server will (percent codes stay percent, services-only stays
+  // services-only) until the next mutation.
+  discountSnapshot: {
+    kind: 'code' | 'manual';
+    appliesTo?: string;
+    discount: DiscountInput;
+  } | null;
+  tipSnapshot: TipInput | null;
+}
+
+// visits.note hosts the M5 discount/tip snapshot JSON (see
+// lib/domain/payments/visits.ts). Loader-side parse for preview
+// parity; the domain parser stays authoritative for writes.
+function parseVisitSnapshotForLoader(note: string | null): {
+  discount: CheckoutPageData['discountSnapshot'];
+  tip: TipInput | null;
+} {
+  if (!note) return { discount: null, tip: null };
+  try {
+    const parsed = JSON.parse(note) as {
+      v?: number;
+      discount?: { kind?: string; appliesTo?: string; discount?: DiscountInput } | null;
+      tip?: TipInput | null;
+    };
+    if (parsed.v !== 1 || !parsed.discount?.discount) {
+      return { discount: null, tip: parsed.tip ?? null };
+    }
+    return {
+      discount: {
+        kind: parsed.discount.kind === 'code' ? 'code' : 'manual',
+        appliesTo: parsed.discount.appliesTo,
+        discount: parsed.discount.discount,
+      },
+      tip: parsed.tip ?? null,
+    };
+  } catch {
+    return { discount: null, tip: null };
+  }
+}
+
+export async function loadCheckoutData(
+  deps: LoaderDeps = {},
+  visitId: string,
+): Promise<CheckoutPageData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    const visitRows = (await tenantCtx.db.execute(sql`
+      select v.id::text as id, v.status::text as status,
+             v.client_id::text as client_id,
+             v.appointment_id::text as appointment_id,
+             v.currency::text as currency, v.note as note,
+             c.first_name as first_name, c.last_name as last_name
+        from public.visits v
+        join public.clients c on c.id = v.client_id and c.tenant_id = v.tenant_id
+       where v.id = ${visitId} and v.tenant_id = ${tenantCtx.tenantId}
+       limit 1
+    `)) as unknown as Array<{
+      id: string;
+      status: string;
+      client_id: string;
+      appointment_id: string | null;
+      currency: string;
+      note: string | null;
+      first_name: string;
+      last_name: string | null;
+    }>;
+    const visitRow = visitRows[0];
+    if (!visitRow) throw new NotFoundError('Visit not found in this workspace.');
+
+    const totals = await getVisitTotals(tenantCtx, visitId);
+
+    const taxRawRows = (await tenantCtx.db.execute(sql`
+      select id::text as id, name, rate_bps, is_inclusive, is_default
+        from public.tax_rates
+       where tenant_id = ${tenantCtx.tenantId} and archived_at is null
+       order by is_default desc, name asc
+    `)) as unknown as Array<{
+      id: string;
+      name: string;
+      rate_bps: number;
+      is_inclusive: boolean;
+      is_default: boolean;
+    }>;
+    const taxRows: CheckoutPageData['taxRates'] = taxRawRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      rateBps: row.rate_bps,
+      isInclusive: row.is_inclusive,
+      isDefault: row.is_default,
+    }));
+    const codeRows = (await tenantCtx.db.execute(sql`
+      select id::text as id, code::text as code, kind::text as kind
+        from public.discount_codes
+       where tenant_id = ${tenantCtx.tenantId} and is_active
+         and (valid_from is null or valid_from <= now())
+         and (valid_until is null or valid_until > now())
+       order by code asc
+       limit 100
+    `)) as unknown as CheckoutPageData['discountCodes'];
+    const savedRawRows = (await tenantCtx.db.execute(sql`
+      select id::text as id, provider_payment_method_id, provider_customer_id,
+             brand, last4, exp_month, exp_year, is_default
+        from public.saved_payment_methods
+       where tenant_id = ${tenantCtx.tenantId} and client_id = ${visitRow.client_id}
+         and deleted_at is null
+       order by is_default desc, created_at asc
+    `)) as unknown as Array<{
+      id: string;
+      provider_payment_method_id: string;
+      provider_customer_id: string;
+      brand: string | null;
+      last4: string | null;
+      exp_month: number | null;
+      exp_year: number | null;
+      is_default: boolean;
+    }>;
+    const savedRows: CheckoutPageData['savedMethods'] = savedRawRows.map((row) => ({
+      id: row.id,
+      providerPaymentMethodId: row.provider_payment_method_id,
+      providerCustomerId: row.provider_customer_id,
+      brand: row.brand,
+      last4: row.last4,
+      expMonth: row.exp_month,
+      expYear: row.exp_year,
+      isDefault: row.is_default,
+    }));
+
+    return {
+      visit: {
+        id: visitRow.id,
+        status: visitRow.status,
+        clientId: visitRow.client_id,
+        clientName: `${visitRow.first_name}${visitRow.last_name ? ` ${visitRow.last_name}` : ''}`,
+        appointmentId: visitRow.appointment_id,
+        currency: visitRow.currency.trim(),
+      },
+      totals,
+      taxRates: taxRows,
+      discountCodes: codeRows,
+      savedMethods: savedRows,
+      hasOutstandingForm: visitRow.appointment_id
+        ? await hasOutstandingRequiredForm(tenantCtx, visitRow.appointment_id)
+        : false,
+      canManualDiscount: hasPhase6Cap(ctx, 'sale:write:all'),
+      discountSnapshot: parseVisitSnapshotForLoader(visitRow.note).discount,
+      tipSnapshot: parseVisitSnapshotForLoader(visitRow.note).tip,
+    };
+  });
+}
+
+export interface SalesPageData {
+  visits: SalesVisitListRow[];
+  shift: Awaited<ReturnType<typeof getShiftReport>>;
+  payouts: Awaited<ReturnType<typeof listPayouts>>;
+  todayISO: string;
+  currency: string;
+}
+
+export async function loadSalesPageData(
+  deps: LoaderDeps = {},
+  dateISO?: string,
+): Promise<SalesPageData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    let todayISO = dateISO;
+    if (!todayISO) {
+      const rows = (await tenantCtx.db.execute(sql`
+        select to_char(now() at time zone t.timezone, 'YYYY-MM-DD') as today,
+               t.currency::text as currency
+          from public.tenants t where t.id = ${tenantCtx.tenantId} limit 1
+      `)) as unknown as Array<{ today: string; currency: string }>;
+      todayISO = rows[0]?.today ?? '';
+    }
+    const visits = await listSalesVisitsInTx(tenantCtx);
+    const shift = await getShiftReport(tenantCtx, { dateISO: todayISO });
+    const payouts = await listPayouts(tenantCtx);
+    return { visits, shift, payouts, todayISO, currency: shift.currency };
   });
 }

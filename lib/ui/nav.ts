@@ -82,7 +82,8 @@ export const DESTINATIONS: readonly Destination[] = [
       front_desk: 'full',
       readonly: 'readonly',
     },
-    available: false,
+    // Phase 9 M5: /app/sales + checkout land here.
+    available: true,
   },
   {
     id: 'clients',

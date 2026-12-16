@@ -34,6 +34,7 @@ import {
   shortenAppointmentAction,
 } from '@/lib/actions/appointments';
 import { previewNoShowFeeAction } from '@/lib/actions/policies';
+import { openVisitForAppointmentAction } from '@/lib/actions/sales';
 import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
 import { formatDuration } from '@/lib/format/duration';
 import { formatMoney } from '@/lib/format/money';
@@ -381,6 +382,23 @@ export function AppointmentDrawer({
     return 'Not available yet';
   }
 
+  // Phase 9 M5 (S08/S09): Complete & pay opens (or reopens) the
+  // appointment's visit and lands on checkout, where finalising
+  // completes the appointment inside its transaction.
+  async function openCompleteAndPay() {
+    setError(null);
+    setBusy(true);
+    const result = await openVisitForAppointmentAction({
+      appointmentId: appointment.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    router.push(`/app/sales/${result.data.visitId}`);
+  }
+
   async function openFormResend() {
     setFormResendOpen(true);
     setFormLink(null);
@@ -607,6 +625,23 @@ export function AppointmentDrawer({
           })
         )}
       </div>
+      {(() => {
+        const completed = transitions?.find((t) => t.to === 'completed');
+        return completed && !isBlocked(completed) ? (
+          <div className="px-4 pt-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={busy}
+              data-testid="drawer-complete-and-pay"
+              onClick={() => void openCompleteAndPay()}
+            >
+              Complete &amp; pay
+            </Button>
+          </div>
+        ) : null;
+      })()}
       {transitions
         ?.filter((t) => t.blockedReason)
         .map((t) => (
