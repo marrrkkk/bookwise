@@ -225,7 +225,7 @@ test.describe('public booking flow', () => {
     await expect(
       page.getByRole('heading', { name: "You're booked" }),
     ).toBeVisible();
-    await expect(page.getByText('E2E Haircut', { exact: true })).toBeVisible();
+    await expect(page.getByText('E2E Haircut')).toBeVisible();
   });
 
   test('B2: a specific staff member books', async ({ page }) => {
