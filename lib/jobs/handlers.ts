@@ -281,8 +281,9 @@ export function createReportsRefreshHandler(
   };
 }
 
-export const reportsRefreshHandler: JobHandler =
-  createReportsRefreshHandler(refreshMvOnDirectPool);
+export const reportsRefreshHandler: JobHandler = createReportsRefreshHandler(
+  refreshMvOnDirectPool,
+);
 
 export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'hold.expire': holdExpireHandler,
