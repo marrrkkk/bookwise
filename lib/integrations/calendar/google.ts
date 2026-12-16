@@ -150,9 +150,7 @@ export class GoogleCalendarPort implements CalendarPort {
     this.config = config;
   }
 
-  private async tokenRequest(
-    params: URLSearchParams,
-  ): Promise<TokenResult> {
+  private async tokenRequest(params: URLSearchParams): Promise<TokenResult> {
     const { status, body } = await fetchJson(TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -169,10 +167,7 @@ export class GoogleCalendarPort implements CalendarPort {
     };
   }
 
-  async exchangeCode(
-    code: string,
-    redirectUri: string,
-  ): Promise<TokenResult> {
+  async exchangeCode(code: string, redirectUri: string): Promise<TokenResult> {
     return this.tokenRequest(
       new URLSearchParams({
         grant_type: 'authorization_code',
@@ -251,10 +246,7 @@ export class GoogleCalendarPort implements CalendarPort {
       }
       const items = Array.isArray(body.items) ? body.items : [];
       for (const raw of items) {
-        const normalized = normalizeEvent(
-          raw as GoogleEventItem,
-          opts,
-        );
+        const normalized = normalizeEvent(raw as GoogleEventItem, opts);
         if (normalized) {
           events.push(normalized);
         }

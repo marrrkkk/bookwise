@@ -27,15 +27,11 @@ export interface OAuthSelection {
   calendarId: string | null;
 }
 
-export function parseProvider(
-  value: string,
-): CalendarProvider | null {
+export function parseProvider(value: string): CalendarProvider | null {
   return value === 'google' || value === 'microsoft' ? value : null;
 }
 
-export function parseDirection(
-  value: string | null,
-): CalendarDirection {
+export function parseDirection(value: string | null): CalendarDirection {
   return value === 'import' || value === 'two_way' ? value : 'export';
 }
 
@@ -48,9 +44,7 @@ export function redirectUriFor(
 }
 
 export function encodeSelection(selection: OAuthSelection): string {
-  return Buffer.from(JSON.stringify(selection), 'utf8').toString(
-    'base64url',
-  );
+  return Buffer.from(JSON.stringify(selection), 'utf8').toString('base64url');
 }
 
 export function decodeSelection(
@@ -63,7 +57,10 @@ export function decodeSelection(
     const parsed = JSON.parse(
       Buffer.from(value, 'base64url').toString('utf8'),
     ) as Record<string, unknown>;
-    if (typeof parsed.staffProfileId !== 'string' || parsed.staffProfileId === '') {
+    if (
+      typeof parsed.staffProfileId !== 'string' ||
+      parsed.staffProfileId === ''
+    ) {
       return null;
     }
     return {
@@ -81,19 +78,17 @@ export function decodeSelection(
   }
 }
 
-export type OAuthSessionResult =
-  | { ctx: SessionContext }
-  | { error: Response };
+export type OAuthSessionResult = { ctx: SessionContext } | { error: Response };
 
 export async function resolveOAuthSession(): Promise<OAuthSessionResult> {
   try {
     const ctx = await resolveContext();
     if (!ctx.tenantId || !ctx.memberId) {
       return {
-        error: new Response(
-          JSON.stringify({ error: 'unauthenticated' }),
-          { status: 401, headers: { 'content-type': 'application/json' } },
-        ),
+        error: new Response(JSON.stringify({ error: 'unauthenticated' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
       };
     }
     return { ctx };
@@ -108,8 +103,7 @@ export async function resolveOAuthSession(): Promise<OAuthSessionResult> {
 }
 
 export type StaffTargetResult =
-  | { staffProfileId: string }
-  | { error: Response };
+  { staffProfileId: string } | { error: Response };
 
 function jsonError(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
@@ -154,8 +148,7 @@ export async function resolveStaffTarget(
       ((targetId === callerProfileId &&
         (can(role, 'availability:write:own') ||
           can(role, 'availability:write:all'))) ||
-        (targetId !== callerProfileId &&
-          can(role, 'availability:write:all')));
+        (targetId !== callerProfileId && can(role, 'availability:write:all')));
     if (!allowed) {
       return {
         error: jsonError('You can only connect your own calendar', 403),

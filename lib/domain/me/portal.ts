@@ -17,8 +17,7 @@ export interface PrivilegedDb {
   db: Tx;
 }
 
-const NO_ACCOUNT_MESSAGE =
-  'No booking account for that email at this business';
+const NO_ACCOUNT_MESSAGE = 'No booking account for that email at this business';
 
 function iso(expr: string, alias: string): SQL {
   return sql.raw(
@@ -410,9 +409,7 @@ export interface MyExportData {
 // data; Phase 7 reveal machinery stays staff-side). A decryption
 // failure (missing/rotated key) degrades that one answer to a flagged
 // null instead of failing the whole export. Audited in the same tx.
-export async function exportMyData(
-  ctx: TenantContext,
-): Promise<MyExportData> {
+export async function exportMyData(ctx: TenantContext): Promise<MyExportData> {
   const clientRows = (await ctx.db.execute(sql`
     select id::text as id, first_name, last_name, email, phone,
            marketing_email_opt_in, marketing_sms_opt_in,

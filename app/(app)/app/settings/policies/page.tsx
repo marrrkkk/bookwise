@@ -71,14 +71,17 @@ export default async function PoliciesSettingsPage() {
         canWrite={can(role, 'settings:write')}
       />
 
-      <section aria-label="Policy version history" className="flex flex-col gap-2">
+      <section
+        aria-label="Policy version history"
+        className="flex flex-col gap-2"
+      >
         <h2 className="text-base font-semibold text-text-primary">
           Version history
         </h2>
         {data.versions.length === 0 ? (
           <p className="text-sm text-text-secondary">
-            No versions yet. The first booking creates the default
-            terms automatically if you save nothing here.
+            No versions yet. The first booking creates the default terms
+            automatically if you save nothing here.
           </p>
         ) : (
           <ul className="flex flex-col gap-1">

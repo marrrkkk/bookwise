@@ -30,7 +30,9 @@ async function requestOrigin(): Promise<string> {
   }
   const proto =
     requestHeaders.get('x-forwarded-proto') ??
-    (host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https');
+    (host.startsWith('localhost') || host.startsWith('127.')
+      ? 'http'
+      : 'https');
   return `${proto}://${host}`;
 }
 

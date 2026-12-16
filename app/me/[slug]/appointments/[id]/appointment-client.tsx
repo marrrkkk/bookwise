@@ -310,9 +310,9 @@ export function AppointmentClient({
               {rescheduling ? (
                 <div className="flex flex-col gap-3">
                   <p className="text-sm text-text-secondary">
-                    Choose a new time. If this move is inside the
-                    cancellation window, the business&apos;s policy may
-                    apply — you&apos;ll be told before anything is charged.
+                    Choose a new time. If this move is inside the cancellation
+                    window, the business&apos;s policy may apply — you&apos;ll
+                    be told before anything is charged.
                   </p>
                   {moveViolation ? (
                     <div

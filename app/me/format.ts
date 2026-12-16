@@ -16,7 +16,15 @@ const MONTH_SHORT = [
   'Nov',
   'Dec',
 ] as const;
-const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const WEEKDAY_SHORT = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+] as const;
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');

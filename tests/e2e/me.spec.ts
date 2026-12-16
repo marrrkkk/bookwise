@@ -283,7 +283,9 @@ interface InsertOptions {
 }
 
 async function insertAppointment(opts: InsertOptions): Promise<string> {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const [client] = await sqlDirect<{ id: string }[]>`
     insert into public.clients (tenant_id, first_name, email, phone)
     values (${world.tenantId}, ${opts.firstName}, ${opts.email},
@@ -383,9 +385,7 @@ test.describe('manage policy legs (public, no hosted auth)', () => {
 
     await expect(page.getByText('That time was just taken.')).toBeVisible();
     // Alternatives are offered as clickable chips...
-    await expect(
-      page.locator('[role="alert"] button').first(),
-    ).toBeVisible();
+    await expect(page.locator('[role="alert"] button').first()).toBeVisible();
     // ...and the original appointment is untouched.
     const after = await fetchAppointment(id);
     expect(after.status).toBe('confirmed');
@@ -423,9 +423,7 @@ test.describe('manage policy legs (public, no hosted auth)', () => {
     });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Cancelling now is free.');
-    await dialog
-      .getByRole('button', { name: 'Cancel appointment' })
-      .click();
+    await dialog.getByRole('button', { name: 'Cancel appointment' }).click();
     await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
     await expect
       .poll(async () => (await fetchAppointment(id)).status)

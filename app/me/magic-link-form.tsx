@@ -45,8 +45,8 @@ export function MagicLinkForm({
           Check your email
         </h1>
         <p role="status" className="text-base text-text-secondary">
-          If that email has bookings here, a sign-in link is on its way.
-          It signs you in and brings you back to your appointments.
+          If that email has bookings here, a sign-in link is on its way. It
+          signs you in and brings you back to your appointments.
         </p>
       </div>
     );
@@ -59,8 +59,8 @@ export function MagicLinkForm({
           Sign in to see your bookings
         </h1>
         <p className="text-base text-text-secondary">
-          Enter the email you booked with and we&apos;ll email you a
-          sign-in link. No password needed.
+          Enter the email you booked with and we&apos;ll email you a sign-in
+          link. No password needed.
         </p>
       </div>
       {notice ? (

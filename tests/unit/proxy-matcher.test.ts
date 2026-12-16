@@ -102,7 +102,15 @@ describe('isPublicAuthPath (M4: DB resolution skipped)', () => {
   });
 
   it('does not classify app or lookalike paths as public', () => {
-    for (const pathname of ['/app', '/login-evil', '/', '/invite', '/auth', '/me-evil', '/melody']) {
+    for (const pathname of [
+      '/app',
+      '/login-evil',
+      '/',
+      '/invite',
+      '/auth',
+      '/me-evil',
+      '/melody',
+    ]) {
       expect(isPublicAuthPath(pathname), pathname).toBe(false);
     }
   });

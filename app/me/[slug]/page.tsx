@@ -126,8 +126,13 @@ export default async function MyPortalPage({
       )}
 
       {restUpcoming.length > 0 ? (
-        <section aria-label="More upcoming appointments" className="flex flex-col gap-2">
-          <h2 className="text-base font-semibold text-text-primary">Coming up</h2>
+        <section
+          aria-label="More upcoming appointments"
+          className="flex flex-col gap-2"
+        >
+          <h2 className="text-base font-semibold text-text-primary">
+            Coming up
+          </h2>
           <ul className="flex flex-col gap-1">
             {restUpcoming.map((appt) => (
               <li key={appt.id}>

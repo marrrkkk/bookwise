@@ -5154,7 +5154,9 @@ export async function disconnectCalendarHandler(
          limit 1
       `)) as unknown as Array<{ staff_profile_id: string; provider: string }>;
       if (!rows[0]) {
-        throw new NotFoundError('Calendar connection not found in this workspace.');
+        throw new NotFoundError(
+          'Calendar connection not found in this workspace.',
+        );
       }
       await assertOwnOrAllInTx(ctx, tenantCtx, rows[0].staff_profile_id);
       let port;
@@ -5237,7 +5239,9 @@ export async function setBlockSuppressedHandler(
          limit 1
       `)) as unknown as Array<{ staff_profile_id: string }>;
       if (!rows[0]) {
-        throw new NotFoundError('External busy block not found in this workspace.');
+        throw new NotFoundError(
+          'External busy block not found in this workspace.',
+        );
       }
       await assertOwnOrAllInTx(ctx, tenantCtx, rows[0].staff_profile_id);
       return setBlockSuppressed({ tenantId, db }, parsed.data);

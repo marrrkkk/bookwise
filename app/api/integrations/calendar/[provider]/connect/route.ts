@@ -72,11 +72,7 @@ export async function GET(
   }
 
   const response = NextResponse.redirect(authorizeUrl);
-  response.cookies.set(
-    OAUTH_STATE_COOKIE,
-    state,
-    oauthCookieOptions(),
-  );
+  response.cookies.set(OAUTH_STATE_COOKIE, state, oauthCookieOptions());
   response.cookies.set(
     OAUTH_SELECT_COOKIE,
     encodeSelection({

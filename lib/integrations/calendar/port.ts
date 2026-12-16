@@ -55,10 +55,7 @@ export interface ListEventsOpts {
 }
 
 export interface CalendarPort {
-  exchangeCode(
-    code: string,
-    redirectUri: string,
-  ): Promise<TokenResult>;
+  exchangeCode(code: string, redirectUri: string): Promise<TokenResult>;
   refreshAccessToken(refreshToken: string): Promise<TokenResult>;
   listCalendars(
     accessToken: string,

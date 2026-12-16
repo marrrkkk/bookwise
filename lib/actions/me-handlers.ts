@@ -1,15 +1,10 @@
 import { sql } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
-import {
-  resolveContext as resolveContextFromGuards,
-} from '@/lib/auth/guards';
+import { resolveContext as resolveContextFromGuards } from '@/lib/auth/guards';
 import type { SessionContext } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/withTenant';
-import {
-  withPrivileged,
-  type PrivilegedContext,
-} from '@/lib/db/privileged';
+import { withPrivileged, type PrivilegedContext } from '@/lib/db/privileged';
 import {
   createSupabaseAuthPort,
   type SupabaseAuthPort,
@@ -178,10 +173,9 @@ export async function requestMagicLinkHandler(
           ''
         ).replace(/\/$/, '');
         try {
-          await (deps.authPort ?? createSupabaseAuthPort()).signInWithOtpMagicLink(
-            email,
-            `${origin}/me/${slug}/auth/callback`,
-          );
+          await (
+            deps.authPort ?? createSupabaseAuthPort()
+          ).signInWithOtpMagicLink(email, `${origin}/me/${slug}/auth/callback`);
         } catch {
           // Same answer either way (see header note).
         }
@@ -571,10 +565,7 @@ export async function previewMyAppointmentHandler(
       return {
         ok: true,
         data: {
-          appointment: toMyAppointment(
-            data.row,
-            parsed.data.appointmentId,
-          ),
+          appointment: toMyAppointment(data.row, parsed.data.appointmentId),
           outcome: data.preview.outcome,
           freeUntil: data.preview.freeUntil,
           feeState: data.preview.feeState,

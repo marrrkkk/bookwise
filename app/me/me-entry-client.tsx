@@ -30,9 +30,9 @@ export function MeEntryClient() {
           Your bookings
         </h1>
         <p className="text-base text-text-secondary">
-          Each business keeps your bookings in its own area. Enter the
-          business link from your booking confirmation — it looks like
-          the name at the end of the booking page address.
+          Each business keeps your bookings in its own area. Enter the business
+          link from your booking confirmation — it looks like the name at the
+          end of the booking page address.
         </p>
       </div>
       <Field id="me-business-code" label="Business link" required>

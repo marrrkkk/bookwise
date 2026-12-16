@@ -85,11 +85,7 @@ export class FakeCalendarPort implements CalendarPort {
   }
 
   // Test seeding helpers (not port methods).
-  seedCalendar(
-    id: string,
-    summary: string,
-    primary = false,
-  ): void {
+  seedCalendar(id: string, summary: string, primary = false): void {
     const list = this.calendars.get('__all__') ?? [];
     list.push({ id, summary, primary });
     this.calendars.set('__all__', list);

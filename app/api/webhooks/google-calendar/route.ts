@@ -24,9 +24,7 @@ export async function handleGoogleCalendarWebhook(
     return new Response(null, { status: 403 });
   }
   const runPrivileged = deps.runPrivileged ?? withPrivileged;
-  const nowMs = deps.nowISO
-    ? Date.parse(deps.nowISO)
-    : Date.now();
+  const nowMs = deps.nowISO ? Date.parse(deps.nowISO) : Date.now();
 
   const connection = await runPrivileged(async ({ db }) => {
     const rows = (await db.execute(sql`

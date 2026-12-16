@@ -11,10 +11,7 @@ import {
 // CalendarConfigError (routes answer 503, jobs retry), never a
 // silent no-op. Tests inject FakeCalendarPort instead.
 
-export {
-  CalendarConfigError,
-  CalendarGoneError,
-} from './port';
+export { CalendarConfigError, CalendarGoneError } from './port';
 export type {
   CalendarConnectionRef,
   CalendarPort,

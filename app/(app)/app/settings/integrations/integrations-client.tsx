@@ -78,8 +78,8 @@ export function IntegrationsClient(props: IntegrationsClientProps) {
   if (props.staff.length === 0) {
     return (
       <p className="text-sm text-text-secondary">
-        No staff profile is linked to your account yet, so there is no
-        calendar to connect.
+        No staff profile is linked to your account yet, so there is no calendar
+        to connect.
       </p>
     );
   }
@@ -115,8 +115,7 @@ export function IntegrationsClient(props: IntegrationsClientProps) {
                         connection.provider}
                     </span>
                     <span className="text-sm text-text-secondary">
-                      {connection.accountEmail ??
-                        connection.externalCalendarId}
+                      {connection.accountEmail ?? connection.externalCalendarId}
                     </span>
                     <span className="text-sm text-text-secondary">
                       {DIRECTION_LABELS[connection.direction] ??
@@ -167,9 +166,9 @@ export function IntegrationsClient(props: IntegrationsClientProps) {
               </Button>
             </div>
             <p className="text-xs text-text-secondary">
-              Two-way sync is the connect-time default: busy times are
-              imported and bookings are sent out. Disconnecting removes
-              imported busy times and stops both directions.
+              Two-way sync is the connect-time default: busy times are imported
+              and bookings are sent out. Disconnecting removes imported busy
+              times and stops both directions.
             </p>
           </section>
         );

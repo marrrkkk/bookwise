@@ -16,8 +16,7 @@ import {
 // wall-clock strings plus a separate timeZone field.
 
 const GRAPH_ROOT = 'https://graph.microsoft.com/v1.0';
-const TOKEN_URL =
-  'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+const TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
 const MAX_PAGES = 10;
 // Graph calendar subscriptions cap at 4230 minutes; stay under it.
 const SUBSCRIPTION_MINUTES = 4200;
@@ -332,21 +331,18 @@ export class MicrosoftCalendarPort implements CalendarPort {
     const expiry = Temporal.Now.instant().add({
       minutes: SUBSCRIPTION_MINUTES,
     });
-    const { status, body } = await fetchJson(
-      `${GRAPH_ROOT}/subscriptions`,
-      {
-        method: 'POST',
-        headers: authHeaders(conn.accessToken),
-        body: JSON.stringify({
-          changeType: 'created,updated,deleted',
-          notificationUrl: this.config.webhookUrl,
-          resource: `me/calendars/${encodeURIComponent(conn.externalCalendarId)}/events`,
-          expirationDateTime: expiry.toString(),
-          // clientState is the webhook secret (connection id).
-          clientState: conn.id,
-        }),
-      },
-    );
+    const { status, body } = await fetchJson(`${GRAPH_ROOT}/subscriptions`, {
+      method: 'POST',
+      headers: authHeaders(conn.accessToken),
+      body: JSON.stringify({
+        changeType: 'created,updated,deleted',
+        notificationUrl: this.config.webhookUrl,
+        resource: `me/calendars/${encodeURIComponent(conn.externalCalendarId)}/events`,
+        expirationDateTime: expiry.toString(),
+        // clientState is the webhook secret (connection id).
+        clientState: conn.id,
+      }),
+    });
     if (status >= 400) {
       throw new Error(`microsoft subscriptions.create failed (${status})`);
     }

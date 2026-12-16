@@ -151,7 +151,8 @@ export async function dispatchOutbox(
                  and direction in ('export', 'two_way')
                order by id asc
             `)) as unknown as Array<{ id: string }>;
-            const op = row.type === 'appointment.cancelled' ? 'delete' : 'upsert';
+            const op =
+              row.type === 'appointment.cancelled' ? 'delete' : 'upsert';
             for (const connection of connectionRows) {
               // op rides the dedupe key: jobs.dedupe_key is unique
               // forever (0036), so a created-upsert key would block
