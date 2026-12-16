@@ -630,7 +630,7 @@ describe('merge C4', () => {
       `;
       expect(audit).toBeTruthy();
       expect(audit!.metadata).toContain(loserId);
-      expect(audit!.metadata).toContain('"appointments":2');
+      expect(audit!.metadata).toMatch(/"appointments":\s*2/);
 
       const detail = await withOwner<Awaited<ReturnType<typeof getClientDetail>>>(
         world,
