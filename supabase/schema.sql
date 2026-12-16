@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict ICAMmbIYdN0rBljj2xpamFphNbuDfS0ABXhrcAxzwjObTZzLH3fE6CwBt05TAGy
+\restrict 8TUJ3h1pywxgHEvgUrI6pF6cupRaMslvfprh2ZHCm91OIdGyeLn8Tjw9YJALa9L
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -724,6 +724,32 @@ end $$;
 
 
 --
+-- Name: tg_outbox_events_append_only(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_outbox_events_append_only() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'outbox_events is append-only: a row cannot be deleted'
+      using errcode = '23514';
+  end if;
+  if new.id is distinct from old.id
+     or new.tenant_id is distinct from old.tenant_id
+     or new.type is distinct from old.type
+     or new.aggregate_id is distinct from old.aggregate_id
+     or new.payload is distinct from old.payload
+     or new.created_at is distinct from old.created_at then
+    raise exception
+      'outbox_events is append-only: only dispatched_at, attempts and last_error may change'
+      using errcode = '23514';
+  end if;
+  return new;
+end $$;
+
+
+--
 -- Name: tg_tenants_immutable_time(); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -819,6 +845,20 @@ CREATE TABLE public.addons (
     CONSTRAINT addons_duration_minutes_check CHECK (((duration_minutes >= 0) AND (duration_minutes <= 240))),
     CONSTRAINT addons_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 80))),
     CONSTRAINT addons_price_minor_check CHECK ((price_minor >= 0))
+);
+
+
+--
+-- Name: appointment_external_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.appointment_external_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    appointment_id uuid NOT NULL,
+    connection_id uuid NOT NULL,
+    provider_event_id text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -983,6 +1023,34 @@ CREATE TABLE public.calendar_blocks (
 
 
 --
+-- Name: calendar_connections; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_connections (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    provider text NOT NULL,
+    direction text DEFAULT 'export'::text NOT NULL,
+    external_calendar_id text NOT NULL,
+    external_account_email public.citext,
+    access_token_encrypted text,
+    refresh_token_encrypted text,
+    token_expires_at timestamp with time zone,
+    sync_token text,
+    channel_id text,
+    channel_expiry timestamp with time zone,
+    last_synced_at timestamp with time zone,
+    last_error text,
+    is_degraded boolean DEFAULT false NOT NULL,
+    connected_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT calendar_connections_direction_check CHECK ((direction = ANY (ARRAY['import'::text, 'export'::text, 'two_way'::text]))),
+    CONSTRAINT calendar_connections_provider_check CHECK ((provider = ANY (ARRAY['google'::text, 'microsoft'::text])))
+);
+
+
+--
 -- Name: cancellation_policies; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1135,6 +1203,7 @@ CREATE TABLE public.clients (
     anonymised_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    email_bounced_at timestamp with time zone,
     CONSTRAINT ck_clients__consent CHECK ((((marketing_email_opt_in = false) AND (marketing_sms_opt_in = false)) OR (consent_at IS NOT NULL))),
     CONSTRAINT ck_clients__contact CHECK (((anonymised_at IS NOT NULL) OR (email IS NOT NULL) OR (phone IS NOT NULL))),
     CONSTRAINT clients_first_name_check CHECK (((length(btrim(first_name)) >= 1) AND (length(btrim(first_name)) <= 80))),
@@ -1153,6 +1222,25 @@ CREATE TABLE public.currencies (
     symbol text NOT NULL,
     name text NOT NULL,
     CONSTRAINT currencies_minor_unit_check CHECK (((minor_unit >= 0) AND (minor_unit <= 4)))
+);
+
+
+--
+-- Name: external_busy_blocks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.external_busy_blocks (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    connection_id uuid NOT NULL,
+    staff_profile_id uuid NOT NULL,
+    provider_event_id text NOT NULL,
+    "interval" tstzrange NOT NULL,
+    is_all_day boolean DEFAULT false NOT NULL,
+    summary text,
+    suppression boolean DEFAULT false NOT NULL,
+    stale_since timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -1231,6 +1319,29 @@ CREATE TABLE public.invitations (
 
 
 --
+-- Name: jobs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.jobs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid,
+    kind text NOT NULL,
+    run_at timestamp with time zone DEFAULT now() NOT NULL,
+    dedupe_key text,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    state text DEFAULT 'queued'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    max_attempts integer DEFAULT 8 NOT NULL,
+    locked_by text,
+    locked_until timestamp with time zone,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT jobs_state_check CHECK ((state = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'failed'::text, 'dead'::text])))
+);
+
+
+--
 -- Name: locations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1291,6 +1402,58 @@ CREATE TABLE public.members (
 
 
 --
+-- Name: notification_deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.notification_deliveries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    appointment_id uuid,
+    client_id uuid,
+    template_id uuid,
+    template_version integer,
+    channel text NOT NULL,
+    to_address text NOT NULL,
+    status text NOT NULL,
+    provider text,
+    provider_message_id text,
+    error text,
+    attempts integer DEFAULT 0 NOT NULL,
+    dedupe_key text NOT NULL,
+    sent_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT notification_deliveries_channel_check CHECK ((channel = ANY (ARRAY['email'::text, 'sms'::text]))),
+    CONSTRAINT notification_deliveries_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'delivered'::text, 'bounced'::text, 'failed'::text, 'skipped_late'::text, 'skipped_status'::text, 'suppressed'::text])))
+);
+
+
+--
+-- Name: notification_templates; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.notification_templates (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    event text NOT NULL,
+    channel text NOT NULL,
+    subject text,
+    body_html text,
+    body_text text,
+    is_enabled boolean DEFAULT true NOT NULL,
+    send_offset_minutes integer,
+    respect_quiet_hours boolean DEFAULT true NOT NULL,
+    min_lead_minutes integer DEFAULT 30 NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_notification_templates__body CHECK ((((channel = 'email'::text) AND (body_html IS NOT NULL) AND (subject IS NOT NULL)) OR ((channel = 'sms'::text) AND (body_text IS NOT NULL)))),
+    CONSTRAINT notification_templates_channel_check CHECK ((channel = ANY (ARRAY['email'::text, 'sms'::text]))),
+    CONSTRAINT notification_templates_event_check CHECK ((event = ANY (ARRAY['booking_confirmed'::text, 'booking_rescheduled'::text, 'booking_cancelled'::text, 'reminder'::text, 'receipt'::text, 'review_request'::text, 'waitlist_offer'::text, 'no_show_fee'::text, 'late_cancellation_fee'::text, 'form_reminder'::text, 'announcement'::text]))),
+    CONSTRAINT notification_templates_send_offset_minutes_check CHECK (((send_offset_minutes >= '-43200'::integer) AND (send_offset_minutes <= 43200)))
+);
+
+
+--
 -- Name: occupancy; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1304,6 +1467,23 @@ CREATE TABLE public.occupancy (
     occupancy tstzrange NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_occupancy__owner CHECK ((num_nonnulls(appointment_id, class_session_id) = 1))
+);
+
+
+--
+-- Name: outbox_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outbox_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    type text NOT NULL,
+    aggregate_id uuid,
+    payload jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    dispatched_at timestamp with time zone,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text
 );
 
 
@@ -1509,6 +1689,23 @@ CREATE TABLE public.staff_services (
 
 
 --
+-- Name: sync_conflicts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sync_conflicts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    appointment_id uuid NOT NULL,
+    connection_id uuid NOT NULL,
+    external_event_id text NOT NULL,
+    detected_at timestamp with time zone DEFAULT now() NOT NULL,
+    resolved_at timestamp with time zone,
+    resolution text,
+    CONSTRAINT ck_sync_conflicts__resolution CHECK (((resolution IS NULL) OR (resolution = ANY (ARRAY['keep_both'::text, 'moved'::text, 'ignored'::text]))))
+);
+
+
+--
 -- Name: tenants; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1540,6 +1737,11 @@ CREATE TABLE public.tenants (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    auto_charge_no_show_fee boolean DEFAULT false NOT NULL,
+    require_card boolean DEFAULT false NOT NULL,
+    sms_enabled boolean DEFAULT false NOT NULL,
+    quiet_hours_start time without time zone DEFAULT '21:00:00'::time without time zone NOT NULL,
+    quiet_hours_end time without time zone DEFAULT '08:00:00'::time without time zone NOT NULL,
     CONSTRAINT tenants_about_check CHECK ((length(about) <= 2000)),
     CONSTRAINT tenants_brand_color_check CHECK ((brand_color ~* '^#[0-9a-f]{6}$'::text)),
     CONSTRAINT tenants_display_font_check CHECK ((display_font = ANY (ARRAY['system'::text, 'editorial'::text, 'geometric'::text]))),
@@ -1633,6 +1835,14 @@ ALTER TABLE ONLY public.addons
 
 
 --
+-- Name: appointment_external_events appointment_external_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_external_events
+    ADD CONSTRAINT appointment_external_events_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: appointment_manage_tokens appointment_manage_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1702,6 +1912,14 @@ ALTER TABLE ONLY public.availability_rules
 
 ALTER TABLE ONLY public.calendar_blocks
     ADD CONSTRAINT calendar_blocks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: calendar_connections calendar_connections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_connections
+    ADD CONSTRAINT calendar_connections_pkey PRIMARY KEY (id);
 
 
 --
@@ -1777,6 +1995,14 @@ ALTER TABLE ONLY public.currencies
 
 
 --
+-- Name: external_busy_blocks external_busy_blocks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_busy_blocks
+    ADD CONSTRAINT external_busy_blocks_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: form_fields form_fields_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1809,6 +2035,22 @@ ALTER TABLE ONLY public.invitations
 
 
 --
+-- Name: jobs jobs_dedupe_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_dedupe_key_key UNIQUE (dedupe_key);
+
+
+--
+-- Name: jobs jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: locations locations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1822,6 +2064,22 @@ ALTER TABLE ONLY public.locations
 
 ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notification_deliveries notification_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notification_templates notification_templates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_templates
+    ADD CONSTRAINT notification_templates_pkey PRIMARY KEY (id);
 
 
 --
@@ -1854,6 +2112,14 @@ ALTER TABLE ONLY public.occupancy
 
 ALTER TABLE ONLY public.occupancy
     ADD CONSTRAINT occupancy_staff_no_overlap EXCLUDE USING gist (staff_profile_id WITH =, occupancy WITH &&);
+
+
+--
+-- Name: outbox_events outbox_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outbox_events
+    ADD CONSTRAINT outbox_events_pkey PRIMARY KEY (id);
 
 
 --
@@ -1937,6 +2203,14 @@ ALTER TABLE ONLY public.staff_services
 
 
 --
+-- Name: sync_conflicts sync_conflicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sync_conflicts
+    ADD CONSTRAINT sync_conflicts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: tenants tenants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1965,6 +2239,13 @@ ALTER TABLE ONLY public.time_zones
 --
 
 CREATE INDEX idx_addons__tenant ON public.addons USING btree (tenant_id) WHERE (archived_at IS NULL);
+
+
+--
+-- Name: idx_appointment_external_events__appointment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_appointment_external_events__appointment ON public.appointment_external_events USING btree (appointment_id);
 
 
 --
@@ -2115,6 +2396,13 @@ CREATE INDEX idx_clients__tenant_name ON public.clients USING gin ((((COALESCE(f
 
 
 --
+-- Name: idx_external_busy_blocks__staff_range; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_external_busy_blocks__staff_range ON public.external_busy_blocks USING gist (staff_profile_id, "interval") WHERE (suppression = false);
+
+
+--
 -- Name: idx_form_fields__form; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2150,6 +2438,27 @@ CREATE INDEX idx_invitations__tenant_email ON public.invitations USING btree (te
 
 
 --
+-- Name: idx_jobs__ready; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_jobs__ready ON public.jobs USING btree (run_at) WHERE (state = 'queued'::text);
+
+
+--
+-- Name: idx_jobs__stuck; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_jobs__stuck ON public.jobs USING btree (locked_until) WHERE (state = 'running'::text);
+
+
+--
+-- Name: idx_jobs__tenant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_jobs__tenant ON public.jobs USING btree (tenant_id, state);
+
+
+--
 -- Name: idx_locations__tenant; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2171,6 +2480,20 @@ CREATE INDEX idx_members__user ON public.members USING btree (user_id) WHERE (us
 
 
 --
+-- Name: idx_notification_deliveries__appointment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_notification_deliveries__appointment ON public.notification_deliveries USING btree (appointment_id) WHERE (appointment_id IS NOT NULL);
+
+
+--
+-- Name: idx_notification_deliveries__tenant_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_notification_deliveries__tenant_created ON public.notification_deliveries USING btree (tenant_id, created_at DESC);
+
+
+--
 -- Name: idx_occupancy__staff; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2182,6 +2505,20 @@ CREATE INDEX idx_occupancy__staff ON public.occupancy USING gist (staff_profile_
 --
 
 CREATE INDEX idx_occupancy__tenant ON public.occupancy USING btree (tenant_id, lower(occupancy));
+
+
+--
+-- Name: idx_outbox_events__aggregate; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_outbox_events__aggregate ON public.outbox_events USING btree (aggregate_id, created_at);
+
+
+--
+-- Name: idx_outbox_events__pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_outbox_events__pending ON public.outbox_events USING btree (created_at) WHERE (dispatched_at IS NULL);
 
 
 --
@@ -2255,6 +2592,13 @@ CREATE INDEX idx_time_off__staff_range ON public.time_off USING gist (staff_prof
 
 
 --
+-- Name: uq_appointment_external_events__connection_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_appointment_external_events__connection_event ON public.appointment_external_events USING btree (connection_id, provider_event_id);
+
+
+--
 -- Name: uq_appointments__tenant_idempotency; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2266,6 +2610,13 @@ CREATE UNIQUE INDEX uq_appointments__tenant_idempotency ON public.appointments U
 --
 
 CREATE UNIQUE INDEX uq_availability_overrides__staff_date ON public.availability_overrides USING btree (staff_profile_id, on_date);
+
+
+--
+-- Name: uq_calendar_connections__staff_provider; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_calendar_connections__staff_provider ON public.calendar_connections USING btree (staff_profile_id, provider, external_calendar_id) WHERE (revoked_at IS NULL);
 
 
 --
@@ -2297,6 +2648,13 @@ CREATE UNIQUE INDEX uq_clients__tenant_phone ON public.clients USING btree (tena
 
 
 --
+-- Name: uq_external_busy_blocks__event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_external_busy_blocks__event ON public.external_busy_blocks USING btree (connection_id, provider_event_id);
+
+
+--
 -- Name: uq_invitations__pending_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2315,6 +2673,20 @@ CREATE UNIQUE INDEX uq_invitations__token ON public.invitations USING btree (tok
 --
 
 CREATE UNIQUE INDEX uq_members__tenant_email ON public.members USING btree (tenant_id, email);
+
+
+--
+-- Name: uq_notification_deliveries__dedupe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_notification_deliveries__dedupe ON public.notification_deliveries USING btree (dedupe_key);
+
+
+--
+-- Name: uq_notification_templates__tenant_event_channel; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_notification_templates__tenant_event_channel ON public.notification_templates USING btree (tenant_id, event, channel, version);
 
 
 --
@@ -2437,6 +2809,13 @@ CREATE TRIGGER tg_clients__touch_updated_at BEFORE UPDATE ON public.clients FOR 
 
 
 --
+-- Name: external_busy_blocks tg_external_busy_blocks__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_external_busy_blocks__touch_updated_at BEFORE UPDATE ON public.external_busy_blocks FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
 -- Name: form_fields tg_form_fields__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2448,6 +2827,13 @@ CREATE TRIGGER tg_form_fields__touch_updated_at BEFORE UPDATE ON public.form_fie
 --
 
 CREATE TRIGGER tg_forms__touch_updated_at BEFORE UPDATE ON public.forms FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: jobs tg_jobs__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_jobs__touch_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
 
 
 --
@@ -2469,6 +2855,20 @@ CREATE TRIGGER tg_members__ensure_owner BEFORE DELETE OR UPDATE ON public.member
 --
 
 CREATE TRIGGER tg_members__touch_updated_at BEFORE UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: notification_templates tg_notification_templates__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_notification_templates__touch_updated_at BEFORE UPDATE ON public.notification_templates FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: outbox_events tg_outbox_events__append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_outbox_events__append_only BEFORE DELETE OR UPDATE ON public.outbox_events FOR EACH ROW EXECUTE FUNCTION private.tg_outbox_events_append_only();
 
 
 --
@@ -2533,6 +2933,30 @@ CREATE TRIGGER tg_time_zones__touch_updated_at BEFORE UPDATE ON public.time_zone
 
 ALTER TABLE ONLY public.addons
     ADD CONSTRAINT addons_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointment_external_events appointment_external_events_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_external_events
+    ADD CONSTRAINT appointment_external_events_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointment_external_events appointment_external_events_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_external_events
+    ADD CONSTRAINT appointment_external_events_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES public.calendar_connections(id) ON DELETE CASCADE;
+
+
+--
+-- Name: appointment_external_events appointment_external_events_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.appointment_external_events
+    ADD CONSTRAINT appointment_external_events_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -2720,6 +3144,22 @@ ALTER TABLE ONLY public.calendar_blocks
 
 
 --
+-- Name: calendar_connections calendar_connections_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_connections
+    ADD CONSTRAINT calendar_connections_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: calendar_connections calendar_connections_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_connections
+    ADD CONSTRAINT calendar_connections_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: cancellation_policies cancellation_policies_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2880,6 +3320,30 @@ ALTER TABLE ONLY public.clients
 
 
 --
+-- Name: external_busy_blocks external_busy_blocks_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_busy_blocks
+    ADD CONSTRAINT external_busy_blocks_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES public.calendar_connections(id) ON DELETE CASCADE;
+
+
+--
+-- Name: external_busy_blocks external_busy_blocks_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_busy_blocks
+    ADD CONSTRAINT external_busy_blocks_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: external_busy_blocks external_busy_blocks_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_busy_blocks
+    ADD CONSTRAINT external_busy_blocks_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: appointments fk_appointments__class_session; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3000,6 +3464,14 @@ ALTER TABLE ONLY public.invitations
 
 
 --
+-- Name: jobs jobs_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: locations locations_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3040,6 +3512,46 @@ ALTER TABLE ONLY public.members
 
 
 --
+-- Name: notification_deliveries notification_deliveries_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: notification_deliveries notification_deliveries_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE SET NULL;
+
+
+--
+-- Name: notification_deliveries notification_deliveries_template_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_template_id_fkey FOREIGN KEY (template_id) REFERENCES public.notification_templates(id) ON DELETE SET NULL;
+
+
+--
+-- Name: notification_deliveries notification_deliveries_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: notification_templates notification_templates_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_templates
+    ADD CONSTRAINT notification_templates_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: occupancy occupancy_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3069,6 +3581,14 @@ ALTER TABLE ONLY public.occupancy
 
 ALTER TABLE ONLY public.occupancy
     ADD CONSTRAINT occupancy_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: outbox_events outbox_events_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outbox_events
+    ADD CONSTRAINT outbox_events_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -3240,6 +3760,30 @@ ALTER TABLE ONLY public.staff_services
 
 
 --
+-- Name: sync_conflicts sync_conflicts_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sync_conflicts
+    ADD CONSTRAINT sync_conflicts_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: sync_conflicts sync_conflicts_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sync_conflicts
+    ADD CONSTRAINT sync_conflicts_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES public.calendar_connections(id) ON DELETE CASCADE;
+
+
+--
+-- Name: sync_conflicts sync_conflicts_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sync_conflicts
+    ADD CONSTRAINT sync_conflicts_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: tenants tenants_currency_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3312,6 +3856,40 @@ CREATE POLICY addons_select ON public.addons FOR SELECT TO authenticated USING (
 --
 
 CREATE POLICY addons_update ON public.addons FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: appointment_external_events; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.appointment_external_events ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: appointment_external_events appointment_external_events_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_external_events_delete ON public.appointment_external_events FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: appointment_external_events appointment_external_events_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_external_events_insert ON public.appointment_external_events FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: appointment_external_events appointment_external_events_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_external_events_select ON public.appointment_external_events FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: appointment_external_events appointment_external_events_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY appointment_external_events_update ON public.appointment_external_events FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
 
 
 --
@@ -3503,6 +4081,33 @@ CREATE POLICY calendar_blocks_select ON public.calendar_blocks FOR SELECT TO aut
 --
 
 CREATE POLICY calendar_blocks_update ON public.calendar_blocks FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:own'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:own'::text));
+
+
+--
+-- Name: calendar_connections; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.calendar_connections ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: calendar_connections calendar_connections_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_connections_insert ON public.calendar_connections FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: calendar_connections calendar_connections_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_connections_select ON public.calendar_connections FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: calendar_connections calendar_connections_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_connections_update ON public.calendar_connections FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
 
 
 --
@@ -3749,6 +4354,40 @@ CREATE POLICY currencies_select ON public.currencies FOR SELECT TO authenticated
 
 
 --
+-- Name: external_busy_blocks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.external_busy_blocks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: external_busy_blocks external_busy_blocks_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY external_busy_blocks_delete ON public.external_busy_blocks FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: external_busy_blocks external_busy_blocks_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY external_busy_blocks_insert ON public.external_busy_blocks FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: external_busy_blocks external_busy_blocks_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY external_busy_blocks_select ON public.external_busy_blocks FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: external_busy_blocks external_busy_blocks_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY external_busy_blocks_update ON public.external_busy_blocks FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
 -- Name: form_fields; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -3864,6 +4503,12 @@ CREATE POLICY invitations_update ON public.invitations FOR UPDATE TO authenticat
 
 
 --
+-- Name: jobs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: locations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -3925,6 +4570,53 @@ CREATE POLICY members_update ON public.members FOR UPDATE TO authenticated USING
 
 
 --
+-- Name: notification_deliveries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.notification_deliveries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: notification_deliveries notification_deliveries_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notification_deliveries_insert ON public.notification_deliveries FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'settings:write'::text));
+
+
+--
+-- Name: notification_deliveries notification_deliveries_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notification_deliveries_select ON public.notification_deliveries FOR SELECT TO authenticated USING (private.authz_can(tenant_id, 'settings:read'::text));
+
+
+--
+-- Name: notification_templates; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.notification_templates ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: notification_templates notification_templates_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notification_templates_insert ON public.notification_templates FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'settings:write'::text));
+
+
+--
+-- Name: notification_templates notification_templates_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notification_templates_select ON public.notification_templates FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: notification_templates notification_templates_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notification_templates_update ON public.notification_templates FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'settings:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'settings:write'::text));
+
+
+--
 -- Name: occupancy; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -3936,6 +4628,12 @@ ALTER TABLE public.occupancy ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY occupancy_select ON public.occupancy FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
 
+
+--
+-- Name: outbox_events; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outbox_events ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: resource_occupancy; Type: ROW SECURITY; Schema: public; Owner: -
@@ -4238,6 +4936,33 @@ CREATE POLICY staff_services_update ON public.staff_services FOR UPDATE TO authe
 
 
 --
+-- Name: sync_conflicts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.sync_conflicts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sync_conflicts sync_conflicts_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY sync_conflicts_insert ON public.sync_conflicts FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: sync_conflicts sync_conflicts_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY sync_conflicts_select ON public.sync_conflicts FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: sync_conflicts sync_conflicts_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY sync_conflicts_update ON public.sync_conflicts FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
 -- Name: tenants; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -4308,5 +5033,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ICAMmbIYdN0rBljj2xpamFphNbuDfS0ABXhrcAxzwjObTZzLH3fE6CwBt05TAGy
+\unrestrict 8TUJ3h1pywxgHEvgUrI6pF6cupRaMslvfprh2ZHCm91OIdGyeLn8Tjw9YJALa9L
 
