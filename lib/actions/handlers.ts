@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Temporal } from 'temporal-polyfill';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -211,6 +212,23 @@ import {
   revealSubmissionAnswer,
 } from '@/lib/domain/forms/submissions';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
+import {
+  BounceError,
+  createEmailPort,
+  renderTemplate,
+  type EmailPort,
+} from '@/lib/comms/email';
+import {
+  ensureDefaultTemplates,
+  getTenantNotificationSettings,
+  listDeliveries,
+  listTemplates,
+  setTenantSmsEnabled,
+  updateTemplate,
+  type NotificationDeliveryLogRow,
+  type NotificationTemplate,
+  type TenantNotificationSettings,
+} from '@/lib/domain/notifications/service';
 import {
   acceptInvitationInput,
   applyTemplateInput,
@@ -4716,4 +4734,284 @@ export async function loadFormsPageData(
   return runWithTenant(tenantInput(ctx), async (tenantCtx) =>
     listForms(tenantCtx),
   );
+}
+
+// ---------------------------------------------------------------------
+// Phase 8 additions: notifications settings cores (07 §5). Same member
+// contract — resolve → capability BEFORE parse → domain inside
+// withTenant (templates RLS: settings:read/write; deliveries are
+// append-only for members per 0035 A1, so the test-send writes its row
+// through the privileged executor). Default-template seeding on the
+// read paths runs privileged: a settings:read-only caller (readonly
+// role) must be able to list templates before any settings:write
+// holder has visited the page, and the rows it inserts are inert
+// defaults pinned to the caller's tenant.
+// ---------------------------------------------------------------------
+
+export interface NotificationActionDeps {
+  resolveContext?: ResolveContextFn;
+  runWithTenant?: RunWithTenantFn;
+  runPrivileged?: RunPrivilegedFn;
+  emailPort?: EmailPort;
+}
+
+const notificationsEmptyInput = z.object({}).optional();
+
+async function ensureDefaultsPrivileged(
+  deps: NotificationActionDeps,
+  tenantId: string,
+): Promise<void> {
+  const runPrivileged = deps.runPrivileged ?? withPrivileged;
+  await runPrivileged(async ({ db }) =>
+    ensureDefaultTemplates({ tenantId, db }),
+  );
+}
+
+export async function listTemplatesHandler(
+  deps: NotificationActionDeps,
+  raw: unknown,
+): Promise<ActionResult<NotificationTemplate[]>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:read');
+    const parsed = notificationsEmptyInput.safeParse(raw ?? {});
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const input = tenantInput(ctx);
+    await ensureDefaultsPrivileged(deps, input.tenantId);
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const templates = await runWithTenant(input, async (tenantCtx) =>
+      listTemplates(tenantCtx),
+    );
+    return { ok: true, data: templates };
+  });
+}
+
+const updateTemplateInput = z
+  .strictObject({
+    templateId: phase6Uuid,
+    patch: z.strictObject({
+      subject: z.string().trim().min(1).max(200).nullable().optional(),
+      bodyHtml: z.string().max(20000).nullable().optional(),
+      bodyText: z.string().max(5000).nullable().optional(),
+      sendOffsetMinutes: z
+        .number()
+        .int()
+        .min(-43200)
+        .max(43200)
+        .nullable()
+        .optional(),
+      respectQuietHours: z.boolean().optional(),
+      minLeadMinutes: z.number().int().min(0).max(10080).optional(),
+      isEnabled: z.boolean().optional(),
+    }),
+  })
+  .refine((value) => Object.keys(value.patch).length > 0, {
+    message: 'No changes to save',
+    path: ['patch'],
+  });
+
+export async function updateTemplateHandler(
+  deps: NotificationActionDeps,
+  raw: unknown,
+): Promise<ActionResult<NotificationTemplate>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = updateTemplateInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      updateTemplate(tenantCtx, {
+        templateId: parsed.data.templateId,
+        patch: parsed.data.patch,
+      }),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+const setSmsEnabledInput = z.strictObject({
+  enabled: z.boolean(),
+});
+
+export async function setSmsEnabledHandler(
+  deps: NotificationActionDeps,
+  raw: unknown,
+): Promise<ActionResult<{ smsEnabled: boolean }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = setSmsEnabledInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+      setTenantSmsEnabled(tenantCtx, parsed.data.enabled),
+    );
+    return { ok: true, data: result };
+  });
+}
+
+export interface SendTestNotificationResult {
+  deliveryId: string;
+  providerId: string | null;
+  status: 'sent' | 'bounced';
+}
+
+// Test send: the booking-confirmed email template rendered with the
+// actor's own name, delivered to the actor's auth email (privileged
+// lookup, the linkClientAccount precedent — auth.users sits outside
+// tenant RLS). The delivery row is inserted privileged with its final
+// status in one write: member grants on notification_deliveries are
+// select+insert only (0035 A1), so a queued→sent update cannot run
+// under withTenant.
+export async function sendTestNotificationHandler(
+  deps: NotificationActionDeps,
+  raw: unknown,
+): Promise<ActionResult<SendTestNotificationResult>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:write');
+    const parsed = notificationsEmptyInput.safeParse(raw ?? {});
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    if (!ctx.userId) {
+      throw new UnauthenticatedError();
+    }
+    const input = tenantInput(ctx);
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const userRows = (await runPrivileged(async ({ db }) =>
+      db.execute(sql`
+        select email::text as email
+          from auth.users
+         where id = ${ctx.userId}
+         limit 1
+      `),
+    )) as unknown as Array<{ email: string | null }>;
+    const toAddress = userRows[0]?.email;
+    if (!toAddress) {
+      throw new NotFoundError('No email address on your account');
+    }
+
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const page = await runWithTenant(input, async (tenantCtx) => {
+      const templates = await listTemplates(tenantCtx);
+      const tenant = await getTenantNotificationSettings(tenantCtx);
+      const memberRows = (await tenantCtx.db.execute(sql`
+        select display_name
+          from public.members
+         where id = ${ctx.memberId} and tenant_id = ${input.tenantId}
+         limit 1
+      `)) as unknown as Array<{ display_name: string }>;
+      return {
+        template: templates.find(
+          (template) =>
+            template.event === 'booking_confirmed' &&
+            template.channel === 'email',
+        ),
+        tenant,
+        displayName: memberRows[0]?.display_name ?? '',
+      };
+    });
+    if (!page.template) {
+      throw new Error('sendTestNotification: confirmation template missing');
+    }
+    const template = page.template;
+    const firstName = page.displayName.trim().split(/\s+/)[0] || 'there';
+    const rendered = renderTemplate(template, {
+      'client.first_name': firstName,
+      'business.name': page.tenant.name,
+    });
+    const port = deps.emailPort ?? createEmailPort();
+    const dedupeKey = `test:${ctx.userId}:${randomUUID()}`;
+    const insertDelivery = async (
+      status: 'sent' | 'bounced',
+      providerMessageId: string | null,
+    ): Promise<string> => {
+      const rows = (await runPrivileged(async ({ db }) =>
+        db.execute(sql`
+          insert into public.notification_deliveries (
+            tenant_id, template_id, template_version, channel, to_address,
+            status, provider, provider_message_id, dedupe_key,
+            error, attempts, sent_at
+          )
+          values (
+            ${input.tenantId}, ${template.id}, ${template.version},
+            'email', ${toAddress}, ${status}, ${port.provider},
+            ${providerMessageId}, ${dedupeKey},
+            ${status === 'bounced' ? 'Hard bounce reported by provider' : null},
+            1, ${status === 'sent' ? sql`now()` : null}
+          )
+          returning id::text as id
+        `),
+      )) as unknown as Array<{ id: string }>;
+      const id = rows[0]?.id;
+      if (!id) {
+        throw new Error('sendTestNotification: delivery insert returned no row');
+      }
+      return id;
+    };
+
+    try {
+      const sent = await port.send({
+        to: toAddress,
+        fromName: page.tenant.name,
+        fromAddress: `bookings@${page.tenant.slug}.bookwise.app`,
+        subject: rendered.subject,
+        html: rendered.bodyHtml,
+        text: rendered.bodyText,
+      });
+      const deliveryId = await insertDelivery('sent', sent.providerId);
+      return {
+        ok: true,
+        data: { deliveryId, providerId: sent.providerId, status: 'sent' },
+      };
+    } catch (error) {
+      if (error instanceof BounceError) {
+        const deliveryId = await insertDelivery('bounced', null);
+        return {
+          ok: true,
+          data: { deliveryId, providerId: null, status: 'bounced' },
+        };
+      }
+      return {
+        ok: false,
+        code: 'provider_unavailable',
+        message: 'Test email could not be sent',
+      };
+    }
+  });
+}
+
+// --- Phase 8 notifications loader (plain server read, not an action) ---
+
+export interface NotificationsPageData {
+  templates: NotificationTemplate[];
+  tenant: TenantNotificationSettings;
+  deliveries: NotificationDeliveryLogRow[];
+}
+
+export async function loadNotificationsData(
+  deps: LoaderDeps = {},
+): Promise<NotificationsPageData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  requireCapability(ctx, 'settings:read');
+  const input = tenantInput(ctx);
+  const runPrivileged = deps.runPrivileged ?? withPrivileged;
+  await runPrivileged(async ({ db }) =>
+    ensureDefaultTemplates({ tenantId: input.tenantId, db }),
+  );
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(input, async (tenantCtx) => {
+    const templates = await listTemplates(tenantCtx);
+    const tenant = await getTenantNotificationSettings(tenantCtx);
+    const deliveries = await listDeliveries(tenantCtx, 50);
+    return { templates, tenant, deliveries };
+  });
 }

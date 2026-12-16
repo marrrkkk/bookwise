@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { SettingsLayout } from '@/components/ui/settings-nav';
+import { can } from '@/lib/domain/tenancy/permissions';
 import { resolvePageContext } from '../guard';
 import { SettingsNavClient } from './settings-nav-client';
 
@@ -16,6 +17,13 @@ export default async function SettingsSegmentLayout({
 }) {
   const ctx = await resolvePageContext();
   const fullSettings = ctx.role === 'owner' || ctx.role === 'manager';
+  // Notifications (Phase 8): visible to any settings:read holder
+  // (owner/manager/readonly) even where the rest of the tenant
+  // settings stay owner/manager-only.
+  const notificationsItem =
+    ctx.role !== null && can(ctx.role, 'settings:read')
+      ? [{ label: 'Notifications', href: '/app/settings/notifications' }]
+      : [];
   const items = fullSettings
     ? [
         { label: 'Business', href: '/app/settings/business' },
@@ -23,9 +31,10 @@ export default async function SettingsSegmentLayout({
         { label: 'Booking', href: '/app/settings/booking' },
         { label: 'Team roles', href: '/app/settings/team/roles' },
         { label: 'Forms', href: '/app/settings/forms' },
+        ...notificationsItem,
         { label: 'Account', href: '/app/settings/account' },
       ]
-    : [{ label: 'Account', href: '/app/settings/account' }];
+    : [...notificationsItem, { label: 'Account', href: '/app/settings/account' }];
 
   return (
     <SettingsLayout nav={<SettingsNavClient items={items} />}>

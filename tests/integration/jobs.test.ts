@@ -459,7 +459,7 @@ describe('jobs runner + outbox (job-02..05, pay-14)', () => {
   });
 
   it(
-    'dispatch: appointment.created becomes a queued notify.schedule_appointment job; unregistered kind waits',
+    'dispatch: appointment.created becomes a notify.schedule_appointment job and runs (P4 handler)',
     async () => {
       const world = await makeWorld();
       const now = await dbNow();
@@ -501,15 +501,20 @@ describe('jobs runner + outbox (job-02..05, pay-14)', () => {
       `;
       expect(event?.dispatched_at).not.toBeNull();
 
-      // notify.* handlers land in P4: the runner must skip the
-      // unregistered kind, leaving the job queued (not failed).
+      // notify.* handlers landed in P4: the runner now claims the
+      // schedule job and it queues the confirmation delivery.
       await runDueJobs();
       const [jobAfter] = await sqlDirect<{ state: string }[]>`
         select state::text as state from public.jobs
          where tenant_id = ${world.tenantId}
            and kind = 'notify.schedule_appointment'
       `;
-      expect(jobAfter?.state).toBe('queued');
+      expect(jobAfter?.state).toBe('done');
+      const deliveries = await sqlDirect<{ status: string }[]>`
+        select status::text as status from public.notification_deliveries
+         where tenant_id = ${world.tenantId} and appointment_id = ${appointmentId}
+      `;
+      expect(deliveries.map((d) => d.status)).toContain('queued');
     },
     TIMEOUT,
   );

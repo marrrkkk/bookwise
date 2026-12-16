@@ -1,15 +1,19 @@
 import { sql } from 'drizzle-orm';
 import { autoCompleteDue } from '@/lib/domain/appointments/transitions';
 import { bustAvailabilityCache } from '@/lib/domain/scheduling/availability';
+import {
+  handleNotifySchedule,
+  handleNotifySend,
+} from '@/lib/domain/notifications/service';
 import { emitOutbox } from './enqueue';
 import type { JobHandler, JobKind } from './types';
 
 // Registered handlers (07-jobs-and-notifications §4). notify.send /
-// notify.schedule_appointment land in P4 and sync.* in P5: they are
-// deliberately ABSENT here, and the runner's claim filter only takes
-// registered kinds, so those jobs wait queued instead of failing
-// (see runner.ts). reports.refresh / payments.* register in later
-// phases against the same runner.
+// notify.schedule_appointment landed in P4 (domain/notifications);
+// sync.* lands in P5 and stays ABSENT until then — the runner's claim
+// filter only takes registered kinds, so those jobs wait queued
+// instead of failing (see runner.ts). reports.refresh / payments.*
+// register in later phases against the same runner.
 
 const HOLD_EXPIRE_BATCH_LIMIT = 100;
 const EXPIRE_PENDING_BATCH_LIMIT = 100;
@@ -158,4 +162,6 @@ export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'hold.expire': holdExpireHandler,
   'appointment.expire_pending': appointmentExpirePendingHandler,
   'appointment.auto_complete': appointmentAutoCompleteHandler,
+  'notify.schedule_appointment': handleNotifySchedule,
+  'notify.send': handleNotifySend,
 };
