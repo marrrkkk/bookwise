@@ -1,12 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import { Temporal } from 'temporal-polyfill';
 import {
   getPublicAvailabilityHandler,
   loadPublicBookingData,
 } from '@/lib/actions/booking-handlers';
-import { withPrivileged } from '@/lib/db/privileged';
-import { emitFunnelEvent } from '@/lib/domain/reporting/funnel';
 import type { AvailableDay } from '@/lib/domain/scheduling/availability';
 import { StepsClient } from './steps-client';
 
@@ -27,18 +24,6 @@ export default async function BookingPage({
   if (!data) {
     notFound();
   }
-
-  // Funnel (Phase 10): page_viewed on the server render. The client's
-  // session key does not exist yet at SSR, so this render carries its
-  // own `page:<uuid>` key — funnel counts are per-kind, so the split
-  // key costs nothing. Swallowed: analytics never breaks the page
-  // (the events table lands in 0043).
-  await withPrivileged(async ({ db }) =>
-    emitFunnelEvent(
-      { tenantId: data.tenant.id, db },
-      { kind: 'page_viewed', sessionKey: `page:${randomUUID()}` },
-    ).catch(() => undefined),
-  ).catch(() => undefined);
 
   const location = data.locations[0] ?? null;
   const firstService = data.services[0] ?? null;
