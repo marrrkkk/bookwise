@@ -29,9 +29,10 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function cardFields(
-  paymentMethod: unknown,
-): { brand: string | null; last4: string | null } {
+function cardFields(paymentMethod: unknown): {
+  brand: string | null;
+  last4: string | null;
+} {
   const card = asRecord(asRecord(paymentMethod).card);
   return {
     brand: typeof card.brand === 'string' ? card.brand : null,
@@ -189,7 +190,9 @@ export class RealStripePort implements StripePort {
     const intent = await this.call((stripe) =>
       stripe.paymentIntents.create(
         params as unknown as Stripe.PaymentIntentCreateParams,
-        input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined,
+        input.idempotencyKey
+          ? { idempotencyKey: input.idempotencyKey }
+          : undefined,
       ),
     );
     return {
@@ -246,9 +249,7 @@ export class RealStripePort implements StripePort {
     return { refundId: refund.id, status: refund.status ?? 'pending' };
   }
 
-  async retrievePaymentIntent(
-    id: string,
-  ): Promise<
+  async retrievePaymentIntent(id: string): Promise<
     PaymentIntentResult & {
       paymentMethodId: string | null;
       brand: string | null;
