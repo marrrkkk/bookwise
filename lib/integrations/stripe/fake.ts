@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ProviderUnavailableError,
   type PaymentIntentResult,
@@ -5,6 +6,13 @@ import {
   type StripeAccountState,
   type StripePort,
 } from '@/lib/domain/payments/port';
+
+// Ids must be unique across FakeStripePort INSTANCES (tests share one
+// DB; provider ids are globally unique in Stripe and our unique
+// indexes mirror that), so suffix a random tag per id.
+function fakeId(prefix: string, seq: number): string {
+  return `${prefix}_fake_${seq}_${randomUUID().slice(0, 8)}`;
+}
 
 // Scriptable in-memory StripePort for tests (mirror of
 // FakeCalendarPort): deterministic ids (acct_fake_1, pi_fake_1, …),
@@ -130,7 +138,7 @@ export class FakeStripePort implements StripePort {
       throw new Error(`fake Stripe: unknown setup intent ${id}`);
     }
     setup.status = 'succeeded';
-    setup.paymentMethodId ??= details.paymentMethodId ?? `pm_fake_${setup.seq}`;
+    setup.paymentMethodId ??= details.paymentMethodId ?? fakeId('pm', setup.seq);
     setup.brand = details.brand ?? setup.brand ?? 'visa';
     setup.last4 = details.last4 ?? setup.last4 ?? '4242';
     setup.expMonth = details.expMonth ?? setup.expMonth ?? 12;
@@ -144,7 +152,7 @@ export class FakeStripePort implements StripePort {
   }): Promise<{ accountId: string }> {
     this.log('createExpressAccount', input);
     this.accountSeq += 1;
-    const accountId = `acct_fake_${this.accountSeq}`;
+    const accountId = fakeId('acct', this.accountSeq);
     this.accounts.set(accountId, {
       accountId,
       chargesEnabled: false,
@@ -192,7 +200,7 @@ export class FakeStripePort implements StripePort {
       return { customerId: existing.customerId };
     }
     this.customerSeq += 1;
-    const customerId = `cus_fake_${this.customerSeq}`;
+    const customerId = fakeId('cus', this.customerSeq);
     this.customers.set(key, {
       tenantId: input.tenantId,
       clientId: input.clientId,
@@ -225,7 +233,7 @@ export class FakeStripePort implements StripePort {
       }
     }
     this.intentSeq += 1;
-    const id = `pi_fake_${this.intentSeq}`;
+    const id = fakeId('pi', this.intentSeq);
     const declined = input.paymentMethodId === DECLINED_PAYMENT_METHOD;
     const confirmed = Boolean(input.paymentMethodId) && !declined;
     const stored: StoredIntent = {
@@ -259,7 +267,7 @@ export class FakeStripePort implements StripePort {
   }): Promise<SetupIntentResult> {
     this.log('createSetupIntent', input);
     this.setupSeq += 1;
-    const id = `seti_fake_${this.setupSeq}`;
+    const id = fakeId('seti', this.setupSeq);
     const stored: StoredSetup = {
       id,
       seq: this.setupSeq,
@@ -293,7 +301,7 @@ export class FakeStripePort implements StripePort {
   }): Promise<{ refundId: string; status: string }> {
     this.log('createRefund', input);
     this.refundSeq += 1;
-    const refundId = `re_fake_${this.refundSeq}`;
+    const refundId = fakeId('re', this.refundSeq);
     this.refunds.set(refundId, { status: 'succeeded' });
     return { refundId, status: 'succeeded' };
   }
