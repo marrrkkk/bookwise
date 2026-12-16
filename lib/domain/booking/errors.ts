@@ -1,3 +1,5 @@
+import type { CancellationOutcome } from '../policies/evaluate';
+
 // Booking failures that cross to actions/UI. Codes mirror the workflow
 // failure table (07-workflows/01 §6.5): slot_taken is owned by the
 // scheduling domain (SlotUnavailableError, code 'SLOT_TAKEN') and is NOT
@@ -9,7 +11,8 @@ export type BookingErrorCode =
   | 'GUEST_BOOKING_DISABLED'
   | 'NOT_FOUND'
   | 'CONFLICT'
-  | 'VALIDATION';
+  | 'VALIDATION'
+  | 'POLICY_VIOLATION';
 
 // One alternative for a lost slot: an instant and, when a concrete staff
 // member was resolved, who is free then (null for an 'any' collapse).
@@ -35,6 +38,26 @@ export class BookingError extends Error {
     this.code = code;
     this.alternatives = alternatives;
     this.details = details;
+  }
+}
+
+// Policy re-evaluation at write time (Phase 8, workflow §2.3): the
+// outcome worsened (or first became non-free) since the client's
+// preview, so the write aborts before any state change and the handler
+// surfaces the new outcome for a fresh confirmation (422-shaped
+// `policy_violation` on the wire). Carries the outcome, never a charge.
+export class PolicyViolationBookingError extends BookingError {
+  readonly newOutcome: CancellationOutcome;
+
+  constructor(newOutcome: CancellationOutcome) {
+    super(
+      'POLICY_VIOLATION',
+      'The cancellation terms have changed. Review the new consequence and try again.',
+      undefined,
+      { newOutcome },
+    );
+    this.name = 'PolicyViolationBookingError';
+    this.newOutcome = newOutcome;
   }
 }
 

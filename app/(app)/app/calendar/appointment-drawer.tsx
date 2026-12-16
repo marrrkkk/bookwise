@@ -33,6 +33,8 @@ import {
   setAppointmentNotesAction,
   shortenAppointmentAction,
 } from '@/lib/actions/appointments';
+import { previewNoShowFeeAction } from '@/lib/actions/policies';
+import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
 import { formatDuration } from '@/lib/format/duration';
 import { formatMoney } from '@/lib/format/money';
 import {
@@ -219,6 +221,13 @@ export function AppointmentDrawer({
   const [reasonText, setReasonText] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  // No-show fee prompt (Phase 8): outcome previewed before marking;
+  // charging itself is Phase 9 — the dialog only states the outcome.
+  const [noShowOpen, setNoShowOpen] = useState(false);
+  const [noShowOutcome, setNoShowOutcome] =
+    useState<CancellationOutcome | null>(null);
+  const [noShowTransition, setNoShowTransition] =
+    useState<AvailableTransition | null>(null);
   // Form resend (Phase 7 F4): fresh manage token → copyable form link.
   const [formResendOpen, setFormResendOpen] = useState(false);
   const [formLink, setFormLink] = useState<string | null>(null);
@@ -319,6 +328,36 @@ export function AppointmentDrawer({
       // The row leaves the calendar; return to it.
       if (variant === 'panel') router.back();
       else router.push('/app/calendar');
+    }
+  }
+
+  async function openNoShowPrompt(transition: AvailableTransition) {
+    setError(null);
+    setBusy(true);
+    const result = await previewNoShowFeeAction({
+      appointmentId: appointment.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setNoShowOutcome(result.data.outcome);
+    setNoShowTransition(transition);
+    setNoShowOpen(true);
+  }
+
+  function noShowCopy(): string {
+    if (!noShowOutcome) return '';
+    switch (noShowOutcome.kind) {
+      case 'free':
+        return 'No no-show fee applies under the booked policy.';
+      case 'fee':
+        return `A fee of ${formatMoney(noShowOutcome.amountMinor, currency)} applies under the booked policy. Charging cards arrives with payments; marking no-show now records the outcome for the client.`;
+      case 'forfeit_deposit':
+        return `The ${formatMoney(noShowOutcome.amountMinor, currency)} deposit is forfeited under the booked policy.`;
+      case 'manual':
+        return 'The policy asks for a fee, but there is no card or deposit on file. The client may be contacted about it.';
     }
   }
 
@@ -552,7 +591,9 @@ export function AppointmentDrawer({
                 title={blocked ? blockedTitle(transition) : undefined}
                 data-action={TRANSITION_ACTION[transition.to]}
                 onClick={() => {
-                  if (transition.needsReason) {
+                  if (transition.to === 'no_show') {
+                    void openNoShowPrompt(transition);
+                  } else if (transition.needsReason) {
                     setReasonText('');
                     setReasonFor(transition);
                   } else {
@@ -982,6 +1023,43 @@ export function AppointmentDrawer({
               }}
             >
               Cancel appointment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={noShowOpen}
+        onOpenChange={(open) => {
+          if (!open) setNoShowOpen(false);
+        }}
+      >
+        <DialogContent size="sm" hideClose>
+          <DialogHeader
+            title="Mark as no-show?"
+            description={noShowCopy()}
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setNoShowOpen(false)}
+            >
+              Never mind
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={busy}
+              data-action="no-show-confirm"
+              onClick={() => {
+                setNoShowOpen(false);
+                if (noShowTransition) {
+                  void runTransition(noShowTransition);
+                }
+              }}
+            >
+              Mark no-show
             </Button>
           </DialogFooter>
         </DialogContent>

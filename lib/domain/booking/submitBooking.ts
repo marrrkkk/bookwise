@@ -40,6 +40,11 @@ export interface SubmitBookingPayload {
   // public path; the admin path books through regardless (front desk
   // collects any deposit at the visit). Default 'public'.
   source?: 'public' | 'admin';
+  // Additive evidence fields (Ruling 14): supplied by the actions layer
+  // from request headers when available, omitted from the snapshot
+  // when absent.
+  ip?: string | null;
+  userAgent?: string | null;
 }
 
 export type SubmitResult =
@@ -290,11 +295,17 @@ export async function submitBooking(
   });
 
   // (7) Policy version in force now, snapshotted onto the appointment.
+  // termsHash is the Ruling-14 rendered hash of the full terms, not the
+  // stored legacy terms_hash (pre-Phase-8 rows keep the old value).
   const policy = await resolvePolicy(ctx);
   const agreement = JSON.stringify({
     policyVersionId: policy.id,
-    termsHash: policy.terms_hash,
+    termsHash: policy.renderedHash,
     acceptedAt: policy.db_now,
+    ...(payload.ip?.trim() ? { ip: payload.ip.trim() } : {}),
+    ...(payload.userAgent?.trim()
+      ? { userAgent: payload.userAgent.trim() }
+      : {}),
   });
 
   // (8) Insert. Occupied cols are recomputed by the 0025 BEFORE trigger

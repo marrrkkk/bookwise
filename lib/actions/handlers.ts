@@ -148,10 +148,14 @@ import {
 import {
   BookingError,
   FormValidationError,
+  PolicyViolationBookingError,
   pgSqlState,
   type BookingErrorCode,
 } from '@/lib/domain/booking/errors';
-import { issueManageToken } from '@/lib/domain/booking/manageBooking';
+import {
+  issueManageToken,
+  previewNoShowFee,
+} from '@/lib/domain/booking/manageBooking';
 import {
   addServiceToAppointment,
   cancelClassSession,
@@ -2226,6 +2230,7 @@ const PHASE6_BOOKING_CODE_MAP: Record<BookingErrorCode, ErrorCode> = {
   NOT_FOUND: 'not_found',
   CONFLICT: 'conflict',
   VALIDATION: 'validation_failed',
+  POLICY_VIOLATION: 'policy_violation',
 };
 
 function phase6Failure(error: unknown): ActionResult<never> | null {
@@ -2253,6 +2258,9 @@ function phase6Failure(error: unknown): ActionResult<never> | null {
       ok: false,
       code: PHASE6_BOOKING_CODE_MAP[error.code],
       message: error.message,
+      ...(error instanceof PolicyViolationBookingError
+        ? { newOutcome: error.newOutcome, details: { newOutcome: error.newOutcome } }
+        : {}),
       ...(error.alternatives && error.alternatives.length > 0
         ? {
             alternatives: error.alternatives.map((alt) => ({
@@ -2745,12 +2753,33 @@ async function runAppointmentTransition(
             allCapability,
             ownCapability,
           );
+          // Phase 8: capture the no-show fee outcome BEFORE marking,
+          // so the audit row below records what the policy said at
+          // marking time (charging itself is Phase 9).
+          const noShowPreview =
+            to === 'no_show'
+              ? await previewNoShowFee(tenantCtx, parsed.data.appointmentId)
+              : null;
           const transitioned = await transitionAppointment(tenantCtx, {
             appointmentId: parsed.data.appointmentId,
             to,
             actor: memberActor(tenantCtx),
             reason: parsed.data.reason || undefined,
           });
+          if (noShowPreview) {
+            await tenantCtx.db.execute(sql`
+              insert into public.audit_log (
+                tenant_id, actor_member_id, actor_user_id,
+                action, entity_type, entity_id, metadata
+              )
+              values (
+                ${tenantCtx.tenantId}, ${tenantCtx.memberId ?? null},
+                ${tenantCtx.userId ?? null}, 'appointment.no_show',
+                'appointment', ${parsed.data.appointmentId},
+                ${JSON.stringify({ outcome: noShowPreview.outcome })}::jsonb
+              )
+            `);
+          }
           if (to === 'cancelled') {
             // Seat-freeing mirror of manageBooking.cancelAppointment:
             // harmless when the state machine already synced the row.
@@ -3826,6 +3855,9 @@ function phase7Failure(error: unknown): ActionResult<never> | null {
       ok: false,
       code: PHASE6_BOOKING_CODE_MAP[error.code],
       message: error.message,
+      ...(error instanceof PolicyViolationBookingError
+        ? { newOutcome: error.newOutcome, details: { newOutcome: error.newOutcome } }
+        : {}),
       ...(error.details !== undefined ? { details: error.details } : {}),
     };
   }

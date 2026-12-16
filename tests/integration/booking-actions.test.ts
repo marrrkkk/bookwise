@@ -310,7 +310,8 @@ describe('submitBookingHandler (public, real slug resolution)', () => {
       }
       expect(preview.data.appointmentId).toBe(result.data.appointmentId);
       expect(preview.data.status).toBe('confirmed');
-      expect(preview.data.feeState).toBe('none-this-phase');
+      expect(preview.data.feeState).toBe('ready');
+      expect(preview.data.outcome.kind).toBe('free');
       expect(preview.data.freeUntil).toBeTruthy();
     },
     TIMEOUT,

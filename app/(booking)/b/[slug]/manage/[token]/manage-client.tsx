@@ -8,6 +8,7 @@ import {
   cancelByTokenAction,
 } from '@/lib/actions/booking';
 import type { PreviewManageData } from '@/lib/actions/booking-handlers';
+import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,9 +20,10 @@ import { formatMoney } from '@/lib/format/money';
 
 // Manage booking (S06): read card server-rendered from the token
 // preview; reschedule re-prices slots through the public availability
-// action and executes by token; cancel previews the honest Phase-5
-// consequence (Ruling 4 — feeState 'none-this-phase', never a claimed
-// charge) in a dismissible dialog before any write.
+// action and executes by token; cancel previews the evaluator outcome
+// (Phase 8) in a dismissible dialog before any write — the confirm
+// label carries any amount, and a worsened outcome at write time
+// (policy_violation) re-opens the dialog with the new consequence.
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -63,6 +65,43 @@ function formatDateTime(instantISO: string, timeZone: string): string {
 function formatPlainDate(plainDate: string): string {
   const date = Temporal.PlainDate.from(plainDate);
   return `${WEEKDAY_SHORT[date.dayOfWeek - 1]} ${date.day} ${MONTH_SHORT[date.month - 1]}`;
+}
+
+// Dialog copy per workflow §2.1 outcome table. The manual branch
+// states the policy may be enforced by the business directly and
+// never a charge the software cannot make (Phase 8: no instrument on
+// file, so no amount is shown for manual).
+function cancellationCopy(
+  outcome: CancellationOutcome,
+  currency: string,
+  savedCardLast4: string | null,
+): string {
+  switch (outcome.kind) {
+    case 'free':
+      return 'Cancelling now is free. The time will be released and the business will be told.';
+    case 'fee':
+      return outcome.instrument === 'deposit'
+        ? `${formatMoney(outcome.amountMinor, currency)} will be kept from your deposit. The time will be released and the business will be told.`
+        : `${formatMoney(outcome.amountMinor, currency)} will be charged to the card ending ${savedCardLast4 ?? 'on file'}. The time will be released and the business will be told.`;
+    case 'forfeit_deposit':
+      return `Your ${formatMoney(outcome.amountMinor, currency)} deposit won't be refunded. The time will be released and the business will be told.`;
+    case 'manual':
+      return 'The business may contact you about any fee. Cancelling now releases the time and the business will be told.';
+  }
+}
+
+function cancelConfirmLabel(
+  outcome: CancellationOutcome,
+  currency: string,
+): string {
+  switch (outcome.kind) {
+    case 'fee':
+      return `Cancel and charge ${formatMoney(outcome.amountMinor, currency)}`;
+    case 'forfeit_deposit':
+      return 'Cancel and forfeit deposit';
+    default:
+      return 'Cancel appointment';
+  }
 }
 
 function formatWhen(
@@ -110,6 +149,8 @@ export function ManageClient({
   } | null>(null);
   const [movedTo, setMovedTo] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [moveViolation, setMoveViolation] =
+    useState<CancellationOutcome | null>(null);
 
   const staffName = view ? staffNameById[view.staffProfileId] : undefined;
   const location = view ? locationById[view.locationId] : undefined;
@@ -166,33 +207,42 @@ export function ManageClient({
   }
 
   const isCancelled = cancelled || view.status === 'cancelled';
-  const nowNs = Temporal.Now.instant().epochNanoseconds;
-  const freeUntilNs = view.freeUntil
-    ? Temporal.Instant.from(view.freeUntil).epochNanoseconds
-    : null;
-  const cancelCopy = !view.freeUntil
-    ? 'The time will be released and the business will be told.'
-    : freeUntilNs !== null && nowNs < freeUntilNs
-      ? 'Cancelling now is free. The time will be released and the business will be told.'
-      : 'This appointment is inside the cancellation window. The business may contact you about any fee.';
+  const cancelCopy = cancellationCopy(
+    view.outcome,
+    currency,
+    view.savedCardLast4,
+  );
+  const confirmLabel = cancelConfirmLabel(view.outcome, currency);
 
   async function doCancel(): Promise<void> {
     if (cancelling) {
       return;
     }
     setCancelling(true);
-    const result = await cancelByTokenAction({ token });
+    const result = await cancelByTokenAction({
+      token,
+      acknowledgedFee: view?.outcome.kind !== 'free',
+    });
     setCancelling(false);
     if (result.ok) {
       setCancelled(true);
       setCancelOpen(false);
       return;
     }
+    if (result.code === 'policy_violation' && result.newOutcome) {
+      // The terms worsened since the preview: keep the dialog open
+      // on the new consequence and let the client confirm afresh.
+      const newOutcome = result.newOutcome;
+      setView((current) =>
+        current ? { ...current, outcome: newOutcome } : current,
+      );
+      return;
+    }
     setCancelOpen(false);
     setMoveError({ message: result.message, alternatives: [] });
   }
 
-  async function doMove(): Promise<void> {
+  async function doMove(acknowledged = false): Promise<void> {
     if (!selectedSlot || moving) {
       return;
     }
@@ -201,6 +251,7 @@ export function ManageClient({
       token,
       newStartAt: selectedSlot,
       staffId: view?.staffProfileId,
+      acknowledgedFee: acknowledged,
     });
     setMoving(false);
     if (result.ok) {
@@ -209,6 +260,14 @@ export function ManageClient({
       setMovedTo(selectedSlot);
       setRescheduling(false);
       setMoveError(null);
+      setMoveViolation(null);
+      return;
+    }
+    if (result.code === 'policy_violation' && result.newOutcome) {
+      // Treated as a late cancellation (inside the minimum window or
+      // past the free-reschedule limit): surface the consequence and
+      // require an explicit second confirmation.
+      setMoveViolation(result.newOutcome);
       return;
     }
     if (result.code === 'slot_taken') {
@@ -229,8 +288,8 @@ export function ManageClient({
 
       {movedTo ? (
         <p role="status" className="text-base text-text-primary">
-          Moved to {formatDateTime(movedTo, view.timezone)}. Moving this
-          appointment is free. You'll be emailed, and the business will be told.
+          Moved to {formatDateTime(movedTo, view.timezone)}. You'll be
+          emailed, and the business will be told.
         </p>
       ) : null}
 
@@ -340,8 +399,36 @@ export function ManageClient({
           {rescheduling ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-text-secondary">
-                Moving this appointment is free.
+                Choose a new time. If this move is inside the
+                cancellation window, the business's policy may apply —
+                you'll be told before anything is charged.
               </p>
+              {moveViolation ? (
+                <div
+                  role="alert"
+                  className="flex flex-col gap-2 rounded-md border border-border-danger bg-danger-subtle p-3"
+                >
+                  <p className="text-sm text-text-primary">
+                    {cancellationCopy(
+                      moveViolation,
+                      currency,
+                      view.savedCardLast4,
+                    )}
+                  </p>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={moving}
+                      onClick={() => void doMove(true)}
+                    >
+                      {moveViolation.kind === 'fee'
+                        ? `Move and charge ${formatMoney(moveViolation.amountMinor, currency)}`
+                        : 'Move appointment'}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               {slotDays.length === 0 ? (
                 <p className="text-sm text-text-secondary">
                   No times in the next two weeks
@@ -365,7 +452,10 @@ export function ManageClient({
                           aria-checked={selectedSlot === startAt}
                           data-testid="reschedule-slot"
                           data-start-at={startAt}
-                          onClick={() => setSelectedSlot(startAt)}
+                          onClick={() => {
+                            setSelectedSlot(startAt);
+                            setMoveViolation(null);
+                          }}
                           className={`h-12 rounded-md border px-3 font-numeric text-base ${
                             selectedSlot === startAt
                               ? 'border-border-selected bg-bg-selected font-semibold text-text-primary'
@@ -384,7 +474,7 @@ export function ManageClient({
                   type="button"
                   disabled={!selectedSlot}
                   loading={moving}
-                  onClick={doMove}
+                  onClick={() => void doMove()}
                 >
                   Confirm move
                 </Button>
@@ -421,7 +511,7 @@ export function ManageClient({
               loading={cancelling}
               onClick={doCancel}
             >
-              Cancel appointment
+              {confirmLabel}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -25,7 +25,23 @@ export async function createHoldAction(raw: unknown) {
 }
 
 export async function submitBookingAction(raw: unknown) {
-  return submitBookingHandler({}, raw);
+  // Ruling-14 evidence fields for the policy snapshot: read from the
+  // request headers here (the handler core stays framework-free).
+  const { headers } = await import('next/headers');
+  const requestHeaders = await headers();
+  const forwardedFor = requestHeaders.get('x-forwarded-for');
+  return submitBookingHandler(
+    {
+      getClientMeta: () => ({
+        ip:
+          forwardedFor?.split(',')[0]?.trim() ??
+          requestHeaders.get('x-real-ip') ??
+          null,
+        userAgent: requestHeaders.get('user-agent') ?? null,
+      }),
+    },
+    raw,
+  );
 }
 
 export async function previewManageAction(raw: unknown) {

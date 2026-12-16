@@ -830,7 +830,8 @@ describe('manage tokens', () => {
           booked.appointmentId,
         ),
       );
-      expect(preview.feeState).toBe('none-this-phase');
+      expect(preview.feeState).toBe('ready');
+      expect(preview.outcome).toEqual({ kind: 'free' });
       expect(preview.freeUntil).toBeTruthy();
       expect(
         Temporal.Instant.from(preview.freeUntil ?? '').epochNanoseconds,

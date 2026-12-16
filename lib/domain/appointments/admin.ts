@@ -412,10 +412,13 @@ function policyAgreementText(policy: {
   id: string;
   terms_hash: string;
   db_now: string;
+  renderedHash?: string;
 }): string {
   return JSON.stringify({
     policyVersionId: policy.id,
-    termsHash: policy.terms_hash,
+    // Rendered (Ruling-14) hash when the resolver provides it; the
+    // stored legacy hash is the fallback for older row shapes.
+    termsHash: policy.renderedHash ?? policy.terms_hash,
     acceptedAt: policy.db_now,
   });
 }

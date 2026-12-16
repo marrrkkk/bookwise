@@ -8,19 +8,34 @@ import {
   resolveStaffForSlot,
   SlotUnavailableError,
 } from '@/lib/domain/scheduling/availability';
+import {
+  evaluateCancellation,
+  evaluateNoShow,
+  type CancellationOutcome,
+  type EvalInput,
+  type PolicyActor,
+  type PolicyTerms,
+} from '../policies/evaluate';
 import { instantToZonedParts } from '../scheduling/time';
 import type { BookingContext } from './context';
 import { asTenantContext } from './context';
-import { BookingError, type SlotAlternative } from './errors';
+import {
+  BookingError,
+  PolicyViolationBookingError,
+  type SlotAlternative,
+} from './errors';
+import { loadPolicyVersionById, type PolicyRow } from './policy';
 
 // Manage operations (workflow §8, Ruling 4): hash-only tokens with
 // end_at + 30d expiry (a NEW token per confirmation email; old tokens
 // stay valid — 0028 has no per-appointment uniqueness), cancel through
 // the DB transition guard's legal jumps only, and reschedule as ONE
 // transaction (insert the new row first; a 23P01/SlotUnavailable throw
-// rolls back so the old appointment is untouched). Fee charging is
-// Phase 9: previewCancellation reports the stored policy's free
-// window and a constant 'none-this-phase' fee state.
+// rolls back so the old appointment is untouched). Phase 8 (P2):
+// preview/write share the pure policy evaluator against the STORED
+// policy version; fee charging stays Phase 9 (Ruling 3) — with no
+// instrument on file a fee collapses to `manual` here, and any
+// non-free outcome needs explicit acknowledgement at write time.
 
 const MANAGE_TOKEN_TTL_DAYS = 30;
 
@@ -33,6 +48,270 @@ function iso(expr: string, alias: string): SQL {
   return sql.raw(
     `to_char(${expr} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${alias}`,
   );
+}
+
+// ---------------------------------------------------------------------
+// Policy evaluation loading (Phase 8 P2): one shape feeds the cancel
+// preview, the cancel/reschedule write re-evaluation, the reschedule
+// preview and the drawer no-show prompt, so preview and write cannot
+// drift. Instruments are Phase-9 seams: both tables are absent in
+// Phase 8, so the to_regclass probes short-circuit to null/0 and the
+// guarded branches only execute once those migrations land (their
+// column names must be reconciled against the Phase-9 schema then).
+
+async function relationExists(
+  ctx: BookingContext,
+  relation: string,
+): Promise<boolean> {
+  const rows = (await ctx.db.execute(sql`
+    select to_regclass(${relation})::text as reg
+  `)) as unknown as Array<{ reg: string | null }>;
+  return rows[0]?.reg != null;
+}
+
+async function loadInstruments(
+  ctx: BookingContext,
+  appointmentId: string,
+  clientId: string,
+): Promise<{ savedCardLast4: string | null; depositPaidMinor: number }> {
+  let savedCardLast4: string | null = null;
+  if (await relationExists(ctx, 'public.saved_payment_methods')) {
+    const rows = (await ctx.db.execute(sql`
+      select last4
+        from public.saved_payment_methods
+       where tenant_id = ${ctx.tenantId} and client_id = ${clientId}
+       order by is_default desc nulls last, created_at desc
+       limit 1
+    `)) as unknown as Array<{ last4: string | null }>;
+    savedCardLast4 = rows[0]?.last4 ?? null;
+  }
+  let depositPaidMinor = 0;
+  if (await relationExists(ctx, 'public.payments')) {
+    const rows = (await ctx.db.execute(sql`
+      select coalesce(sum(amount_minor), 0)::text as total_text
+        from public.payments
+       where tenant_id = ${ctx.tenantId} and appointment_id = ${appointmentId}
+         and kind = 'deposit' and status = 'succeeded'
+    `)) as unknown as Array<{ total_text: string }>;
+    depositPaidMinor = Number(rows[0]?.total_text ?? 0);
+  }
+  return { savedCardLast4, depositPaidMinor };
+}
+
+// Reschedules used to reach this appointment: ancestors via the
+// rescheduled_from_id chain (root original counts 0).
+async function countReschedulesUsed(
+  ctx: BookingContext,
+  appointmentId: string,
+): Promise<number> {
+  const rows = (await ctx.db.execute(sql`
+    with recursive chain as (
+      select id, rescheduled_from_id
+        from public.appointments
+       where id = ${appointmentId} and tenant_id = ${ctx.tenantId}
+      union all
+      select a.id, a.rescheduled_from_id
+        from public.appointments a
+        join chain c on a.id = c.rescheduled_from_id
+       where a.tenant_id = ${ctx.tenantId}
+    )
+    select count(*)::int as n from chain
+  `)) as unknown as Array<{ n: number }>;
+  return Math.max(0, (rows[0]?.n ?? 1) - 1);
+}
+
+interface PolicyEvalRow {
+  appointmentId: string;
+  clientId: string;
+  startAt: string;
+  nowISO: string;
+  priceBasisMinor: number;
+  policyVersionId: string | null;
+}
+
+interface LoadedPolicyContext {
+  policy: PolicyRow | null;
+  terms: PolicyTerms | null;
+  reschedulesUsed: number;
+  savedCardLast4: string | null;
+  depositPaidMinor: number;
+  withinRescheduleMinHours: boolean;
+  freeUntil: string | null;
+  priceBasisMinor: number;
+}
+
+async function loadPolicyContext(
+  ctx: BookingContext,
+  row: PolicyEvalRow,
+): Promise<LoadedPolicyContext> {
+  const policy = row.policyVersionId
+    ? await loadPolicyVersionById(ctx, row.policyVersionId)
+    : null;
+  const terms = policy?.terms ?? null;
+  // Sequential on the caller's single transaction connection.
+  const reschedulesUsed = await countReschedulesUsed(ctx, row.appointmentId);
+  const instruments = await loadInstruments(
+    ctx,
+    row.appointmentId,
+    row.clientId,
+  );
+  let withinRescheduleMinHours = false;
+  let freeUntil: string | null = null;
+  if (terms) {
+    freeUntil = Temporal.Instant.from(row.startAt)
+      .subtract({ hours: terms.freeCancellationHours })
+      .toString();
+    if (terms.rescheduleMinHours !== null) {
+      const thresholdNs =
+        Temporal.Instant.from(row.startAt).epochNanoseconds -
+        BigInt(terms.rescheduleMinHours) * 3_600_000_000_000n;
+      withinRescheduleMinHours =
+        Temporal.Instant.from(row.nowISO).epochNanoseconds > thresholdNs;
+    }
+  }
+  return {
+    policy,
+    terms,
+    reschedulesUsed,
+    savedCardLast4: instruments.savedCardLast4,
+    depositPaidMinor: instruments.depositPaidMinor,
+    withinRescheduleMinHours,
+    freeUntil,
+    priceBasisMinor: row.priceBasisMinor,
+  };
+}
+
+function evalInput(
+  loaded: LoadedPolicyContext,
+  row: PolicyEvalRow,
+  actor: PolicyActor,
+  feeKind: 'late' | 'no_show',
+): EvalInput {
+  return {
+    actor,
+    nowISO: row.nowISO,
+    startAtISO: row.startAt,
+    priceBasisMinor: loaded.priceBasisMinor,
+    depositPaidMinor: loaded.depositPaidMinor,
+    savedCardLast4: loaded.savedCardLast4,
+    reschedulesUsed: loaded.reschedulesUsed,
+    withinRescheduleMinHours: loaded.withinRescheduleMinHours,
+    // Callers only evaluate when a policy row exists; the fallback
+    // terms are unreachable in that branch.
+    terms: loaded.terms ?? {
+      freeCancellationHours: 0,
+      lateFeeType: 'none',
+      lateFeeValueMinor: null,
+      lateFeeValueBps: null,
+      noShowFeeType: 'none',
+      noShowFeeValueMinor: null,
+      noShowFeeValueBps: null,
+      freeReschedules: null,
+      rescheduleMinHours: null,
+    },
+    feeKind,
+  };
+}
+
+// Any non-free outcome at write time needs the client's explicit
+// acknowledgement (workflow §2.2/§2.3): fee and forfeit are the money
+// cases, and a late `manual` outcome is likewise a worsened outcome
+// the previewed free path never described (policy-03).
+function assertOutcomeAcknowledged(
+  outcome: CancellationOutcome,
+  acknowledgedFee: boolean | undefined,
+): void {
+  if (outcome.kind !== 'free' && !acknowledgedFee) {
+    throw new PolicyViolationBookingError(outcome);
+  }
+}
+
+async function insertCancelAudit(
+  ctx: BookingContext,
+  appointmentId: string,
+  by: 'client' | 'business',
+  outcome: CancellationOutcome,
+): Promise<void> {
+  const tenantCtx = asTenantContext(ctx);
+  await ctx.db.execute(sql`
+    insert into public.audit_log (
+      tenant_id, actor_member_id, actor_user_id,
+      action, entity_type, entity_id, metadata
+    )
+    values (
+      ${tenantCtx.tenantId}, ${tenantCtx.memberId ?? null},
+      ${tenantCtx.userId ?? null}, 'appointment.cancel', 'appointment',
+      ${appointmentId}, ${JSON.stringify({ outcome, by })}::jsonb
+    )
+  `);
+}
+
+// shortcut: the outbox insert needs the privileged executor (0036
+// revokes authenticated entirely), so member-side withTenant callers
+// of cancelAppointment would 42501 here — today the only callers are
+// the privileged token path. Upgrade when P3's emitOutbox seam lands.
+async function insertCancelledOutbox(
+  ctx: BookingContext,
+  appointmentId: string,
+  by: 'client' | 'business',
+  outcome: CancellationOutcome,
+): Promise<void> {
+  if (!(await relationExists(ctx, 'public.outbox_events'))) {
+    return;
+  }
+  await ctx.db.execute(sql`
+    insert into public.outbox_events (tenant_id, type, aggregate_id, payload)
+    values (
+      ${ctx.tenantId}, 'appointment.cancelled', ${appointmentId},
+      ${JSON.stringify({ appointmentId, by, outcome })}::jsonb
+    )
+  `);
+}
+
+interface EvalAppointmentRow {
+  id: string;
+  client_id: string;
+  start_at: string;
+  price_basis_text: string;
+  policy_version_id: string | null;
+  status: string;
+  db_now: string;
+}
+
+async function loadEvalAppointment(
+  ctx: BookingContext,
+  appointmentId: string,
+  forUpdate: boolean,
+): Promise<EvalAppointmentRow> {
+  const rows = (await ctx.db.execute(sql`
+    select id::text as id, client_id::text as client_id,
+           ${iso('start_at', 'start_at')},
+           (service_price_minor + addons_total_minor)::text as price_basis_text,
+           policy_version_id::text as policy_version_id,
+           status::text as status,
+           ${iso('now()', 'db_now')}
+      from public.appointments
+     where id = ${appointmentId} and tenant_id = ${ctx.tenantId}
+     ${forUpdate ? sql`for update` : sql``}
+  `)) as unknown as EvalAppointmentRow[];
+  if (!rows[0]) {
+    throw new BookingError(
+      'NOT_FOUND',
+      'Appointment not found in this workspace.',
+    );
+  }
+  return rows[0];
+}
+
+function policyEvalRow(row: EvalAppointmentRow): PolicyEvalRow {
+  return {
+    appointmentId: row.id,
+    clientId: row.client_id,
+    startAt: row.start_at,
+    nowISO: row.db_now,
+    priceBasisMinor: Number(row.price_basis_text),
+    policyVersionId: row.policy_version_id,
+  };
 }
 
 export async function issueManageToken(
@@ -147,7 +426,14 @@ export async function getManageBooking(
   };
 }
 
-export type CancelResult = { outcome: 'cancelled' } | { outcome: 'conflict' };
+export type CancelResult =
+  | { outcome: 'cancelled'; policyOutcome: CancellationOutcome }
+  | { outcome: 'conflict' };
+
+export interface CancelOptions {
+  acknowledgedFee?: boolean;
+  actorKind?: 'client' | 'business';
+}
 
 // The 0025 transition guard allows pending/confirmed/in_progress →
 // cancelled; every other source status is a domain conflict (returned,
@@ -158,27 +444,29 @@ export async function cancelAppointment(
   ctx: BookingContext,
   appointmentId: string,
   by: 'client' | 'business',
+  opts?: CancelOptions,
 ): Promise<CancelResult> {
-  const rows = (await ctx.db.execute(sql`
-    select id::text as id, status::text as status
-      from public.appointments
-     where id = ${appointmentId} and tenant_id = ${ctx.tenantId}
-     for update
-  `)) as unknown as Array<{ id: string; status: string }>;
-  if (!rows[0]) {
-    throw new BookingError(
-      'NOT_FOUND',
-      'Appointment not found in this workspace.',
-    );
-  }
+  const locked = await loadEvalAppointment(ctx, appointmentId, true);
   if (
-    rows[0].status === 'cancelled' ||
-    rows[0].status === 'completed' ||
-    rows[0].status === 'no_show' ||
-    rows[0].status === 'rescheduled'
+    locked.status === 'cancelled' ||
+    locked.status === 'completed' ||
+    locked.status === 'no_show' ||
+    locked.status === 'rescheduled'
   ) {
     return { outcome: 'conflict' };
   }
+  // Re-evaluate under the row lock (workflow §2.2): the outcome may
+  // have worsened since the preview; a non-free outcome without
+  // acknowledgement aborts with the new outcome and writes nothing.
+  const evalRow = policyEvalRow(locked);
+  const loaded = await loadPolicyContext(ctx, evalRow);
+  const outcome: CancellationOutcome = loaded.terms
+    ? evaluateCancellation({
+        ...evalInput(loaded, evalRow, opts?.actorKind ?? by, 'late'),
+        feeKind: 'late',
+      })
+    : { kind: 'free' };
+  assertOutcomeAcknowledged(outcome, opts?.acknowledgedFee);
   await ctx.db.execute(sql`
     update public.appointments
        set status = 'cancelled', cancelled_at = now(), cancelled_by = ${by}
@@ -191,8 +479,10 @@ export async function cancelAppointment(
        and tenant_id = ${ctx.tenantId}
        and status <> 'cancelled'
   `);
+  await insertCancelAudit(ctx, appointmentId, by, outcome);
+  await insertCancelledOutbox(ctx, appointmentId, by, outcome);
   bustAvailabilityCache(ctx.tenantId);
-  return { outcome: 'cancelled' };
+  return { outcome: 'cancelled', policyOutcome: outcome };
 }
 
 export interface RescheduleInput {
@@ -226,6 +516,13 @@ interface OldAppointmentRow {
   internal_note: string | null;
   series_id: string | null;
   confirmed_at: string | null;
+  start_at: string;
+  db_now: string;
+}
+
+export interface RescheduleOptions {
+  acknowledgedFee?: boolean;
+  actorKind?: 'client' | 'business';
 }
 
 // Single-transaction move: lock the old row, lock the new staff row
@@ -241,6 +538,7 @@ export async function rescheduleAppointment(
   ctx: BookingContext,
   appointmentId: string,
   input: RescheduleInput,
+  opts?: RescheduleOptions,
 ): Promise<RescheduleResult> {
   const tenantCtx = asTenantContext(ctx);
   const rows = (await ctx.db.execute(sql`
@@ -257,7 +555,9 @@ export async function rescheduleAppointment(
            policy_version_id::text as policy_version_id,
            policy_agreement::text as policy_agreement_text,
            client_note, internal_note, series_id::text as series_id,
-           ${iso('confirmed_at', 'confirmed_at')}
+           ${iso('confirmed_at', 'confirmed_at')},
+           ${iso('start_at', 'start_at')},
+           ${iso('now()', 'db_now')}
       from public.appointments
      where id = ${appointmentId} and tenant_id = ${ctx.tenantId}
      for update
@@ -274,6 +574,32 @@ export async function rescheduleAppointment(
     old.class_session_id !== null
   ) {
     return { outcome: 'conflict' };
+  }
+
+  // Policy gate (Ruling 9): a client reschedule inside the minimum
+  // hours window, or past the free-reschedule limit, is treated as a
+  // late cancellation. A non-free outcome needs acknowledgement
+  // (same gate as cancel); business actors reschedule freely.
+  const actorKind = opts?.actorKind ?? 'client';
+  if (actorKind === 'client') {
+    const evalRow: PolicyEvalRow = {
+      appointmentId: old.id,
+      clientId: old.client_id,
+      startAt: old.start_at,
+      nowISO: old.db_now,
+      priceBasisMinor:
+        Number(old.service_price_minor_text) +
+        Number(old.addons_total_minor_text),
+      policyVersionId: old.policy_version_id,
+    };
+    const loaded = await loadPolicyContext(ctx, evalRow);
+    if (loaded.terms) {
+      const outcome = evaluateCancellation({
+        ...evalInput(loaded, evalRow, 'client', 'late'),
+        feeKind: 'late',
+      });
+      assertOutcomeAcknowledged(outcome, opts?.acknowledgedFee);
+    }
   }
 
   let staffProfileId = input.staffId ?? old.staff_profile_id;
@@ -362,38 +688,111 @@ export async function rescheduleAppointment(
 }
 
 export interface CancellationPreview {
+  outcome: CancellationOutcome;
   freeUntil: string | null;
-  feeState: 'none-this-phase';
+  feeState: 'ready';
+  savedCardLast4: string | null;
+  depositPaidMinor: number;
+  priceBasisMinor: number;
 }
 
-// Ruling 4 preview: free-window math from the STORED policy version
-// row (the one snapshotted at booking), computed in SQL so start_at
-// arithmetic never touches a local clock. No policy row → no deadline
-// to state. Fees are Phase 9; feeState says so honestly.
+// Evaluator-backed preview against the STORED policy version (the one
+// snapshotted at booking). No policy row → legacy-compatible free
+// outcome with no deadline to state. `now` comes from the database in
+// the same read, never a local clock.
 export async function previewCancellation(
   ctx: BookingContext,
   appointmentId: string,
+  actorKind: PolicyActor = 'client',
 ): Promise<CancellationPreview> {
-  const rows = (await ctx.db.execute(sql`
-    select ${iso(
-      "(a.start_at - (p.free_cancellation_hours * interval '1 hour'))",
-      'free_until',
-    )}
-      from public.appointments a
-      left join public.cancellation_policies p
-        on p.id = a.policy_version_id
-     where a.id = ${appointmentId} and a.tenant_id = ${ctx.tenantId}
-     limit 1
-  `)) as unknown as Array<{ free_until: string | null }>;
-  if (!rows[0]) {
-    throw new BookingError(
-      'NOT_FOUND',
-      'Appointment not found in this workspace.',
-    );
-  }
+  const row = await loadEvalAppointment(ctx, appointmentId, false);
+  const evalRow = policyEvalRow(row);
+  const loaded = await loadPolicyContext(ctx, evalRow);
+  const outcome: CancellationOutcome = loaded.terms
+    ? evaluateCancellation({
+        ...evalInput(loaded, evalRow, actorKind, 'late'),
+        feeKind: 'late',
+      })
+    : { kind: 'free' };
   return {
-    freeUntil: rows[0].free_until,
-    feeState: 'none-this-phase',
+    outcome,
+    freeUntil: loaded.freeUntil,
+    feeState: 'ready',
+    savedCardLast4: loaded.savedCardLast4,
+    depositPaidMinor: loaded.depositPaidMinor,
+    priceBasisMinor: loaded.priceBasisMinor,
+  };
+}
+
+export interface ReschedulePreview {
+  // True when the move may proceed WITHOUT fee acknowledgement
+  // (free outcome). A non-free outcome is reported for the confirm
+  // step; the write then requires acknowledgedFee.
+  allowed: boolean;
+  requiresAcknowledgement: boolean;
+  outcome: CancellationOutcome;
+  savedCardLast4: string | null;
+  depositPaidMinor: number;
+  priceBasisMinor: number;
+}
+
+// Client reschedule preview (Ruling 9): inside the minimum-hours
+// window or at/past the free-reschedule limit the move is evaluated
+// as a late cancellation. Business actors always may move.
+export async function previewReschedule(
+  ctx: BookingContext,
+  appointmentId: string,
+  actorKind: PolicyActor = 'client',
+): Promise<ReschedulePreview> {
+  const row = await loadEvalAppointment(ctx, appointmentId, false);
+  const evalRow = policyEvalRow(row);
+  const loaded = await loadPolicyContext(ctx, evalRow);
+  const outcome: CancellationOutcome =
+    actorKind !== 'client' || !loaded.terms
+      ? { kind: 'free' }
+      : evaluateCancellation({
+          ...evalInput(loaded, evalRow, actorKind, 'late'),
+          feeKind: 'late',
+        });
+  return {
+    allowed: outcome.kind === 'free',
+    requiresAcknowledgement: outcome.kind !== 'free',
+    outcome,
+    savedCardLast4: loaded.savedCardLast4,
+    depositPaidMinor: loaded.depositPaidMinor,
+    priceBasisMinor: loaded.priceBasisMinor,
+  };
+}
+
+export interface NoShowPreview {
+  outcome: CancellationOutcome;
+  savedCardLast4: string | null;
+  depositPaidMinor: number;
+  priceBasisMinor: number;
+}
+
+// Drawer no-show prompt data (Phase 8): the fee outcome staff are
+// about to trigger, evaluated with the business actor (evaluateNoShow
+// ignores the actor-free shortcut by design). Read-only — charging is
+// Phase 9; the existing no_show transition executes the marking.
+export async function previewNoShowFee(
+  ctx: BookingContext,
+  appointmentId: string,
+): Promise<NoShowPreview> {
+  const row = await loadEvalAppointment(ctx, appointmentId, false);
+  const evalRow = policyEvalRow(row);
+  const loaded = await loadPolicyContext(ctx, evalRow);
+  const outcome: CancellationOutcome = loaded.terms
+    ? evaluateNoShow({
+        ...evalInput(loaded, evalRow, 'business', 'no_show'),
+        feeKind: 'no_show',
+      })
+    : { kind: 'free' };
+  return {
+    outcome,
+    savedCardLast4: loaded.savedCardLast4,
+    depositPaidMinor: loaded.depositPaidMinor,
+    priceBasisMinor: loaded.priceBasisMinor,
   };
 }
 

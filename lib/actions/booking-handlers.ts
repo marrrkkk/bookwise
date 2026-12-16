@@ -9,9 +9,11 @@ import { asTenantContext } from '@/lib/domain/booking/context';
 import {
   BookingError,
   FormValidationError,
+  PolicyViolationBookingError,
   pgSqlState,
   type BookingErrorCode,
 } from '@/lib/domain/booking/errors';
+import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
 import { getFormWithFields } from '@/lib/domain/forms/forms';
 import {
   getAppointmentSubmission,
@@ -63,6 +65,9 @@ export interface PublicBookingDeps {
   runPublic?: RunPublicFn;
   resolveSlug?: (slug: string) => Promise<{ tenantId: string } | null>;
   runPrivileged?: RunPrivilegedFn;
+  // Ruling-14 evidence fields for the policy snapshot, supplied by the
+  // 'use server' wrapper from request headers; absent in tests.
+  getClientMeta?: () => { ip?: string | null; userAgent?: string | null };
 }
 
 const defaultRunPublic: RunPublicFn = (tenantId, fn) =>
@@ -72,6 +77,7 @@ interface ResolvedDeps {
   runPublic: RunPublicFn;
   runPrivileged: RunPrivilegedFn;
   resolveSlug: (slug: string) => Promise<{ tenantId: string } | null>;
+  getClientMeta?: PublicBookingDeps['getClientMeta'];
 }
 
 function resolveDeps(deps: PublicBookingDeps): ResolvedDeps {
@@ -79,6 +85,7 @@ function resolveDeps(deps: PublicBookingDeps): ResolvedDeps {
   return {
     runPublic: deps.runPublic ?? defaultRunPublic,
     runPrivileged,
+    getClientMeta: deps.getClientMeta,
     resolveSlug:
       deps.resolveSlug ??
       (async (slug) => {
@@ -205,10 +212,16 @@ const manageTokenInput = z.object({
   token: z.string().trim().min(1).max(256),
 });
 
+const cancelByTokenInput = z.object({
+  token: z.string().trim().min(1).max(256),
+  acknowledgedFee: z.boolean().optional(),
+});
+
 const rescheduleByTokenInput = z.object({
   token: z.string().trim().min(1).max(256),
   newStartAt: instantInput,
   staffId: staffIdInput.optional(),
+  acknowledgedFee: z.boolean().optional(),
 });
 
 // BookingError codes are the workflow's upper-case outcome names; the
@@ -221,13 +234,30 @@ const BOOKING_CODE_MAP: Record<BookingErrorCode, ErrorCode> = {
   NOT_FOUND: 'not_found',
   CONFLICT: 'conflict',
   VALIDATION: 'validation_failed',
+  POLICY_VIOLATION: 'policy_violation',
 };
 
 function bookingErrorFailure<T>(error: BookingError): BookingActionResult<T> {
+  if (error instanceof PolicyViolationBookingError) {
+    return policyViolationFailure(error.newOutcome, error.message);
+  }
   return {
     ok: false,
     code: BOOKING_CODE_MAP[error.code],
     message: error.message,
+  };
+}
+
+function policyViolationFailure<T>(
+  newOutcome: CancellationOutcome,
+  message: string,
+): BookingActionResult<T> {
+  return {
+    ok: false,
+    code: 'policy_violation',
+    message,
+    newOutcome,
+    details: { newOutcome },
   };
 }
 
@@ -445,6 +475,7 @@ export async function submitBookingHandler(
     let outcome: SubmitOutcome;
     try {
       outcome = await resolved.runPublic(tenantId, async (ctx) => {
+        const clientMeta = resolved.getClientMeta?.() ?? {};
         const result = await submitBooking(ctx, {
           serviceId: payload.serviceId,
           locationId: payload.locationId,
@@ -458,6 +489,8 @@ export async function submitBookingHandler(
           idempotencyKey: payload.idempotencyKey,
           sessionKey: payload.sessionKey,
           classSessionId: payload.classSessionId ?? null,
+          ip: clientMeta.ip ?? null,
+          userAgent: clientMeta.userAgent ?? null,
         });
         if (result.outcome !== 'confirmed') {
           return result;
@@ -528,7 +561,11 @@ export async function submitBookingHandler(
 
 export type PreviewManageData = ManageView & {
   freeUntil: string | null;
-  feeState: 'none-this-phase';
+  feeState: 'ready';
+  outcome: CancellationOutcome;
+  savedCardLast4: string | null;
+  depositPaidMinor: number;
+  priceBasisMinor: number;
 };
 
 export async function previewManageHandler(
@@ -570,6 +607,10 @@ export async function previewManageHandler(
         ...preview.view,
         freeUntil: preview.cancellation.freeUntil,
         feeState: preview.cancellation.feeState,
+        outcome: preview.cancellation.outcome,
+        savedCardLast4: preview.cancellation.savedCardLast4,
+        depositPaidMinor: preview.cancellation.depositPaidMinor,
+        priceBasisMinor: preview.cancellation.priceBasisMinor,
       },
     };
   });
@@ -582,7 +623,7 @@ export async function cancelByTokenHandler(
   BookingActionResult<{ appointmentId: string; status: 'cancelled' }>
 > {
   return runAction(async () => {
-    const parsed = manageTokenInput.safeParse(raw);
+    const parsed = cancelByTokenInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
     }
@@ -605,6 +646,7 @@ export async function cancelByTokenHandler(
           ctx,
           view.appointmentId,
           'client',
+          { acknowledgedFee: parsed.data.acknowledgedFee ?? false },
         );
         return { view, cancelled };
       });
@@ -668,10 +710,15 @@ export async function rescheduleByTokenHandler(
           return null;
         }
         owned.view = view;
-        const moved = await rescheduleAppointment(ctx, view.appointmentId, {
-          newStartAt,
-          staffId,
-        });
+        const moved = await rescheduleAppointment(
+          ctx,
+          view.appointmentId,
+          {
+            newStartAt,
+            staffId,
+          },
+          { acknowledgedFee: parsed.data.acknowledgedFee ?? false },
+        );
         return { view, moved };
       });
       if (!result) {
@@ -693,6 +740,9 @@ export async function rescheduleByTokenHandler(
         data: { newAppointmentId: result.moved.newAppointmentId },
       };
     } catch (error) {
+      if (error instanceof PolicyViolationBookingError) {
+        return policyViolationFailure(error.newOutcome, error.message);
+      }
       if (isSlotTaken(error)) {
         // The new slot's neighbourhood, priced from the appointment
         // the token owns (service/location are snapshot fields there).

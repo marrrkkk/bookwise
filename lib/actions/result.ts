@@ -10,6 +10,7 @@ import {
   TenantExistsError,
   UnauthenticatedError,
 } from '@/lib/domain/tenancy/errors';
+import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
 
 // Server-action result contract (06-api/01-conventions §5.3): actions
 // return this shape and never throw to the client. runAction converts
@@ -47,6 +48,9 @@ export type ActionResult<T> =
       message: string;
       fieldErrors?: Record<string, string>;
       details?: unknown;
+      // Re-evaluated policy outcome on a policy_violation failure
+      // (Phase 8): the consequence the client must confirm afresh.
+      newOutcome?: CancellationOutcome;
       // Closest free times after a lost slot (Phase 5 public booking);
       // present only on slot_taken failures from the booking handlers.
       alternatives?: { startAt: string }[];
