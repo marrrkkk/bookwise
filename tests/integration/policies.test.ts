@@ -314,6 +314,8 @@ describe('policy engine wiring (policy-02..05, 07, 08)', () => {
       >`
         select type, payload from public.outbox_events
          where tenant_id = ${world.tenantId} and aggregate_id = ${booked.appointmentId}
+         order by created_at desc
+         limit 1
       `;
       expect(event?.type).toBe('appointment.cancelled');
       expect(event?.payload.outcome.kind).toBe('free');
