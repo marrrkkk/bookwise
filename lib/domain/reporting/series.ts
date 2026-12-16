@@ -8,6 +8,8 @@ import {
   rangeInclusiveDays,
   todayInZone,
   toExclusiveISO,
+  type PrivilegedRunner,
+  type ReportDbContext,
   type ReportRange,
 } from './shared';
 
@@ -25,6 +27,10 @@ import {
 // dimension, so it always runs on base tables (documented exception).
 // MV-leg points carry refundsMinor/netMinor = null (the MV has no
 // refunds dimension; the revenue report owns net for long ranges).
+// 0043 revokes mv_visits_daily from the app role (privileged only):
+// the MV slice runs through options.runPrivileged when supplied —
+// handlers always supply it; without it a >threshold non-service
+// range throws instead of silently returning a partial series.
 
 export const MV_SERIES_THRESHOLD_DAYS = 92;
 
@@ -229,7 +235,7 @@ async function baseSlice(
 // mv_visits_daily slice (blueprint-verbatim R1 columns) for
 // [fromISO, toExclusiveISO). Only called for days before today.
 async function mvSlice(
-  ctx: TenantContext,
+  ctx: ReportDbContext,
   range: ReportRange,
   opts: SliceOptions,
 ): Promise<RevenueSeriesPoint[]> {
@@ -325,6 +331,7 @@ export async function getRevenueSeries(
   options?: {
     granularity?: SeriesGranularity;
     splitBy?: RevenueSplitBy;
+    runPrivileged?: PrivilegedRunner;
   },
 ): Promise<RevenueSeriesResult> {
   const days = rangeInclusiveDays(range);
@@ -352,14 +359,24 @@ export async function getRevenueSeries(
         Temporal.PlainDate.compare(plainDate(toExcl), plainDate(today)) < 0
           ? toExcl
           : today;
-      slices.push(
-        await mvSlice(ctx, range, {
-          granularity,
-          splitBy,
-          fromISO: range.fromISO,
-          toExclusiveISO: mvToExcl,
-        }),
-      );
+      const mvOpts: SliceOptions = {
+        granularity,
+        splitBy,
+        fromISO: range.fromISO,
+        toExclusiveISO: mvToExcl,
+      };
+      if (options?.runPrivileged) {
+        const runPrivileged = options.runPrivileged;
+        slices.push(
+          await runPrivileged((privilegedCtx) =>
+            mvSlice(privilegedCtx, range, mvOpts),
+          ),
+        );
+      } else {
+        throw new Error(
+          'getRevenueSeries: long ranges need a privileged MV runner (0043 revokes mv_visits_daily from the app role)',
+        );
+      }
     }
     if (Temporal.PlainDate.compare(plainDate(today), plainDate(toExcl)) < 0) {
       const liveFrom =

@@ -1,11 +1,12 @@
 import { sql } from 'drizzle-orm';
-import type { TenantContext, Tx } from '../tenancy/context';
+import type { Tx } from '../tenancy/context';
 import {
   bpsOf,
   loadTenantMeta,
   num,
   rangeInclusiveDays,
   toExclusiveISO,
+  type ReportDbContext,
   type ReportRange,
 } from './shared';
 
@@ -138,8 +139,11 @@ function interpretationFor(steps: FunnelStep[]): string {
 // Counts by kind in the tenant timezone. The events table (Ruling 1)
 // has no location column, so a per-location range still counts every
 // event for the tenant — documented on the screen, not hidden.
+// 0043 revokes booking_funnel_events from the app role (privileged
+// only): callers pass a privileged {tenantId, db} context (handlers
+// dispatch does this); reads under withTenant would be denied.
 export async function getFunnel(
-  ctx: TenantContext,
+  ctx: ReportDbContext,
   range: ReportRange,
 ): Promise<FunnelResult> {
   rangeInclusiveDays(range);

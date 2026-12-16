@@ -15,14 +15,9 @@ create policy booking_funnel_events_select on public.booking_funnel_events
   for select to authenticated
   using ( tenant_id = any (private.authz_tenant_ids()) );
 
-grant select on table public.mv_visits_daily to authenticated;
-create policy mv_visits_daily_select on public.mv_visits_daily
-  for select to authenticated
-  using ( tenant_id = any (private.authz_tenant_ids()) );
-
-grant select on table public.mv_occupancy_daily to authenticated;
-create policy mv_occupancy_daily_select on public.mv_occupancy_daily
-  for select to authenticated
-  using ( tenant_id = any (private.authz_tenant_ids()) );
+-- mv_visits_daily / mv_occupancy_daily stay privileged-only (no grants):
+-- materialized views do not support policies (42809), so a grant would
+-- expose every tenant's rows. Long-range series loaders read them via
+-- the privileged executor (threaded runPrivileged), per 0043 design.
 
 grant select on table public.client_stats to authenticated;

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
-import type { TenantContext } from '../tenancy/context';
+import type { Tx } from '../tenancy/context';
 import { NotFoundError } from '../tenancy/errors';
 import { roundHalfUpDiv } from '../money/round';
 import { METRIC_SQL } from './metrics';
@@ -134,8 +134,23 @@ export interface TenantReportMeta {
   asOfISO: string;
 }
 
+// The structural subset every loader needs. TenantContext satisfies
+// it; the privileged funnel/MV paths (0043: MVs, client_stats,
+// booking_funnel_events and reporting_meta are revoked from
+// anon/authenticated — privileged executor only, per R1 A2/A3) pass a
+// synthesized {tenantId, db} on the direct pool instead. Tenant
+// pinning stays in every statement either way.
+export interface ReportDbContext {
+  tenantId: string;
+  db: Tx;
+}
+
+export type PrivilegedRunner = <T>(
+  fn: (ctx: ReportDbContext) => Promise<T>,
+) => Promise<T>;
+
 export async function loadTenantMeta(
-  ctx: TenantContext,
+  ctx: ReportDbContext,
 ): Promise<TenantReportMeta> {
   const rows = (await ctx.db.execute(sql`
     select timezone, currency::text as currency,
@@ -226,7 +241,7 @@ function validateLiteralParams(params: readonly (string | null)[]): void {
 }
 
 export async function runMetricSql(
-  ctx: TenantContext,
+  ctx: ReportDbContext,
   fragment: string,
   params: readonly (string | null)[],
 ): Promise<Array<Record<string, unknown>>> {
@@ -254,10 +269,11 @@ export async function runMetricSql(
 // One metric by blueprint id ('M7', ...) via the catalogue fragment.
 // Returns null when the catalogue has no fragment for the id (loader
 // fallbacks cover that); a fragment row with a null `value` reads as 0
-// (e.g. a percent over an empty denominator). Percent fragments return
-// bps integers per the pinned contract.
+// (R1 percent fragments return null on a zero denominator — loaders
+// surface that as 0 bps alongside the raw counts; flagged deviation).
+// Percent fragments return bps integers per the pinned contract.
 export async function runMetricValue(
-  ctx: TenantContext,
+  ctx: ReportDbContext,
   metricId: string,
   range: ReportRange,
 ): Promise<number | null> {

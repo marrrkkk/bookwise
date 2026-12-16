@@ -292,7 +292,10 @@ import {
   getRevenueSeries,
   type RevenueSplitBy,
 } from '@/lib/domain/reporting/series';
-import type { ReportRange } from '@/lib/domain/reporting/shared';
+import type {
+  PrivilegedRunner,
+  ReportRange,
+} from '@/lib/domain/reporting/shared';
 import { getStaffReport } from '@/lib/domain/reporting/staff';
 import {
   acceptInvitationInput,
@@ -6585,6 +6588,15 @@ export async function loadInsightsData(
     granularity: parsed.granularity ?? parsed.range.granularity,
   };
   const runWithTenant = deps.runWithTenant ?? withTenant;
+  // 0043: mv_visits_daily + booking_funnel_events are privileged-only
+  // (revoked from the app role). Capability is already asserted above
+  // and every loader pins tenant_id, so those two reads ride the
+  // privileged executor through this runner; everything else stays
+  // on withTenant (RLS backstops).
+  const sessionTenantId = tenantInput(ctx).tenantId;
+  const runPrivileged = deps.runPrivileged ?? withPrivileged;
+  const privileged: PrivilegedRunner = (fn) =>
+    runPrivileged(async ({ db }) => fn({ tenantId: sessionTenantId, db }));
   const data = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
     switch (parsed.report) {
       case 'summary':
@@ -6594,13 +6606,14 @@ export async function loadInsightsData(
         const series = await getRevenueSeries(tenantCtx, range, {
           granularity: parsed.granularity ?? parsed.range.granularity,
           splitBy: parsed.splitBy,
+          runPrivileged: privileged,
         });
         return { report, series };
       }
       case 'occupancy':
         return getOccupancyHeatmap(tenantCtx, range);
       case 'funnel':
-        return getFunnel(tenantCtx, range);
+        return privileged((privilegedCtx) => getFunnel(privilegedCtx, range));
       case 'clients':
         return getClientReport(tenantCtx, range);
       case 'staff':
@@ -6659,16 +6672,40 @@ export async function exportReportHandler(
       granularity: parsed.data.granularity ?? parsed.data.range.granularity,
     };
     const runWithTenant = deps.runWithTenant ?? withTenant;
+    // Same privileged split as loadInsightsData (0043): funnel reads
+    // the privileged-only events table, long revenue ranges read the
+    // privileged-only MV. See exports.ts ReportExportInput.
+    const sessionTenantId = tenantInput(ctx).tenantId;
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const privileged: PrivilegedRunner = (fn) =>
+      runPrivileged(async ({ db }) => fn({ tenantId: sessionTenantId, db }));
     try {
-      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
-        buildReportExport(tenantCtx, {
-          report: parsed.data.report as ExportReportKind,
-          range,
-          granularity: parsed.data.granularity,
-          splitBy: parsed.data.splitBy,
-          includeContact: ctx.role !== 'readonly',
-        }),
-      );
+      const exportInput = {
+        report: parsed.data.report as ExportReportKind,
+        range,
+        granularity: parsed.data.granularity,
+        splitBy: parsed.data.splitBy,
+        includeContact: ctx.role !== 'readonly',
+        runPrivileged: privileged,
+      };
+      const result =
+        parsed.data.report === 'funnel'
+          ? await runPrivileged(async ({ db }) =>
+              buildReportExport(
+                {
+                  tenantId: sessionTenantId,
+                  db,
+                  actorType: 'operator',
+                  memberId: ctx.memberId,
+                  role: ctx.role,
+                  userId: ctx.userId,
+                },
+                exportInput,
+              ),
+            )
+          : await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+              buildReportExport(tenantCtx, exportInput),
+            );
       return { ok: true, data: result };
     } catch (error) {
       if (error instanceof ExportTooLargeError) {
