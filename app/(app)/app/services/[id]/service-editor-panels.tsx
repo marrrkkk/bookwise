@@ -447,7 +447,7 @@ export function FormsPanel({
             : 'This service has no intake form.'
           : selectedName
             ? `Clients booking this service complete “${selectedName}” before check-in.`
-            : 'No intake form is assigned to this service. Clients won\'t be asked extra questions for it.'}
+            : "No intake form is assigned to this service. Clients won't be asked extra questions for it."}
       </p>
     </div>
   );

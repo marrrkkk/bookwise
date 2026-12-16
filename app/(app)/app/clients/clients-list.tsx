@@ -20,7 +20,11 @@ import { Select } from '@/components/ui/select';
 import { createClientAction, listClientsAction } from '@/lib/actions/clients';
 import type { ClientListRow } from '@/lib/domain/clients/list';
 import { formatMoney } from '@/lib/format/money';
-import { dateShortLabel, plainDateOf, timeLabel } from '@/components/calendar/format';
+import {
+  dateShortLabel,
+  plainDateOf,
+  timeLabel,
+} from '@/components/calendar/format';
 
 // Clients list (S10): debounced search (250ms) into the URL query,
 // sort select, cursor 'Load more' (appended client-side through
@@ -72,7 +76,9 @@ export function ClientsList({
   const router = useRouter();
   const [search, setSearch] = useState(query);
   const [rows, setRows] = useState<ClientListRow[]>(initialClients);
-  const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    initialNextCursor,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
 

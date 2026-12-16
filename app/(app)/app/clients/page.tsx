@@ -47,10 +47,12 @@ export default async function ClientsPage({
 
   const queryParams = await searchParams;
   const query = typeof queryParams.query === 'string' ? queryParams.query : '';
-  const sortRaw = typeof queryParams.sort === 'string' ? queryParams.sort : null;
-  const sort: ClientListSort = sortRaw && SORTS.includes(sortRaw)
-    ? (sortRaw as ClientListSort)
-    : '-created';
+  const sortRaw =
+    typeof queryParams.sort === 'string' ? queryParams.sort : null;
+  const sort: ClientListSort =
+    sortRaw && SORTS.includes(sortRaw)
+      ? (sortRaw as ClientListSort)
+      : '-created';
   const cursor =
     typeof queryParams.cursor === 'string' && queryParams.cursor !== ''
       ? queryParams.cursor
@@ -61,7 +63,10 @@ export default async function ClientsPage({
 
   let data: Awaited<ReturnType<typeof loadClientsPageData>> | null = null;
   try {
-    data = await loadClientsPageData({}, { query: query || undefined, sort, cursor });
+    data = await loadClientsPageData(
+      {},
+      { query: query || undefined, sort, cursor },
+    );
   } catch {
     data = null;
   }

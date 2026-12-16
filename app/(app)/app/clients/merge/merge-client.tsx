@@ -60,7 +60,11 @@ const MERGE_FIELDS: ReadonlyArray<{
   },
   { key: 'city', label: 'City', read: (d) => d.client.city },
   { key: 'region', label: 'Region', read: (d) => d.client.region },
-  { key: 'postal_code', label: 'Postal code', read: (d) => d.client.postalCode },
+  {
+    key: 'postal_code',
+    label: 'Postal code',
+    read: (d) => d.client.postalCode,
+  },
 ];
 
 type Choice = 'keeper' | 'loser';
@@ -171,7 +175,9 @@ function ClientPicker({
           ))}
         </ul>
       ) : query.trim() ? (
-        <p className="text-sm text-text-secondary">No clients match that search.</p>
+        <p className="text-sm text-text-secondary">
+          No clients match that search.
+        </p>
       ) : null}
     </div>
   );
@@ -212,7 +218,9 @@ export function MergeClient({ canDelete }: { canDelete: boolean }) {
       setLoadingDetails(false);
       if (!keeperResult.ok || !loserResult.ok) {
         setError(
-          !keeperResult.ok ? keeperResult.message : (loserResult as { message: string }).message,
+          !keeperResult.ok
+            ? keeperResult.message
+            : (loserResult as { message: string }).message,
         );
         return;
       }
@@ -311,13 +319,22 @@ export function MergeClient({ canDelete }: { canDelete: boolean }) {
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-border-subtle text-left">
-                  <th scope="col" className="px-4 py-2 font-medium text-text-secondary">
+                  <th
+                    scope="col"
+                    className="px-4 py-2 font-medium text-text-secondary"
+                  >
                     Field
                   </th>
-                  <th scope="col" className="px-4 py-2 font-medium text-text-secondary">
+                  <th
+                    scope="col"
+                    className="px-4 py-2 font-medium text-text-secondary"
+                  >
                     Keep: {fullName(keeperDetail.client)}
                   </th>
-                  <th scope="col" className="px-4 py-2 font-medium text-text-secondary">
+                  <th
+                    scope="col"
+                    className="px-4 py-2 font-medium text-text-secondary"
+                  >
                     Merge in: {fullName(loserDetail.client)}
                   </th>
                 </tr>

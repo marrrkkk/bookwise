@@ -351,7 +351,9 @@ export function AppointmentDrawer({
       return;
     }
     setIssuingFormLink(true);
-    const result = await issueManageTokenAction({ appointmentId: appointment.id });
+    const result = await issueManageTokenAction({
+      appointmentId: appointment.id,
+    });
     setIssuingFormLink(false);
     if (!result.ok) {
       setFormLinkError(result.message);

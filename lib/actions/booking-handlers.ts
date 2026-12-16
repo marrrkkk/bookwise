@@ -1169,8 +1169,7 @@ export async function getFormByTokenHandler(
         },
         appointment,
         hasOutstanding: outstanding,
-        existingSubmission:
-          masked && masked.formId === formId ? masked : null,
+        existingSubmission: masked && masked.formId === formId ? masked : null,
       };
     });
     if (!data) {

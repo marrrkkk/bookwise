@@ -18,7 +18,10 @@ import {
   saveFormFieldsAction,
 } from '@/lib/actions/forms';
 import type { FormSummary } from '@/lib/domain/forms/forms';
-import { FormRenderer, type FormRendererFieldType } from '@/components/forms/FormRenderer';
+import {
+  FormRenderer,
+  type FormRendererFieldType,
+} from '@/components/forms/FormRenderer';
 import { cn } from '@/components/ui/cn';
 
 // Intake-form builder (workflow 06 §3.1): list + create + field rows
@@ -28,7 +31,10 @@ import { cn } from '@/components/ui/cn';
 // mirrors the server refusal verbatim and every structure control
 // disables; archive + recreate is the path the domain enforces.
 
-const FIELD_TYPES: ReadonlyArray<{ value: FormRendererFieldType; label: string }> = [
+const FIELD_TYPES: ReadonlyArray<{
+  value: FormRendererFieldType;
+  label: string;
+}> = [
   { value: 'text', label: 'Text' },
   { value: 'textarea', label: 'Textarea' },
   { value: 'number', label: 'Number' },
@@ -66,7 +72,10 @@ function parseOptions(
     .map((line) => {
       const pipe = line.indexOf('|');
       return pipe >= 0
-        ? { value: line.slice(0, pipe).trim(), label: line.slice(pipe + 1).trim() }
+        ? {
+            value: line.slice(0, pipe).trim(),
+            label: line.slice(pipe + 1).trim(),
+          }
         : { value: line, label: line };
     })
     .filter((option) => option.value !== '');
@@ -110,7 +119,9 @@ export function FormsBuilder({
   const [drafts, setDrafts] = useState<FieldDraft[]>([]);
   const [loadingFields, setLoadingFields] = useState(false);
   const [fieldsError, setFieldsError] = useState<string | null>(null);
-  const [previewValues, setPreviewValues] = useState<Record<string, unknown>>({});
+  const [previewValues, setPreviewValues] = useState<Record<string, unknown>>(
+    {},
+  );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -159,8 +170,10 @@ export function FormsBuilder({
           optionsText: field.options
             .map((option) => `${option.value}|${option.label}`)
             .join('\n'),
-          min: field.validation?.min != null ? String(field.validation.min) : '',
-          max: field.validation?.max != null ? String(field.validation.max) : '',
+          min:
+            field.validation?.min != null ? String(field.validation.min) : '',
+          max:
+            field.validation?.max != null ? String(field.validation.max) : '',
           maxLength:
             field.validation?.maxLength != null
               ? String(field.validation.maxLength)
@@ -183,9 +196,7 @@ export function FormsBuilder({
     setCreateError(null);
     const result = await createFormAction({
       name: createName.trim(),
-      description: createDescription.trim()
-        ? createDescription.trim()
-        : null,
+      description: createDescription.trim() ? createDescription.trim() : null,
       isRequired: createRequired,
     });
     setCreateBusy(false);
@@ -202,7 +213,9 @@ export function FormsBuilder({
 
   function updateDraft(key: string, patch: Partial<FieldDraft>) {
     setDrafts((current) =>
-      current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)),
+      current.map((draft) =>
+        draft.key === key ? { ...draft, ...patch } : draft,
+      ),
     );
   }
 
@@ -327,7 +340,9 @@ export function FormsBuilder({
                     {form.submissionCount} submission
                     {form.submissionCount === 1 ? '' : 's'}
                   </span>
-                  {form.isRequired ? <Badge tone="warning">Required</Badge> : null}
+                  {form.isRequired ? (
+                    <Badge tone="warning">Required</Badge>
+                  ) : null}
                 </button>
               </li>
             ))}
@@ -370,7 +385,10 @@ export function FormsBuilder({
             aria-label="Required"
             onCheckedChange={(checked) => setCreateRequired(checked === true)}
           />
-          <label htmlFor="new-form-required" className="text-sm text-text-primary">
+          <label
+            htmlFor="new-form-required"
+            className="text-sm text-text-primary"
+          >
             Required — check-in is blocked until it is submitted
           </label>
         </div>
@@ -465,20 +483,25 @@ export function FormsBuilder({
                         }
                       />
                     </Field>
-                    <Field id={`${draft.key}-help`} label="Help text (optional)">
+                    <Field
+                      id={`${draft.key}-help`}
+                      label="Help text (optional)"
+                    >
                       <Input
                         id={`${draft.key}-help`}
                         value={draft.helpText}
                         maxLength={500}
                         disabled={frozen}
                         onChange={(event) =>
-                          updateDraft(draft.key, { helpText: event.target.value })
+                          updateDraft(draft.key, {
+                            helpText: event.target.value,
+                          })
                         }
                       />
                     </Field>
                   </div>
 
-                  {(draft.type === 'select' || draft.type === 'multiselect') ? (
+                  {draft.type === 'select' || draft.type === 'multiselect' ? (
                     <Field
                       id={`${draft.key}-options`}
                       label="Options (one per line, value|label)"
@@ -516,13 +539,18 @@ export function FormsBuilder({
                         id={`${draft.key}-max`}
                         value={draft.max}
                         disabled={frozen}
-                        placeholder={draft.type === 'date' ? 'YYYY-MM-DD' : '100'}
+                        placeholder={
+                          draft.type === 'date' ? 'YYYY-MM-DD' : '100'
+                        }
                         onChange={(event) =>
                           updateDraft(draft.key, { max: event.target.value })
                         }
                       />
                     </Field>
-                    <Field id={`${draft.key}-maxlength`} label="Max length (optional)">
+                    <Field
+                      id={`${draft.key}-maxlength`}
+                      label="Max length (optional)"
+                    >
                       <Input
                         id={`${draft.key}-maxlength`}
                         type="number"
@@ -536,13 +564,18 @@ export function FormsBuilder({
                         }
                       />
                     </Field>
-                    <Field id={`${draft.key}-pattern`} label="Pattern (optional)">
+                    <Field
+                      id={`${draft.key}-pattern`}
+                      label="Pattern (optional)"
+                    >
                       <Input
                         id={`${draft.key}-pattern`}
                         value={draft.pattern}
                         disabled={frozen}
                         onChange={(event) =>
-                          updateDraft(draft.key, { pattern: event.target.value })
+                          updateDraft(draft.key, {
+                            pattern: event.target.value,
+                          })
                         }
                       />
                     </Field>
@@ -556,7 +589,9 @@ export function FormsBuilder({
                         disabled={frozen}
                         aria-label="Required"
                         onCheckedChange={(checked) =>
-                          updateDraft(draft.key, { isRequired: checked === true })
+                          updateDraft(draft.key, {
+                            isRequired: checked === true,
+                          })
                         }
                       />
                       <label
@@ -616,7 +651,9 @@ export function FormsBuilder({
                         data-testid={`field-remove-${index}`}
                         onClick={() =>
                           setDrafts((current) =>
-                            current.filter((draftRow) => draftRow.key !== draft.key),
+                            current.filter(
+                              (draftRow) => draftRow.key !== draft.key,
+                            ),
                           )
                         }
                       >
@@ -660,7 +697,10 @@ export function FormsBuilder({
                 values={previewValues}
                 idPrefix="preview-field"
                 onChange={(fieldId, value) =>
-                  setPreviewValues((current) => ({ ...current, [fieldId]: value }))
+                  setPreviewValues((current) => ({
+                    ...current,
+                    [fieldId]: value,
+                  }))
                 }
               />
             </div>

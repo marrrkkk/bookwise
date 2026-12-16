@@ -87,7 +87,8 @@ export function FormRenderer({
         {fields.map((field) => {
           const controlId = `${idPrefix}-${field.id}`;
           const error = errors?.[field.id];
-          const required = field.isRequired === true || field.type === 'consent';
+          const required =
+            field.isRequired === true || field.type === 'consent';
           const value = values[field.id];
           const numericBound = (bound: number | string | null | undefined) =>
             typeof bound === 'number' && Number.isFinite(bound)
@@ -217,7 +218,9 @@ export function FormRenderer({
               );
             case 'multiselect': {
               const selected = Array.isArray(value)
-                ? value.filter((item): item is string => typeof item === 'string')
+                ? value.filter(
+                    (item): item is string => typeof item === 'string',
+                  )
                 : [];
               const errorId = `${controlId}-error`;
               const helpId = `${controlId}-hint`;
@@ -226,7 +229,9 @@ export function FormRenderer({
                   key={field.id}
                   id={controlId}
                   tabIndex={-1}
-                  aria-describedby={error ? errorId : field.helpText ? helpId : undefined}
+                  aria-describedby={
+                    error ? errorId : field.helpText ? helpId : undefined
+                  }
                   aria-invalid={error ? true : undefined}
                   data-testid={`intake-field-${field.id}`}
                 >
@@ -238,16 +243,22 @@ export function FormRenderer({
                     {(field.options ?? []).map((option) => {
                       const optionId = `${controlId}-${option.value}`;
                       return (
-                        <div key={option.value} className="flex items-center gap-2">
+                        <div
+                          key={option.value}
+                          className="flex items-center gap-2"
+                        >
                           <Checkbox
                             id={optionId}
                             checked={selected.includes(option.value)}
                             disabled={disabled}
                             aria-label={option.label}
                             onCheckedChange={(checked) => {
-                              const next = checked === true
-                                ? [...selected, option.value]
-                                : selected.filter((item) => item !== option.value);
+                              const next =
+                                checked === true
+                                  ? [...selected, option.value]
+                                  : selected.filter(
+                                      (item) => item !== option.value,
+                                    );
                               emit(field.id, next);
                             }}
                           />
@@ -270,7 +281,10 @@ export function FormRenderer({
                       {error}
                     </p>
                   ) : field.helpText ? (
-                    <p id={helpId} className="pt-1.5 text-xs text-text-secondary">
+                    <p
+                      id={helpId}
+                      className="pt-1.5 text-xs text-text-secondary"
+                    >
                       {field.helpText}
                     </p>
                   ) : null}
@@ -288,7 +302,9 @@ export function FormRenderer({
                         {required ? requiredStar() : null}
                       </>
                     }
-                    description={!error ? (field.helpText ?? undefined) : undefined}
+                    description={
+                      !error ? (field.helpText ?? undefined) : undefined
+                    }
                     error={error}
                     checked={value === true}
                     disabled={disabled}
