@@ -4953,7 +4953,9 @@ export async function sendTestNotificationHandler(
       )) as unknown as Array<{ id: string }>;
       const id = rows[0]?.id;
       if (!id) {
-        throw new Error('sendTestNotification: delivery insert returned no row');
+        throw new Error(
+          'sendTestNotification: delivery insert returned no row',
+        );
       }
       return id;
     };

@@ -92,7 +92,8 @@ async function makeWorld(opts: WorldOpts = {}): Promise<World> {
     values (${tenant.id}, 'appointment', 'Test Service', ${uniq('svc')}, 60, 1)
     returning id
   `;
-  const optedIn = (opts.marketingEmail ?? false) || (opts.marketingSms ?? false);
+  const optedIn =
+    (opts.marketingEmail ?? false) || (opts.marketingSms ?? false);
   const clientEmail = `${uniq('c')}@example.test`;
   const consentAt = optedIn ? new Date().toISOString() : null;
   const [client] = await sqlDirect<{ id: string }[]>`
@@ -142,9 +143,7 @@ async function inTx<T>(
   world: World,
   fn: (ctx: NotificationContext) => Promise<T>,
 ): Promise<T> {
-  return withPrivileged(async ({ db }) =>
-    fn({ tenantId: world.tenantId, db }),
-  );
+  return withPrivileged(async ({ db }) => fn({ tenantId: world.tenantId, db }));
 }
 
 async function dbNow(): Promise<string> {
@@ -343,8 +342,7 @@ describe('notifications (job-01, job-06..09)', () => {
           j.dedupe_key === `notify.send:${confirmed?.id}` &&
           // run_at within [before-5s, after]
           Temporal.Instant.from(j.run_at).epochNanoseconds >=
-            Temporal.Instant.from(before)
-              .subtract({ seconds: 5 })
+            Temporal.Instant.from(before).subtract({ seconds: 5 })
               .epochNanoseconds &&
           Temporal.Instant.from(j.run_at).epochNanoseconds <=
             Temporal.Instant.from(after).epochNanoseconds,
@@ -353,9 +351,9 @@ describe('notifications (job-01, job-06..09)', () => {
       const reminderJob = jobs.find(
         (j) => j.dedupe_key === `notify.send:${reminder?.id}`,
       );
-      const expectedReminder = Temporal.Instant.from(startAt)
-        .subtract({ hours: 24 })
-        .epochNanoseconds;
+      const expectedReminder = Temporal.Instant.from(startAt).subtract({
+        hours: 24,
+      }).epochNanoseconds;
       expect(
         Temporal.Instant.from(reminderJob?.run_at ?? '').epochNanoseconds,
       ).toBe(expectedReminder);
@@ -648,9 +646,9 @@ describe('notifications (job-01, job-06..09)', () => {
         (j) => j.dedupe_key === `notify.send:${smsDelivery.id}`,
       );
       expect(job?.payload.deferred).toBe(true);
-      expect(
-        Temporal.Instant.from(job?.run_at ?? '').epochNanoseconds,
-      ).toBe(Temporal.Instant.from(first.runAt ?? '').epochNanoseconds);
+      expect(Temporal.Instant.from(job?.run_at ?? '').epochNanoseconds).toBe(
+        Temporal.Instant.from(first.runAt ?? '').epochNanoseconds,
+      );
       const [row] = await sqlDirect<{ status: string }[]>`
         select status::text as status
           from public.notification_deliveries where id = ${smsDelivery.id}
