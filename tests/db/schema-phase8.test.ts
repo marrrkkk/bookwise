@@ -284,7 +284,11 @@ describe('phase 8 schema (0034/0035/0036)', () => {
 
   it('authenticated via withTenant cannot select jobs or outbox_events (42501, grants revoked)', async () => {
     const world = await makeWorld();
-    const ownerMemberId = await makeMember(world.tenantId, 'owner', ownerUserId);
+    const ownerMemberId = await makeMember(
+      world.tenantId,
+      'owner',
+      ownerUserId,
+    );
     try {
       await sqlDirect`
         insert into public.jobs (tenant_id, kind, dedupe_key)
@@ -584,8 +588,16 @@ describe('phase 8 schema (0034/0035/0036)', () => {
 
   it('notification_deliveries: dedupe unique 23505; owner (settings:*) can insert+see, staff sees none and insert 42501', async () => {
     const world = await makeWorld();
-    const ownerMemberId = await makeMember(world.tenantId, 'owner', ownerUserId);
-    const staffMemberId = await makeMember(world.tenantId, 'staff', staffUserId);
+    const ownerMemberId = await makeMember(
+      world.tenantId,
+      'owner',
+      ownerUserId,
+    );
+    const staffMemberId = await makeMember(
+      world.tenantId,
+      'staff',
+      staffUserId,
+    );
     try {
       const dedupeKey = `delivery-${uniqueSuffix()}`;
       await sqlDirect`
