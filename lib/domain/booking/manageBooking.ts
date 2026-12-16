@@ -24,6 +24,7 @@ import {
   PolicyViolationBookingError,
   type SlotAlternative,
 } from './errors';
+import { emitOutbox } from '@/lib/jobs/enqueue';
 import { loadPolicyVersionById, type PolicyRow } from './policy';
 
 // Manage operations (workflow §8, Ruling 4): hash-only tokens with
@@ -246,10 +247,9 @@ async function insertCancelAudit(
   `);
 }
 
-// shortcut: the outbox insert needs the privileged executor (0036
-// revokes authenticated entirely), so member-side withTenant callers
-// of cancelAppointment would 42501 here — today the only callers are
-// the privileged token path. Upgrade when P3's emitOutbox seam lands.
+// Member-side withTenant callers land this insert under the 0038
+// tenant-pinned INSERT grant on outbox_events; the privileged token
+// path bypasses RLS. Either way the event commits with the cancel.
 async function insertCancelledOutbox(
   ctx: BookingContext,
   appointmentId: string,
@@ -682,6 +682,20 @@ export async function rescheduleAppointment(
        set status = 'rescheduled', rescheduled_to_id = ${newAppointmentId}
      where id = ${old.id} and tenant_id = ${ctx.tenantId}
   `);
+
+  // Same transaction: notification + sync learn about the move from
+  // this event; a rolled-back move emits nothing.
+  await emitOutbox(ctx.db, {
+    tenantId: ctx.tenantId,
+    type: 'appointment.rescheduled',
+    aggregateId: newAppointmentId,
+    payload: {
+      appointmentId: newAppointmentId,
+      oldAppointmentId: old.id,
+      newAppointmentId,
+      movedBy: actorKind,
+    },
+  });
 
   bustAvailabilityCache(ctx.tenantId);
   return { outcome: 'rescheduled', newAppointmentId };

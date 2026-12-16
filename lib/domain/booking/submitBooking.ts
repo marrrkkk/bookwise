@@ -9,6 +9,7 @@ import { ensureClient, peekClient } from './clients';
 import type { BookingContext } from './context';
 import { asTenantContext } from './context';
 import { BookingError, pgErrorMessage, pgSqlState } from './errors';
+import { emitOutbox } from '@/lib/jobs/enqueue';
 import { resolvePolicy } from './policy';
 
 // The booking transaction (workflow §6.4, Ruling 3/6/9/11): idempotent
@@ -392,7 +393,25 @@ export async function submitBooking(
     `);
   }
 
-  // (12) Availability changed for this tenant+service.
+  // (12) Same transaction: appointment.created outbox event, so the
+  // confirmation notification / sync push can never be lost (or sent
+  // for a rolled-back booking). Idempotent replays returned above
+  // never reach here, so the event fires exactly once per booking.
+  await emitOutbox(ctx.db, {
+    tenantId: ctx.tenantId,
+    type: 'appointment.created',
+    aggregateId: appointmentId,
+    payload: {
+      appointmentId,
+      tenantId: ctx.tenantId,
+      clientId: client.id,
+      staffProfileId,
+      startAt: asserted.startAt,
+      source,
+    },
+  });
+
+  // (13) Availability changed for this tenant+service.
   bustAvailabilityCache(ctx.tenantId);
   return {
     outcome: 'confirmed',

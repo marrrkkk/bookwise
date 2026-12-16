@@ -312,6 +312,18 @@ export default [
     },
   },
   {
+    // Cron jobs webhook (privileged.ts sanctioned use 8, Phase 8 P3):
+    // the route enqueues sweep jobs on the privileged executor; the
+    // actual runner/dispatcher live in lib/jobs. This one exact file.
+    files: ['app/api/webhooks/jobs/route.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: privilegedDbImportPatterns },
+      ],
+    },
+  },
+  {
     // Money maths on *_minor/amount/price/total/cost values only inside
     // lib/domain/money (T6).
     files: [

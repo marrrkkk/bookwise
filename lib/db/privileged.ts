@@ -31,7 +31,16 @@ import { getDirectDb } from './client';
 //      this executor with the slug-/token-derived tenant id in every
 //      statement (guest actor). Tenant creation/invitation uses
 //      above stay in handlers.ts; this use is booking-only.
-// Never for tenant-scoped reads/writes — those go through withTenant.
+//   8. Job runner / outbox dispatcher / cron enqueue (Phase 8 P3):
+//      lib/jobs + app/api/webhooks/jobs/route.ts. jobs/outbox_events
+//      are cross-tenant queues (0036), so claiming, handler
+//      transactions and dispatch stamps run here with tenant_id
+//      pinned from the job/outbox row in every statement (global
+//      sweep jobs carry tenant_id null; their handlers pin per-row
+//      tenants from the rows they touch). Member INSERTs ride the
+//      caller's withTenant transaction under 0038 instead.
+// Never for ordinary tenant-scoped reads/writes — those go through
+// withTenant (uses 7-8 above are the pinned exceptions).
 // Keep call sites greppable: `grep -r withPrivileged lib`.
 export interface PrivilegedContext {
   db: Tx;

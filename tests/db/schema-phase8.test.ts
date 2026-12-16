@@ -282,35 +282,76 @@ describe('phase 8 schema (0034/0035/0036)', () => {
     expect(disabled).toEqual([]);
   });
 
-  it('authenticated via withTenant cannot select jobs or outbox_events (42501, grants revoked)', async () => {
+  it('0038: authenticated via withTenant cannot read jobs/outbox content (42501); id-only select returns own-tenant rows', async () => {
     const world = await makeWorld();
+    const otherWorld = await makeWorld();
     const ownerMemberId = await makeMember(
       world.tenantId,
       'owner',
       ownerUserId,
     );
     try {
-      await sqlDirect`
+      const [job] = await sqlDirect<{ id: string }[]>`
         insert into public.jobs (tenant_id, kind, dedupe_key)
         values (${world.tenantId}, 'test.kind', ${`job-${uniqueSuffix()}`})
+        returning id::text as id
+      `;
+      const [event] = await sqlDirect<{ id: string }[]>`
+        insert into public.outbox_events (tenant_id, type, payload)
+        values (${world.tenantId}, 'test.event', ${sqlDirect.json({})})
+        returning id::text as id
+      `;
+      if (!job || !event) {
+        throw new Error('job/outbox insert returned no row');
+      }
+      // A second tenant's rows must never surface through id selects.
+      await sqlDirect`
+        insert into public.jobs (tenant_id, kind, dedupe_key)
+        values (${otherWorld.tenantId}, 'test.kind', ${`job-${uniqueSuffix()}`})
       `;
       await sqlDirect`
         insert into public.outbox_events (tenant_id, type, payload)
-        values (${world.tenantId}, 'test.event', ${sqlDirect.json({})})
+        values (${otherWorld.tenantId}, 'test.event', ${sqlDirect.json({})})
       `;
 
+      // Row content stays privileged-only: no SELECT grant beyond id.
+      const contentColumn = { jobs: 'kind', outbox_events: 'type' } as const;
       for (const table of ['jobs', 'outbox_events'] as const) {
         const err = await capturePgError(() =>
           withTenant(ownerCtx(world.tenantId, ownerMemberId), async (ctx) => {
             await ctx.db.execute(sql`
-              select id from public.${sql.raw(table)} limit 1
+              select ${sql.raw(contentColumn[table])}
+                from public.${sql.raw(table)} limit 1
             `);
           }),
         );
-        expect(err.code, `${table} select`).toBe('42501');
+        expect(err.code, `${table} content select`).toBe('42501');
         expect(err.message).toContain('permission denied');
       }
+
+      // id-only select (the 0038 RETURNING grant) sees own tenant only.
+      const ownJobIds = await withTenant(
+        ownerCtx(world.tenantId, ownerMemberId),
+        async (ctx) => {
+          const rows = (await ctx.db.execute(sql`
+            select id::text as id from public.jobs
+          `)) as unknown as Array<{ id: string }>;
+          return rows.map((row) => row.id);
+        },
+      );
+      expect(ownJobIds).toEqual([job.id]);
+      const ownEventIds = await withTenant(
+        ownerCtx(world.tenantId, ownerMemberId),
+        async (ctx) => {
+          const rows = (await ctx.db.execute(sql`
+            select id::text as id from public.outbox_events
+          `)) as unknown as Array<{ id: string }>;
+          return rows.map((row) => row.id);
+        },
+      );
+      expect(ownEventIds).toEqual([event.id]);
     } finally {
+      await deleteWorld(otherWorld.tenantId);
       await deleteWorld(world.tenantId);
     }
   });

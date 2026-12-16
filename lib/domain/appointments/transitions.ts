@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
 import { bustAvailabilityCache } from '@/lib/domain/scheduling/availability';
 import { hasOutstandingRequiredForm } from '@/lib/domain/forms/submissions';
+import { emitOutbox } from '@/lib/jobs/enqueue';
 import { BookingError } from '../booking/errors';
 import type { TenantContext } from '../tenancy/context';
 import type { Role } from '../tenancy/permissions';
@@ -266,6 +267,34 @@ export async function transitionAppointment(
          and status <> 'cancelled'
     `);
   }
+  // Same transaction: lifecycle events feed notifications, policy
+  // fees (Phase 9) and sync. in_progress has no outbox event in the
+  // Phase 8 catalogue, so it emits nothing.
+  const eventType =
+    input.to === 'completed'
+      ? 'appointment.completed'
+      : input.to === 'no_show'
+        ? 'appointment.no_show'
+        : input.to === 'cancelled'
+          ? 'appointment.cancelled'
+          : input.to === 'confirmed'
+            ? 'appointment.confirmed'
+            : null;
+  if (eventType) {
+    await emitOutbox(ctx.db, {
+      tenantId: ctx.tenantId,
+      type: eventType,
+      aggregateId: input.appointmentId,
+      payload: {
+        appointmentId: input.appointmentId,
+        from: row.status,
+        to: input.to,
+        by: input.actor.kind,
+        ...(input.reason?.trim() ? { reason: input.reason } : {}),
+      },
+    });
+  }
+
   if (
     input.to === 'cancelled' ||
     input.to === 'completed' ||

@@ -1,0 +1,52 @@
+import type { Tx } from '@/lib/domain/tenancy/context';
+
+// Phase 8 job catalogue subset (07-jobs-and-notifications §4). Kinds are
+// text in the jobs table, so later phases register new handlers against
+// this runner without schema changes (payments.* lands Phase 9,
+// waitlist.*/reports.refresh Phase 10-12).
+export const JOB_KINDS = [
+  'hold.expire',
+  'appointment.expire_pending',
+  'appointment.auto_complete',
+  'notify.send',
+  'notify.schedule_appointment',
+  'sync.pull',
+  'sync.watch_renew',
+  'sync.push',
+] as const;
+
+export type JobKind = (typeof JOB_KINDS)[number];
+
+// One handler invocation: its own privileged transaction (db), the
+// tenant pinned from the job row (null for global sweeps, whose
+// handlers pin per-row tenants from the rows they touch), and the
+// attempt count before this run (0 on first delivery).
+export interface JobContext {
+  tenantId: string | null;
+  db: Tx;
+  jobId: string;
+  kind: JobKind;
+  payload: Record<string, unknown>;
+  attempt: number;
+}
+
+export type JobHandler = (ctx: JobContext) => Promise<void>;
+
+export interface NotifyScheduleAppointmentPayload {
+  appointmentId: string;
+  lifecycle?: 'created' | 'cancelled' | 'rescheduled';
+}
+
+export interface NotifySendPayload {
+  deliveryId?: string;
+  appointmentId?: string;
+}
+
+export interface SyncPullPayload {
+  connectionId?: string;
+}
+
+export interface SyncPushPayload {
+  appointmentId?: string;
+  connectionId?: string;
+}
