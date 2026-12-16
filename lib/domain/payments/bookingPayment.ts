@@ -10,7 +10,6 @@ import {
   submitBooking,
   type SubmitBookingPayload,
 } from '../booking/submitBooking';
-import { createStripePort } from '@/lib/integrations/stripe';
 import { mulBps } from '../money/round';
 import {
   ProviderUnavailableError,
@@ -495,7 +494,7 @@ export async function prepareChargeNow(
 export async function consumeChargeNowSession(
   ctx: BookingContext,
   sessionId: string,
-  stripe: StripePort = createStripePort(),
+  stripe: StripePort,
 ): Promise<{ appointmentId: string; alreadyConsumed: boolean }> {
   const session = await loadSessionForUpdate(ctx, sessionId);
   if (!session) {

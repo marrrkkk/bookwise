@@ -156,8 +156,8 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
           stripe,
         ),
       );
-      expect(started.accountId).toBe('acct_fake_1');
-      expect(started.url).toContain('acct_fake_1');
+      expect(started.accountId).toMatch(/^acct_fake_/);
+      expect(started.url).toContain(started.accountId);
 
       const created = stripe.callsFor('createExpressAccount');
       expect(created).toHaveLength(1);
@@ -170,7 +170,7 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
       );
 
       const row = await connectRow(world);
-      expect(row.stripe_account_id).toBe('acct_fake_1');
+      expect(row.stripe_account_id).toBe(started.accountId);
       expect(row.charges_enabled).toBe(false);
 
       const again = await withTenant(ownerCtx(world), (ctx) =>
@@ -185,7 +185,7 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
           stripe,
         ),
       );
-      expect(again.accountId).toBe('acct_fake_1');
+      expect(again.accountId).toBe(started.accountId);
       expect(stripe.callsFor('createExpressAccount')).toHaveLength(1);
       expect(stripe.callsFor('createAccountLink')).toHaveLength(2);
     },
@@ -401,7 +401,7 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
         paymentMethodId: 'pm_card_declined',
         metadata: { tenant_id: 'tenant-1' },
       });
-      expect(declined.id).toBe('pi_fake_1');
+      expect(declined.id).toMatch(/^pi_fake_/);
       expect(declined.status).toBe('requires_payment_method');
       stripe.markIntentSucceeded(declined.id);
       const retrieved = await stripe.retrievePaymentIntent(declined.id);

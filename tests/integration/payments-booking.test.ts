@@ -466,22 +466,22 @@ describe('B9 charge_now: pay-first session → consume → confirmed + payment r
       if (data.outcome !== 'payment_required') {
         throw new Error(`expected payment_required, got ${data.outcome}`);
       }
-      expect(data.clientSecret).toBe('pi_fake_1_secret_fake');
-      expect(data.paymentIntentId).toBe('pi_fake_1');
+      expect(data.paymentIntentId).toMatch(/^pi_fake_/);
+      expect(data.clientSecret).toBe(`${data.paymentIntentId}_secret_fake`);
       expect(data.amountMinor).toBe(2000);
       expect(data.currency).toBe('USD');
       expect(stripe.callsFor('createPaymentIntent')).toHaveLength(1);
 
       const session = await sessionRow(world, data.sessionId);
       expect(session?.status).toBe('awaiting_payment');
-      expect(session?.provider_payment_intent_id).toBe('pi_fake_1');
+      expect(session?.provider_payment_intent_id).toBe(data.paymentIntentId);
       expect(session?.kind).toBe('deposit');
       expect(await holdCount(world, raw.sessionKey as string)).toBe(1);
       // ck_payments__target: no payments row can exist pre-booking.
       expect(await countRows('appointments', world)).toBe(0);
       expect(await countRows('payments', world)).toBe(0);
 
-      stripe.markIntentSucceeded('pi_fake_1');
+      stripe.markIntentSucceeded(data.paymentIntentId);
       const consumed = await consume(world, data.sessionId, stripe);
       expect(consumed.alreadyConsumed).toBe(false);
       expect(consumed.appointmentId).toBeTruthy();
@@ -513,7 +513,7 @@ describe('B9 charge_now: pay-first session → consume → confirmed + payment r
       expect(payment?.kind).toBe('deposit');
       expect(payment?.status).toBe('succeeded');
       expect(Number(payment?.amount_minor)).toBe(2000);
-      expect(payment?.provider_payment_intent_id).toBe('pi_fake_1');
+      expect(payment?.provider_payment_intent_id).toBe(data.paymentIntentId);
       expect(payment?.appointment_id).toBe(consumed.appointmentId);
       expect(await holdCount(world, raw.sessionKey as string)).toBe(0);
 
@@ -576,7 +576,7 @@ describe('B9 charge_now: pay-first session → consume → confirmed + payment r
            set expires_at = now() - interval '1 minute'
          where id = ${sessionId}
       `;
-      stripe.markIntentSucceeded('pi_fake_1');
+      stripe.markIntentSucceeded(result.data.paymentIntentId);
 
       let caught: unknown;
       await withPrivileged(async ({ db }) => {
@@ -616,9 +616,9 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
       if (data.outcome !== 'save_card_pending') {
         throw new Error(`expected save_card_pending, got ${data.outcome}`);
       }
-      expect(data.clientSecret).toBe('seti_fake_1_secret_fake');
-      expect(data.setupIntentId).toBe('seti_fake_1');
-      expect(data.customerId).toBe('cus_fake_1');
+      expect(data.setupIntentId).toMatch(/^seti_fake_/);
+      expect(data.clientSecret).toBe(`${data.setupIntentId}_secret_fake`);
+      expect(data.customerId).toMatch(/^cus_fake_/);
       expect(data.manageToken).toBeTruthy();
       expect(stripe.callsFor('createPaymentIntent')).toHaveLength(0);
       expect(stripe.callsFor('createSetupIntent')).toHaveLength(1);
@@ -648,9 +648,9 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
         select stripe_customer_id from public.clients
          where tenant_id = ${world.tenantId} limit 1
       `;
-      expect(client?.stripe_customer_id).toBe('cus_fake_1');
+      expect(client?.stripe_customer_id).toBe(data.customerId);
 
-      stripe.markSetupSucceeded('seti_fake_1');
+      stripe.markSetupSucceeded(data.setupIntentId);
       const apply = () =>
         withPrivileged(({ db }) =>
           applySetupSucceeded(
@@ -658,7 +658,7 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
             {
               appointmentId: data.appointmentId,
               customerId: data.customerId,
-              paymentMethodId: 'pm_fake_1',
+              paymentMethodId: 'pm_card_4242',
               brand: 'visa',
               last4: '4242',
               expMonth: 12,
@@ -686,7 +686,7 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
           from public.saved_payment_methods where tenant_id = ${world.tenantId}
       `;
       expect(saved).toHaveLength(1);
-      expect(saved[0]?.provider_payment_method_id).toBe('pm_fake_1');
+      expect(saved[0]?.provider_payment_method_id).toBe('pm_card_4242');
       expect(saved[0]?.brand).toBe('visa');
       expect(saved[0]?.last4).toBe('4242');
       expect(saved[0]?.is_default).toBe(true);
@@ -768,7 +768,7 @@ describe('B11 declined charge_now: no booking, slot held then bookable, retry re
         throw new Error('expected payment_required outcome');
       }
       const sessionId = first.data.sessionId;
-      stripe.markIntentFailed('pi_fake_1');
+      stripe.markIntentFailed(first.data.paymentIntentId);
 
       let caught: unknown;
       try {
@@ -800,12 +800,12 @@ describe('B11 declined charge_now: no booking, slot held then bookable, retry re
         throw new Error('expected payment_required on retry');
       }
       expect(retry.data.sessionId).toBe(sessionId);
-      expect(retry.data.paymentIntentId).toBe('pi_fake_2');
+      expect(retry.data.paymentIntentId).not.toBe(first.data.paymentIntentId);
       expect((await sessionRow(world, sessionId))?.provider_payment_intent_id).toBe(
-        'pi_fake_2',
+        retry.data.paymentIntentId,
       );
 
-      stripe.markIntentSucceeded('pi_fake_2');
+      stripe.markIntentSucceeded(retry.data.paymentIntentId);
       const consumed = await consume(world, sessionId, stripe);
       expect(consumed.alreadyConsumed).toBe(false);
       expect(await countRows('appointments', world)).toBe(1);
