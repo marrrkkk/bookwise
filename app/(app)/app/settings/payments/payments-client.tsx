@@ -106,14 +106,14 @@ export function PaymentsClient({ state }: { state: ConnectState }) {
         ) : null}
         <p className="text-sm text-text-secondary">
           Not connected yet. Connect a Stripe account so clients can pay
-          deposits and fees by card. You&apos;ll finish setup on
-          Stripe&apos;s secure site, and Bookwise never touches your
-          money — every charge goes straight to your Stripe account.
+          deposits and fees by card. You&apos;ll finish setup on Stripe&apos;s
+          secure site, and Bookwise never touches your money — every charge goes
+          straight to your Stripe account.
         </p>
         <p className="text-sm text-text-secondary">
-          Until Stripe enables charges, bookings that need a deposit or a
-          saved card are turned off with an explanation. Cash and manual
-          payments always work.
+          Until Stripe enables charges, bookings that need a deposit or a saved
+          card are turned off with an explanation. Cash and manual payments
+          always work.
         </p>
         <div>
           <Button
@@ -142,10 +142,9 @@ export function PaymentsClient({ state }: { state: ConnectState }) {
             Stripe needs a few more details before card payments can start
           </p>
           <p className="text-sm text-text-secondary">
-            Until Stripe finishes verifying your account, card payments
-            are unavailable — bookings that need a deposit or a saved
-            card can&apos;t be completed. Cash and manual payments still
-            work.
+            Until Stripe finishes verifying your account, card payments are
+            unavailable — bookings that need a deposit or a saved card
+            can&apos;t be completed. Cash and manual payments still work.
           </p>
         </div>
         {requirementsBlock}
@@ -187,17 +186,13 @@ export function PaymentsClient({ state }: { state: ConnectState }) {
         )}
       </div>
       <p className="text-sm text-text-secondary">
-        Clients can pay deposits, prepayments and fees by card. Payouts
-        go straight from Stripe to your bank account.
+        Clients can pay deposits, prepayments and fees by card. Payouts go
+        straight from Stripe to your bank account.
       </p>
       {requirementsBlock}
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm">
-          <a
-            href={STRIPE_DASHBOARD_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a href={STRIPE_DASHBOARD_URL} target="_blank" rel="noreferrer">
             Open Stripe dashboard
           </a>
         </Button>

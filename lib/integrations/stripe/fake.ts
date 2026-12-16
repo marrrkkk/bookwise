@@ -298,9 +298,7 @@ export class FakeStripePort implements StripePort {
     return { refundId, status: 'succeeded' };
   }
 
-  async retrievePaymentIntent(
-    id: string,
-  ): Promise<
+  async retrievePaymentIntent(id: string): Promise<
     PaymentIntentResult & {
       paymentMethodId: string | null;
       brand: string | null;

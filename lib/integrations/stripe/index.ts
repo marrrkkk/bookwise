@@ -27,9 +27,7 @@ export type { FakeStripeCall, FakeStripeMethod } from './fake';
 
 type EnvLike = Record<string, string | undefined>;
 
-export function createStripePort(
-  env: EnvLike = process.env,
-): StripePort {
+export function createStripePort(env: EnvLike = process.env): StripePort {
   if (env.STRIPE_FAKE === '1') {
     return new FakeStripePort();
   }

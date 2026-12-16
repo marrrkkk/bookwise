@@ -148,7 +148,8 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
         startConnectOnboarding(
           ctx,
           {
-            returnUrl: 'https://app.example.test/app/settings/payments?return=1',
+            returnUrl:
+              'https://app.example.test/app/settings/payments?return=1',
             refreshUrl:
               'https://app.example.test/app/settings/payments?refresh=1',
           },
@@ -176,7 +177,8 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
         startConnectOnboarding(
           ctx,
           {
-            returnUrl: 'https://app.example.test/app/settings/payments?return=1',
+            returnUrl:
+              'https://app.example.test/app/settings/payments?return=1',
             refreshUrl:
               'https://app.example.test/app/settings/payments?refresh=1',
           },
@@ -198,7 +200,10 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
       const { accountId } = await withTenant(ownerCtx(world), (ctx) =>
         startConnectOnboarding(
           ctx,
-          { returnUrl: 'https://app.example.test/return', refreshUrl: 'https://app.example.test/refresh' },
+          {
+            returnUrl: 'https://app.example.test/return',
+            refreshUrl: 'https://app.example.test/refresh',
+          },
           stripe,
         ),
       );
@@ -237,7 +242,10 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
       const { accountId } = await withTenant(ownerCtx(world), (ctx) =>
         startConnectOnboarding(
           ctx,
-          { returnUrl: 'https://app.example.test/return', refreshUrl: 'https://app.example.test/refresh' },
+          {
+            returnUrl: 'https://app.example.test/return',
+            refreshUrl: 'https://app.example.test/refresh',
+          },
           stripe,
         ),
       );
@@ -291,7 +299,10 @@ describe('Stripe Connect onboarding + state (M3, pay-05)', () => {
       const { accountId } = await withTenant(ownerCtx(world), (ctx) =>
         startConnectOnboarding(
           ctx,
-          { returnUrl: 'https://app.example.test/return', refreshUrl: 'https://app.example.test/refresh' },
+          {
+            returnUrl: 'https://app.example.test/return',
+            refreshUrl: 'https://app.example.test/refresh',
+          },
           stripe,
         ),
       );

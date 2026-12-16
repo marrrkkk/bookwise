@@ -138,10 +138,7 @@ export async function startConnectOnboarding(
   let accountId = row.stripe_account_id;
   if (!accountId) {
     const email =
-      input.actorEmail?.trim() ||
-      row.email ||
-      (await memberEmail(ctx)) ||
-      '';
+      input.actorEmail?.trim() || row.email || (await memberEmail(ctx)) || '';
     const created = await stripe.createExpressAccount({
       tenantId: ctx.tenantId,
       country: await countryForTenant(ctx, row),

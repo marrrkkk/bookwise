@@ -24,12 +24,7 @@ export default async function PaymentsSettingsPage() {
 
   const result = await getConnectStateHandler({});
   if (!result.ok) {
-    return (
-      <EmptyState
-        title="Payments unavailable"
-        message={result.message}
-      />
-    );
+    return <EmptyState title="Payments unavailable" message={result.message} />;
   }
 
   return (

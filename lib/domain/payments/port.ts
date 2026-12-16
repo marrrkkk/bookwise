@@ -70,9 +70,7 @@ export interface StripePort {
     amountMinor: number;
     metadata?: Record<string, string>;
   }): Promise<{ refundId: string; status: string }>;
-  retrievePaymentIntent(
-    id: string,
-  ): Promise<
+  retrievePaymentIntent(id: string): Promise<
     PaymentIntentResult & {
       paymentMethodId: string | null;
       brand: string | null;
