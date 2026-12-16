@@ -163,8 +163,17 @@ async function captureError(
   try {
     await run();
   } catch (error) {
-    const err = error as { code?: string; message?: string };
-    return { code: err.code, message: err.message ?? String(error) };
+    // Drizzle wraps PG errors (possibly nested): walk the cause chain.
+    let cur: unknown = error;
+    for (let hop = 0; hop < 5 && cur; hop += 1) {
+      const err = cur as { code?: string; message?: string; cause?: unknown };
+      if (err.code) {
+        return { code: err.code, message: err.message ?? String(error) };
+      }
+      cur = err.cause;
+    }
+    const err = error as { message?: string };
+    return { code: undefined, message: err.message ?? String(error) };
   }
   throw new Error('expected the statement to fail, but it succeeded');
 }
