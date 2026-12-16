@@ -93,13 +93,16 @@ describe('isPublicAuthPath (M4: DB resolution skipped)', () => {
       '/verify-email',
       '/invite/abc123',
       '/auth/callback',
+      '/me',
+      '/me/bluebell-salon',
+      '/me/bluebell-salon/auth/callback',
     ]) {
       expect(isPublicAuthPath(pathname), pathname).toBe(true);
     }
   });
 
   it('does not classify app or lookalike paths as public', () => {
-    for (const pathname of ['/app', '/login-evil', '/', '/invite', '/auth']) {
+    for (const pathname of ['/app', '/login-evil', '/', '/invite', '/auth', '/me-evil', '/melody']) {
       expect(isPublicAuthPath(pathname), pathname).toBe(false);
     }
   });

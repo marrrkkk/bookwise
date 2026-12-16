@@ -47,6 +47,12 @@ import { getDirectDb } from './client';
 //      own-or-all asserted) — the updateProfileHandler pattern.
 //      Webhook token lookups (/api/webhooks/*calendar*) ride it too,
 //      pinned by the channel_id / clientState match.
+//   10. /me client portal claim + appointment writes (Phase 8 P6):
+//      magic-link claim by verified email (lib/domain/me/portal.ts)
+//      and session-ownership-checked cancel/reschedule, where the
+//      ownership assert (appointment.client_id in the user's linked
+//      clients) runs inside the same transaction before any domain
+//      write. Portal reads ride withTenant client-actor instead.
 // Never for ordinary tenant-scoped reads/writes — those go through
 // withTenant (uses 7-8 above are the pinned exceptions).
 // Keep call sites greppable: `grep -r withPrivileged lib`.

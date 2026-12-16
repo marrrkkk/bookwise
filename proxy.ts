@@ -93,7 +93,14 @@ export function isPublicAuthPath(pathname: string): boolean {
   return (
     (PUBLIC_AUTH_PATHS as readonly string[]).includes(pathname) ||
     pathname.startsWith('/invite/') ||
-    pathname.startsWith('/auth/')
+    pathname.startsWith('/auth/') ||
+    // Phase 8 P6: the /me client portal is tenant-scoped by its slug
+    // segment, not by membership — DB tenant resolution is skipped
+    // exactly like the public auth screens, while the verified-user
+    // x-user-id header above still identifies the session (N1) so
+    // the /me handlers can claim/link by the verified email.
+    pathname === '/me' ||
+    pathname.startsWith('/me/')
   );
 }
 

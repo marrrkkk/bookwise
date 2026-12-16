@@ -24,6 +24,12 @@ export default async function SettingsSegmentLayout({
     ctx.role !== null && can(ctx.role, 'settings:read')
       ? [{ label: 'Notifications', href: '/app/settings/notifications' }]
       : [];
+  // Policies (Phase 8 S14): same settings:read visibility as
+  // Notifications; writes live in the page (settings:write).
+  const policiesItem =
+    ctx.role !== null && can(ctx.role, 'settings:read')
+      ? [{ label: 'Policies', href: '/app/settings/policies' }]
+      : [];
   // Calendar integrations (Phase 8): anyone who may manage a
   // connection (own calendar or all) sees the entry.
   const integrationsItem =
@@ -39,11 +45,13 @@ export default async function SettingsSegmentLayout({
         { label: 'Booking', href: '/app/settings/booking' },
         { label: 'Team roles', href: '/app/settings/team/roles' },
         { label: 'Forms', href: '/app/settings/forms' },
+        ...policiesItem,
         ...notificationsItem,
         ...integrationsItem,
         { label: 'Account', href: '/app/settings/account' },
       ]
     : [
+        ...policiesItem,
         ...notificationsItem,
         ...integrationsItem,
         { label: 'Account', href: '/app/settings/account' },
