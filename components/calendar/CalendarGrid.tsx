@@ -448,26 +448,27 @@ export function CalendarGrid(props: CalendarGridProps) {
       aria-label={ariaLabel}
       className="relative flex-1 overflow-auto"
     >
-      <div className="flex min-w-full border-b border-border-subtle">
-        <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface" />
+      <div role="row" className="flex min-w-full border-b border-border-subtle">
+        <div role="presentation" className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface" />
         {columns.map((column) => (
           <div
             key={column.id}
+            role="columnheader"
             className="sticky top-0 z-10 min-w-36 flex-1 border-r border-border-subtle bg-bg-surface px-2 py-1.5 text-center text-sm font-medium text-text-primary"
           >
             <span className="block truncate">{column.label}</span>
           </div>
         ))}
       </div>
-      <div className="relative flex min-w-full" style={{ height: totalHeight }}>
-        <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface">
+      <div role="row" className="relative flex min-w-full" style={{ height: totalHeight }}>
+        <div role="rowheader" className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface">
           {hours.map((hour) => (
             <div
               key={hour}
               style={{ height: hourHeight }}
               className="relative border-t border-cal-grid-line text-right"
             >
-              <span className="absolute top-0 right-2 text-xs text-text-tertiary">
+              <span className="absolute top-0 right-2 text-xs text-text-secondary">
                 {hourLabel(hour)}
               </span>
               {showNowIn(date) && nowTop !== null
@@ -495,6 +496,7 @@ export function CalendarGrid(props: CalendarGridProps) {
           return (
             <div
               key={column.id}
+              role="gridcell"
               data-column-id={column.id}
               className="relative min-w-36 flex-1 touch-none border-r border-border-subtle"
               onPointerDown={(event) => handleEmptyPointerDown(event, column)}
@@ -566,7 +568,6 @@ export function CalendarGrid(props: CalendarGridProps) {
                     data-appointment-id={appointment.id}
                     role="button"
                     tabIndex={0}
-                    aria-label={ariaText}
                     title={ariaText}
                     className={cn(
                       'absolute inset-x-1 cursor-grab touch-none overflow-hidden rounded-sm border border-border-default bg-cal-appointment-fill text-left text-sm text-text-primary',
@@ -606,6 +607,7 @@ export function CalendarGrid(props: CalendarGridProps) {
                       }
                     }}
                   >
+                    <span className="sr-only">{ariaText}</span>
                     {blockContent(appointment, heightPx)}
                     {isConflict && conflictPreview ? (
                       <span className="block truncate px-1.5 text-xs font-medium text-danger-text">

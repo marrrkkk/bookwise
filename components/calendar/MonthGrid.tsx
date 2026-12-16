@@ -67,7 +67,7 @@ export function MonthGrid({
         aria-label={`Calendar for ${monthLabel(anchorDate)}`}
         className="overflow-hidden rounded-md border border-border-subtle bg-bg-surface"
       >
-        <div className="grid grid-cols-7 border-b border-border-subtle">
+        <div role="row" className="grid grid-cols-7 border-b border-border-subtle">
           {WEEKDAY_SHORT.map((day) => (
             <div
               key={day}
@@ -78,8 +78,10 @@ export function MonthGrid({
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-7">
-          {cells.map((plainDate) => {
+        <div>
+          {Array.from({ length: 6 }, (_, week) => (
+            <div key={week} role="row" className="grid grid-cols-7">
+              {cells.slice(week * 7, week * 7 + 7).map((plainDate) => {
             const items = byDate.get(plainDate) ?? [];
             const shown = items.slice(0, maxChips);
             const extra = items.length - shown.length;
@@ -90,13 +92,15 @@ export function MonthGrid({
                 data-testid="month-day"
                 data-date={plainDate}
                 role="gridcell"
-                aria-label={`${plainDate}, ${items.length} appointments`}
                 className={cn(
                   'flex min-h-24 flex-col gap-0.5 border-r border-b border-border-subtle p-1.5',
                   !inMonth(plainDate) && 'bg-bg-subtle text-text-tertiary',
                   plainDate === todayPlainDate && 'bg-bg-selected',
                 )}
               >
+                <span className="sr-only">
+                  {plainDate}, {items.length} appointments
+                </span>
                 <button
                   type="button"
                   onClick={() => onDayOpen(plainDate)}
@@ -138,7 +142,9 @@ export function MonthGrid({
                 ) : null}
               </div>
             );
-          })}
+              })}
+            </div>
+          ))}
         </div>
       </div>
     </div>

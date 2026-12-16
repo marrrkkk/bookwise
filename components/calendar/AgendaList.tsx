@@ -68,7 +68,6 @@ export function AgendaList({
                     type="button"
                     data-testid="appointment-block"
                     data-appointment-id={appointment.id}
-                    aria-label={ariaText}
                     onClick={() => onBlockOpen(appointment.id)}
                     className={cn(
                       'flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-bg-hover',
@@ -77,6 +76,7 @@ export function AgendaList({
                       focusRing,
                     )}
                   >
+                    <span className="sr-only">{ariaText}</span>
                     <span className="shrink-0 text-sm font-numeric text-text-secondary">
                       {timeRangeLabel(
                         appointment.startAt,
