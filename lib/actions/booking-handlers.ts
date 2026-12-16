@@ -1043,9 +1043,7 @@ export interface GetFormByTokenData {
     description: string | null;
     isRequired: boolean;
     existingSubmissionId: string | null;
-    fields: Awaited<
-      ReturnType<typeof getFormWithFields>
-    >['fields'];
+    fields: Awaited<ReturnType<typeof getFormWithFields>>['fields'];
   } | null;
   appointment: {
     id: string;

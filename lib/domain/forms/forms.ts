@@ -123,7 +123,10 @@ function toOptions(value: unknown): FormFieldOption[] {
   for (const item of parsed) {
     if (item && typeof item === 'object') {
       const record = item as { value?: unknown; label?: unknown };
-      if (typeof record.value === 'string' && typeof record.label === 'string') {
+      if (
+        typeof record.value === 'string' &&
+        typeof record.label === 'string'
+      ) {
         options.push({ value: record.value, label: record.label });
       }
     }
@@ -381,10 +384,7 @@ function normalizeValidation(
         (hasMax && max === undefined) ||
         (min !== undefined && max !== undefined && min > max)
       ) {
-        throw new BookingError(
-          'VALIDATION',
-          'One field has an invalid range.',
-        );
+        throw new BookingError('VALIDATION', 'One field has an invalid range.');
       }
       if (min !== undefined) validation.min = min;
       if (max !== undefined) validation.max = max;
@@ -393,10 +393,7 @@ function normalizeValidation(
   return Object.keys(validation).length > 0 ? validation : null;
 }
 
-function normalizeField(
-  field: FormFieldInput,
-  index: number,
-): NormalizedField {
+function normalizeField(field: FormFieldInput, index: number): NormalizedField {
   if (!(FORM_FIELD_TYPES as readonly string[]).includes(field.type)) {
     throw new BookingError('VALIDATION', 'Each field needs a valid type.');
   }
@@ -428,7 +425,12 @@ function normalizeField(
     for (const option of field.options) {
       const value = option.value.trim();
       const optionLabel = option.label.trim();
-      if (!value || value.length > 200 || !optionLabel || optionLabel.length > 200) {
+      if (
+        !value ||
+        value.length > 200 ||
+        !optionLabel ||
+        optionLabel.length > 200
+      ) {
         throw new BookingError(
           'VALIDATION',
           'Each option needs a value and a label.',
@@ -540,10 +542,7 @@ export async function attachIntakeForm(
      limit 1
   `)) as unknown as Array<{ id: string }>;
   if (!serviceRows[0]) {
-    throw new BookingError(
-      'NOT_FOUND',
-      'Service not found in this workspace.',
-    );
+    throw new BookingError('NOT_FOUND', 'Service not found in this workspace.');
   }
   if (input.formId !== null) {
     const formRows = (await ctx.db.execute(sql`

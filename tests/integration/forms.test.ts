@@ -74,7 +74,13 @@ interface BookableWorld extends Workspace {
 
 interface FormWorld extends BookableWorld {
   formId: string;
-  fieldIds: { name: string; allergies: string; hear: string; age: string; consent: string };
+  fieldIds: {
+    name: string;
+    allergies: string;
+    hear: string;
+    age: string;
+    consent: string;
+  };
   appointmentId: string;
   clientId: string;
   token: string;
@@ -227,8 +233,20 @@ async function setupBookable(): Promise<BookableWorld> {
 }
 
 const FORM_FIELDS: FormFieldInput[] = [
-  { type: 'text', label: 'Full name', isRequired: true, isSensitive: false, position: 0 },
-  { type: 'textarea', label: 'Allergies or conditions', isRequired: true, isSensitive: true, position: 1 },
+  {
+    type: 'text',
+    label: 'Full name',
+    isRequired: true,
+    isSensitive: false,
+    position: 0,
+  },
+  {
+    type: 'textarea',
+    label: 'Allergies or conditions',
+    isRequired: true,
+    isSensitive: true,
+    position: 1,
+  },
   {
     type: 'select',
     label: 'How did you hear about us?',
@@ -248,7 +266,13 @@ const FORM_FIELDS: FormFieldInput[] = [
     validation: { min: 0, max: 120 },
     position: 3,
   },
-  { type: 'consent', label: 'I agree to treatment', isRequired: true, isSensitive: false, position: 4 },
+  {
+    type: 'consent',
+    label: 'I agree to treatment',
+    isRequired: true,
+    isSensitive: false,
+    position: 4,
+  },
 ];
 
 async function bookSoon(
@@ -270,7 +294,10 @@ async function bookSoon(
         startAt: row.start_at,
         firstName: 'Casey',
         email: `${uniq('forms-client')}@example.test`,
-        phone: `+1${randomUUID().replace(/[^0-9]/g, '').padEnd(10, '7').slice(0, 10)}`,
+        phone: `+1${randomUUID()
+          .replace(/[^0-9]/g, '')
+          .padEnd(10, '7')
+          .slice(0, 10)}`,
         idempotencyKey: randomUUID(),
       },
     ),
@@ -445,7 +472,10 @@ describe('C7: check-in blocked by outstanding required form', () => {
         {},
         {
           token: world.token,
-          answers: { ...goodAnswers(world), [world.fieldIds.hear]: 'carrier-pigeon' },
+          answers: {
+            ...goodAnswers(world),
+            [world.fieldIds.hear]: 'carrier-pigeon',
+          },
         },
       );
       expect(bad.ok).toBe(false);
@@ -485,7 +515,12 @@ describe('C7: check-in blocked by outstanding required form', () => {
         {
           formId: world.formId,
           fields: [
-            { type: 'text', label: 'Only field', isRequired: false, isSensitive: false },
+            {
+              type: 'text',
+              label: 'Only field',
+              isRequired: false,
+              isSensitive: false,
+            },
           ],
         },
       );
@@ -542,11 +577,11 @@ describe('C7: check-in blocked by outstanding required form', () => {
       expect(outstanding).toBe(true);
 
       const transitions = await withOwner(world, async (ctx) =>
-        getAvailableTransitions(
-          ctx,
-          inserted.id,
-          { kind: 'member', memberId: world.ownerMemberId, role: 'owner' },
-        ),
+        getAvailableTransitions(ctx, inserted.id, {
+          kind: 'member',
+          memberId: world.ownerMemberId,
+          role: 'owner',
+        }),
       );
       expect(transitions.map((t) => t.to)).not.toContain('in_progress');
     },
@@ -569,7 +604,9 @@ describe('C6: sensitive answer encryption, masking, audited reveal', () => {
 
       // Raw storage: sensitive value is ciphertext, never plaintext;
       // the non-sensitive name stays readable.
-      const [stored] = await sqlDirect<Array<{ answers: string; encrypted: boolean }>>`
+      const [stored] = await sqlDirect<
+        Array<{ answers: string; encrypted: boolean }>
+      >`
         select answers::text as answers, encrypted
           from public.form_submissions where id = ${submissionId}
       `;
@@ -609,7 +646,9 @@ describe('C6: sensitive answer encryption, masking, audited reveal', () => {
       expect(revealed.data.value).toBe(world.secret);
       const afterCount = await auditRevealCount(world.tenantId);
       expect(afterCount).toBe(before + 1);
-      const [audit] = await sqlDirect<Array<{ metadata: string; actor_member_id: string }>>`
+      const [audit] = await sqlDirect<
+        Array<{ metadata: string; actor_member_id: string }>
+      >`
         select metadata::text as metadata, actor_member_id::text as actor_member_id
           from public.audit_log
          where tenant_id = ${world.tenantId} and action = 'form.reveal'

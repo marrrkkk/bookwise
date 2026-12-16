@@ -126,8 +126,7 @@ export function validateAndNormalizeAnswers(
 
   for (const field of fields) {
     const raw = answersInput[field.id];
-    const required =
-      field.type === 'consent' ? true : field.isRequired;
+    const required = field.type === 'consent' ? true : field.isRequired;
     const fail = (message: string) => {
       if (!Object.hasOwn(fieldErrors, field.id)) {
         fieldErrors[field.id] = message;
@@ -206,7 +205,10 @@ export function validateAndNormalizeAnswers(
           if (required) fail(REQUIRED_MESSAGE);
           break;
         }
-        if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+        if (
+          typeof raw !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())
+        ) {
           fail('Enter a date as YYYY-MM-DD');
           break;
         }
@@ -397,9 +399,7 @@ export async function submitFormAnswers(
     }
     const value = values[field.id];
     stored[field.id] = {
-      value: field.isSensitive
-        ? encryptAnswer(encodeSensitive(value))
-        : value,
+      value: field.isSensitive ? encryptAnswer(encodeSensitive(value)) : value,
     };
   }
   const encrypted = form.fields.some((field) => field.isSensitive);
@@ -450,7 +450,9 @@ function parseStoredAnswers(
     return {};
   }
   const out: Record<string, { value: unknown }> = {};
-  for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
+  for (const [key, entry] of Object.entries(
+    parsed as Record<string, unknown>,
+  )) {
     if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
       out[key] = { value: (entry as { value?: unknown }).value ?? null };
     }
@@ -530,10 +532,7 @@ export async function revealSubmissionAnswer(
   const form = await getFormWithFields(ctx, row.form_id);
   const field = form.fields.find((candidate) => candidate.id === input.fieldId);
   if (!field) {
-    throw new BookingError(
-      'NOT_FOUND',
-      'Field not found on this form.',
-    );
+    throw new BookingError('NOT_FOUND', 'Field not found on this form.');
   }
   if (!field.isSensitive) {
     throw new BookingError('CONFLICT', 'This answer is not sensitive.');

@@ -2,7 +2,10 @@
 // pure validateAnswers/validateAndNormalizeAnswers matrix — required,
 // ranges, options, consent, pattern, unknown fields. No DB.
 import { describe, expect, it } from 'vitest';
-import type { FormFieldRecord, FormFieldType } from '../../lib/domain/forms/forms';
+import type {
+  FormFieldRecord,
+  FormFieldType,
+} from '../../lib/domain/forms/forms';
 import {
   validateAndNormalizeAnswers,
   validateAnswers,
@@ -61,7 +64,9 @@ describe('text/textarea', () => {
       type: 'text',
       validation: { maxLength: 3 },
     });
-    expect(validateAnswers([capped], { [capped.id]: 'abcd' })[capped.id]).toBeTruthy();
+    expect(
+      validateAnswers([capped], { [capped.id]: 'abcd' })[capped.id],
+    ).toBeTruthy();
     expect(validateAnswers([capped], { [capped.id]: 'abc' })).toEqual({});
 
     const text = field({ type: 'text' });
@@ -69,9 +74,9 @@ describe('text/textarea', () => {
       validateAnswers([text], { [text.id]: 'x'.repeat(2001) })[text.id],
     ).toBeTruthy();
     const area = field({ type: 'textarea' });
-    expect(
-      validateAnswers([area], { [area.id]: 'x'.repeat(2001) }),
-    ).toEqual({});
+    expect(validateAnswers([area], { [area.id]: 'x'.repeat(2001) })).toEqual(
+      {},
+    );
     expect(
       validateAnswers([area], { [area.id]: 'x'.repeat(10001) })[area.id],
     ).toBeTruthy();
@@ -158,7 +163,9 @@ describe('select / multiselect', () => {
   it('select requires a listed option value', () => {
     const f = selectField();
     expect(validateAnswers([f], { [f.id]: 'friend' })).toEqual({});
-    expect(validateAnswers([f], { [f.id]: 'carrier-pigeon' })[f.id]).toBeTruthy();
+    expect(
+      validateAnswers([f], { [f.id]: 'carrier-pigeon' })[f.id],
+    ).toBeTruthy();
     expect(validateAnswers([f], { [f.id]: 42 })[f.id]).toBeTruthy();
   });
 

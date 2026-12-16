@@ -4388,8 +4388,14 @@ const formFieldOptionInput = z.object({
 
 const formFieldValidationInput = z
   .object({
-    min: z.union([z.number(), z.string().trim().max(32)]).nullable().optional(),
-    max: z.union([z.number(), z.string().trim().max(32)]).nullable().optional(),
+    min: z
+      .union([z.number(), z.string().trim().max(32)])
+      .nullable()
+      .optional(),
+    max: z
+      .union([z.number(), z.string().trim().max(32)])
+      .nullable()
+      .optional(),
     pattern: z.string().trim().max(500).nullable().optional(),
     maxLength: z.number().int().min(1).max(10000).nullable().optional(),
   })
@@ -4548,10 +4554,7 @@ export async function getAppointmentSubmissionHandler(
             'client:read:all',
             'client:read:own',
           );
-          return getAppointmentSubmission(
-            tenantCtx,
-            parsed.data.appointmentId,
-          );
+          return getAppointmentSubmission(tenantCtx, parsed.data.appointmentId);
         },
       );
       return { ok: true, data: result };
