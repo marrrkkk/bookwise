@@ -9,7 +9,12 @@ import { getOccupancyHeatmap } from './occupancy';
 import { getPayoutReport } from './payouts';
 import { getRevenueSeries, type RevenueSplitBy } from './series';
 import { getStaffReport } from './staff';
-import { loadTenantMeta, num, type ReportRange } from './shared';
+import {
+  loadTenantMeta,
+  num,
+  type PrivilegedRunner,
+  type ReportRange,
+} from './shared';
 
 // CSV exports (§4): the SAME loader rows the screens render (R1 —
 // dashboard vs CSV identical to the minor unit), RFC 4180 + BOM via
@@ -51,6 +56,11 @@ export interface ReportExportInput {
   granularity?: 'day' | 'week' | 'month';
   splitBy?: RevenueSplitBy;
   includeContact: boolean;
+  // Privileged runner for the >92d revenue MV slice (0043); handlers
+  // always supply it. The 'funnel' case reads booking_funnel_events
+  // (privileged-only in 0043), so callers run THIS builder on a
+  // privileged ctx for funnel exports — exportReportHandler does.
+  runPrivileged?: PrivilegedRunner;
 }
 
 export interface ReportExport {
@@ -209,6 +219,7 @@ export async function buildReportExport(
       const series = await getRevenueSeries(ctx, range, {
         granularity: input.granularity ?? range.granularity ?? 'day',
         splitBy: input.splitBy ?? 'none',
+        runPrivileged: input.runPrivileged,
       });
       headers = [
         'bucket',
@@ -226,6 +237,25 @@ export async function buildReportExport(
         point.refundsMinor,
         point.netMinor,
         point.visits,
+        meta.currency,
+      ]);
+      // Total row (R1: dashboard == CSV to the minor unit). MV-sourced
+      // points carry null refunds/net — total cells stay empty then.
+      const grossTotal = series.points.reduce((s, p) => s + p.totalMinor, 0);
+      const refundsTotal = series.points.some((p) => p.refundsMinor === null)
+        ? ''
+        : series.points.reduce((s, p) => s + (p.refundsMinor ?? 0), 0);
+      const netTotal = series.points.some((p) => p.netMinor === null)
+        ? ''
+        : series.points.reduce((s, p) => s + (p.netMinor ?? 0), 0);
+      const visitsTotal = series.points.reduce((s, p) => s + p.visits, 0);
+      rows.push([
+        'Total',
+        '',
+        grossTotal,
+        refundsTotal,
+        netTotal,
+        visitsTotal,
         meta.currency,
       ]);
       break;
