@@ -38,6 +38,22 @@ export class BookingError extends Error {
   }
 }
 
+// Intake-form answer validation (Phase 7 F3): a VALIDATION BookingError
+// carrying per-field messages keyed by form_field id. Messages never
+// embed submitted values (a sensitive answer must not reach logs or
+// error output); the generic message is what crosses to the client.
+export class FormValidationError extends BookingError {
+  readonly fieldErrors: Record<string, string>;
+
+  constructor(fieldErrors: Record<string, string>) {
+    super('VALIDATION', 'Check the highlighted fields', undefined, {
+      fieldErrors,
+    });
+    this.name = 'FormValidationError';
+    this.fieldErrors = fieldErrors;
+  }
+}
+
 // Drizzle wraps PG errors in .cause; walk the chain for the SQLSTATE
 // (pattern from lib/domain/tenancy/createTenant.ts).
 export function pgSqlState(error: unknown): string | undefined {

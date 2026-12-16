@@ -8,9 +8,15 @@ import type { BookingContext } from '@/lib/domain/booking/context';
 import { asTenantContext } from '@/lib/domain/booking/context';
 import {
   BookingError,
+  FormValidationError,
   pgSqlState,
   type BookingErrorCode,
 } from '@/lib/domain/booking/errors';
+import { getFormWithFields } from '@/lib/domain/forms/forms';
+import {
+  hasOutstandingRequiredForm,
+  submitFormAnswers,
+} from '@/lib/domain/forms/submissions';
 import {
   cancelAppointment,
   getManageBooking,
@@ -1021,4 +1027,198 @@ export async function loadStaffCalendarEvents(
     locationName: row.location_name,
     locationAddress: row.location_address,
   }));
+}
+
+// ---------------------------------------------------------------------
+// Intake-form token handlers (Phase 7 F3): same sanctioned privileged
+// use #7 as the manage handlers above — the tenant is derived from the
+// manage token, every domain statement pins tenant_id, and guest
+// writes record no session identity. The form shown is the booked
+// service's attached intake form (archived attaches read as no form);
+// field metadata crosses, never answers.
+export interface GetFormByTokenData {
+  form: {
+    id: string;
+    name: string;
+    description: string | null;
+    isRequired: boolean;
+    existingSubmissionId: string | null;
+    fields: Awaited<
+      ReturnType<typeof getFormWithFields>
+    >['fields'];
+  } | null;
+  appointment: {
+    id: string;
+    serviceName: string;
+    startAt: string;
+  };
+  // Additive superset for the manage-page form link (F4): true iff the
+  // attached form is required and no submission exists yet.
+  hasOutstanding: boolean;
+}
+
+const submitFormByTokenInput = z.object({
+  token: z.string().trim().min(1).max(256),
+  answers: z
+    .record(z.string(), z.unknown())
+    .refine((value) => Object.keys(value).length <= 100, {
+      message: 'Too many answers',
+    }),
+});
+
+async function intakeFormIdForService(
+  ctx: { tenantId: string; db: BookingContext['db'] },
+  serviceId: string,
+): Promise<string | null> {
+  const rows = (await ctx.db.execute(sql`
+    select intake_form_id::text as intake_form_id
+      from public.services
+     where id = ${serviceId} and tenant_id = ${ctx.tenantId}
+     limit 1
+  `)) as unknown as Array<{ intake_form_id: string | null }>;
+  return rows[0]?.intake_form_id ?? null;
+}
+
+export async function getFormByTokenHandler(
+  deps: PublicBookingDeps,
+  raw: unknown,
+): Promise<BookingActionResult<GetFormByTokenData>> {
+  return runAction(async () => {
+    const parsed = manageTokenInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const resolved = resolveDeps(deps);
+    const tenantId = await resolveManageTenant(resolved, parsed.data.token);
+    if (!tenantId) {
+      return {
+        ok: false,
+        code: 'not_found',
+        message: 'This link is no longer valid.',
+      };
+    }
+    const data = await resolved.runPublic(tenantId, async (ctx) => {
+      const view = await getManageBooking(ctx, parsed.data.token);
+      if (!view) {
+        return null;
+      }
+      const appointment = {
+        id: view.appointmentId,
+        serviceName: view.serviceName,
+        startAt: view.startAt,
+      };
+      const outstanding = await hasOutstandingRequiredForm(
+        ctx,
+        view.appointmentId,
+      );
+      const formId = await intakeFormIdForService(ctx, view.serviceId);
+      if (!formId) {
+        return { form: null, appointment, hasOutstanding: outstanding };
+      }
+      let form: Awaited<ReturnType<typeof getFormWithFields>> | null = null;
+      try {
+        form = await getFormWithFields(ctx, formId);
+      } catch (error) {
+        if (error instanceof BookingError && error.code === 'NOT_FOUND') {
+          return { form: null, appointment, hasOutstanding: outstanding };
+        }
+        throw error;
+      }
+      if (!form || form.archivedAt !== null) {
+        return { form: null, appointment, hasOutstanding: outstanding };
+      }
+      const existingRows = (await ctx.db.execute(sql`
+        select id::text as id
+          from public.form_submissions
+         where appointment_id = ${view.appointmentId}
+           and form_id = ${formId} and tenant_id = ${tenantId}
+         order by submitted_at desc, id desc
+         limit 1
+      `)) as unknown as Array<{ id: string }>;
+      return {
+        form: {
+          id: form.id,
+          name: form.name,
+          description: form.description,
+          isRequired: form.isRequired,
+          existingSubmissionId: existingRows[0]?.id ?? null,
+          fields: form.fields,
+        },
+        appointment,
+        hasOutstanding: outstanding,
+      };
+    });
+    if (!data) {
+      return {
+        ok: false,
+        code: 'not_found',
+        message: 'This link is no longer valid.',
+      };
+    }
+    return { ok: true, data };
+  });
+}
+
+export async function submitFormByTokenHandler(
+  deps: PublicBookingDeps,
+  raw: unknown,
+): Promise<BookingActionResult<{ submissionId: string }>> {
+  return runAction(async () => {
+    const parsed = submitFormByTokenInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const resolved = resolveDeps(deps);
+    const tenantId = await resolveManageTenant(resolved, parsed.data.token);
+    if (!tenantId) {
+      return {
+        ok: false,
+        code: 'not_found',
+        message: 'This link is no longer valid.',
+      };
+    }
+    try {
+      const result = await resolved.runPublic(tenantId, async (ctx) => {
+        const view = await getManageBooking(ctx, parsed.data.token);
+        if (!view) {
+          return null;
+        }
+        const formId = await intakeFormIdForService(ctx, view.serviceId);
+        if (!formId) {
+          throw new BookingError(
+            'CONFLICT',
+            'This appointment has no intake form.',
+          );
+        }
+        const submitted = await submitFormAnswers(ctx, {
+          appointmentId: view.appointmentId,
+          formId,
+          clientId: view.clientId,
+          answers: parsed.data.answers,
+        });
+        return submitted;
+      });
+      if (!result) {
+        return {
+          ok: false,
+          code: 'not_found',
+          message: 'This link is no longer valid.',
+        };
+      }
+      return { ok: true, data: result };
+    } catch (error) {
+      if (error instanceof FormValidationError) {
+        return {
+          ok: false,
+          code: 'validation_failed',
+          message: error.message,
+          fieldErrors: error.fieldErrors,
+        };
+      }
+      if (error instanceof BookingError) {
+        return bookingErrorFailure(error);
+      }
+      throw error;
+    }
+  });
 }

@@ -3,10 +3,12 @@
 import {
   cancelByTokenHandler,
   createHoldHandler,
+  getFormByTokenHandler,
   getPublicAvailabilityHandler,
   previewManageHandler,
   rescheduleByTokenHandler,
   submitBookingHandler,
+  submitFormByTokenHandler,
 } from './booking-handlers';
 
 // Thin public-booking wrappers over the handler cores in
@@ -36,4 +38,12 @@ export async function cancelByTokenAction(raw: unknown) {
 
 export async function rescheduleByTokenAction(raw: unknown) {
   return rescheduleByTokenHandler({}, raw);
+}
+
+export async function getFormByTokenAction(raw: unknown) {
+  return getFormByTokenHandler({}, raw);
+}
+
+export async function submitIntakeFormAction(raw: unknown) {
+  return submitFormByTokenHandler({}, raw);
 }

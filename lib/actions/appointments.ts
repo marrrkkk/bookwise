@@ -17,6 +17,7 @@ import {
   deleteCalendarBlockHandler,
   getAppointmentTransitionsHandler,
   getMemberAvailabilityHandler,
+  issueManageTokenHandler,
   markNoShowAppointmentHandler,
   moveAppointmentHandler,
   searchClientsHandler,
@@ -143,4 +144,10 @@ export async function searchClientsAction(raw: unknown) {
 
 export async function getMemberAvailabilityAction(raw: unknown) {
   return getMemberAvailabilityHandler({}, raw);
+}
+
+export async function issueManageTokenAction(raw: unknown) {
+  const result = await issueManageTokenHandler({}, raw);
+  if (result.ok) revalidatePath('/app/calendar');
+  return result;
 }

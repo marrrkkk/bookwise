@@ -147,9 +147,11 @@ import {
 } from '@/lib/domain/scheduling/editor';
 import {
   BookingError,
+  FormValidationError,
   pgSqlState,
   type BookingErrorCode,
 } from '@/lib/domain/booking/errors';
+import { issueManageToken } from '@/lib/domain/booking/manageBooking';
 import {
   addServiceToAppointment,
   cancelClassSession,
@@ -190,6 +192,20 @@ import {
 import { getClientDetail } from '@/lib/domain/clients/detail';
 import { listClients, type ClientListSort } from '@/lib/domain/clients/list';
 import { mergeClients, MERGE_FIELDS } from '@/lib/domain/clients/merge';
+import {
+  archiveForm,
+  attachIntakeForm,
+  createForm,
+  FORM_FIELD_TYPES,
+  getFormWithFields,
+  listForms,
+  saveFormFields,
+  type FormFieldInput,
+} from '@/lib/domain/forms/forms';
+import {
+  getAppointmentSubmission,
+  revealSubmissionAnswer,
+} from '@/lib/domain/forms/submissions';
 import { inviteMember } from '@/lib/domain/tenancy/inviteMember';
 import {
   acceptInvitationInput,
@@ -3787,6 +3803,14 @@ export async function loadAppointmentDrawerData(
 // ---------------------------------------------------------------------
 
 function phase7Failure(error: unknown): ActionResult<never> | null {
+  if (error instanceof FormValidationError) {
+    return {
+      ok: false,
+      code: 'validation_failed',
+      message: error.message,
+      fieldErrors: error.fieldErrors,
+    };
+  }
   if (error instanceof BookingError) {
     return {
       ok: false,
@@ -4254,5 +4278,391 @@ export async function loadClientDetailData(
   const runWithTenant = deps.runWithTenant ?? withTenant;
   return runWithTenant(tenantInput(ctx), async (tenantCtx) =>
     getClientDetail(tenantCtx, clientId),
+  );
+}
+
+// ---------------------------------------------------------------------
+// Phase 7 additions (F3): intake forms cores. Same member contract —
+// resolve → capability BEFORE parse → domain inside withTenant (RLS
+// backstops: forms/fields are service:read/write, submissions select
+// is client:read:all). Reads never return sensitive plaintext;
+// revealAnswerHandler (client:read:all ONLY) is the sole decrypt path
+// and writes its audit row in the same transaction (domain).
+// ---------------------------------------------------------------------
+
+const listFormsInput = z.object({}).optional();
+
+export async function listFormsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof listForms>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:read');
+    const parsed = listFormsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        listForms(tenantCtx),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const createFormInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(2000).nullable().optional(),
+  isRequired: z.boolean().optional(),
+});
+
+export async function createFormHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof createForm>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = createFormInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        createForm(tenantCtx, {
+          name: parsed.data.name,
+          description: parsed.data.description ?? null,
+          isRequired: parsed.data.isRequired,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const archiveFormInput = z.object({
+  formId: phase6Uuid,
+});
+
+export async function archiveFormHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof archiveForm>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = archiveFormInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        archiveForm(tenantCtx, parsed.data.formId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const formFieldOptionInput = z.object({
+  value: z.string().trim().min(1).max(200),
+  label: z.string().trim().min(1).max(200),
+});
+
+const formFieldValidationInput = z
+  .object({
+    min: z.union([z.number(), z.string().trim().max(32)]).nullable().optional(),
+    max: z.union([z.number(), z.string().trim().max(32)]).nullable().optional(),
+    pattern: z.string().trim().max(500).nullable().optional(),
+    maxLength: z.number().int().min(1).max(10000).nullable().optional(),
+  })
+  .nullable()
+  .optional();
+
+const formFieldInput = z.object({
+  id: phase6Uuid.optional(),
+  type: z.enum(FORM_FIELD_TYPES),
+  label: z.string().trim().min(1).max(200),
+  helpText: z.string().trim().max(500).nullable().optional(),
+  placeholder: z.string().trim().max(200).nullable().optional(),
+  isRequired: z.boolean().optional(),
+  isSensitive: z.boolean().optional(),
+  options: z.array(formFieldOptionInput).max(100).nullable().optional(),
+  validation: formFieldValidationInput,
+  position: z.number().int().min(0).max(10000).optional(),
+});
+
+const saveFormFieldsInput = z.object({
+  formId: phase6Uuid,
+  fields: z.array(formFieldInput).max(100),
+});
+
+export async function saveFormFieldsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof saveFormFields>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = saveFormFieldsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const fields: FormFieldInput[] = parsed.data.fields.map((field) => ({
+      id: field.id,
+      type: field.type,
+      label: field.label,
+      helpText: field.helpText ?? null,
+      placeholder: field.placeholder ?? null,
+      isRequired: field.isRequired ?? false,
+      isSensitive: field.isSensitive ?? false,
+      options: field.options ?? null,
+      validation: field.validation
+        ? {
+            min: field.validation.min ?? null,
+            max: field.validation.max ?? null,
+            pattern: field.validation.pattern ?? null,
+            maxLength: field.validation.maxLength ?? null,
+          }
+        : null,
+      position: field.position,
+    }));
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        saveFormFields(tenantCtx, parsed.data.formId, fields),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const attachIntakeFormInput = z.object({
+  serviceId: phase6Uuid,
+  formId: phase6Uuid.nullable(),
+});
+
+export async function attachIntakeFormHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof attachIntakeForm>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:write');
+    const parsed = attachIntakeFormInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        attachIntakeForm(tenantCtx, {
+          serviceId: parsed.data.serviceId,
+          formId: parsed.data.formId,
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const getFormWithFieldsInput = z.object({
+  formId: phase6Uuid,
+});
+
+export async function getFormWithFieldsHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof getFormWithFields>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'service:read');
+    const parsed = getFormWithFieldsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+        getFormWithFields(tenantCtx, parsed.data.formId),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const getAppointmentSubmissionInput = z.object({
+  appointmentId: phase6Uuid,
+});
+
+export async function getAppointmentSubmissionHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof getAppointmentSubmission>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:read:all', 'client:read:own');
+    const parsed = getAppointmentSubmissionInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'client:read:all',
+            'client:read:own',
+          );
+          return getAppointmentSubmission(
+            tenantCtx,
+            parsed.data.appointmentId,
+          );
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const revealAnswerInput = z.object({
+  submissionId: phase6Uuid,
+  fieldId: phase6Uuid,
+});
+
+export async function revealAnswerHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof revealSubmissionAnswer>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'client:read:all');
+    const parsed = revealAnswerInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          const actorMemberId = tenantCtx.memberId;
+          if (!actorMemberId) {
+            throw new UnauthenticatedError();
+          }
+          return revealSubmissionAnswer(tenantCtx, {
+            submissionId: parsed.data.submissionId,
+            fieldId: parsed.data.fieldId,
+            actorMemberId,
+          });
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+const issueManageTokenInput = z.object({
+  appointmentId: phase6Uuid,
+});
+
+// Drawer resend (F4): a fresh manage token for the public form link.
+// The own/all authorisation peek runs under withTenant, but the token
+// INSERT cannot: 0028 grants authenticated nothing on
+// appointment_manage_tokens (privileged-only table). Issuance therefore
+// runs on the privileged executor with the tenant pinned in SQL by
+// issueManageToken itself (deviation from a pure withTenant issuance,
+// recorded in the F3 report) — the same sanctioned-executor pattern as
+// linkClientAccountHandler's user lookup above, in reverse.
+export async function issueManageTokenHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof issueManageToken>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
+    const parsed = issueManageTokenInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const input = tenantInput(ctx);
+    await (deps.runWithTenant ?? withTenant)(input, async (tenantCtx) => {
+      await assertAppointmentOwnOrAll(
+        deps,
+        ctx,
+        tenantCtx,
+        parsed.data.appointmentId,
+        'appointment:write:all',
+        'appointment:write:own',
+      );
+    });
+    try {
+      const runPrivileged = deps.runPrivileged ?? withPrivileged;
+      const issued = await runPrivileged(async ({ db }) =>
+        issueManageToken(
+          { tenantId: input.tenantId, db },
+          parsed.data.appointmentId,
+        ),
+      );
+      return { ok: true, data: issued };
+    } catch (error) {
+      const failure = phase7Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+// --- Phase 7 forms loader (plain server read, not an action) ---
+
+export async function loadFormsPageData(
+  deps: LoaderDeps = {},
+): Promise<Awaited<ReturnType<typeof listForms>>> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  return runWithTenant(tenantInput(ctx), async (tenantCtx) =>
+    listForms(tenantCtx),
   );
 }

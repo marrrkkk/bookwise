@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
 import { bustAvailabilityCache } from '@/lib/domain/scheduling/availability';
+import { hasOutstandingRequiredForm } from '@/lib/domain/forms/submissions';
 import { BookingError } from '../booking/errors';
 import type { TenantContext } from '../tenancy/context';
 import type { Role } from '../tenancy/permissions';
@@ -108,47 +109,16 @@ async function loadRow(
   return rows[0];
 }
 
-// Phase 7 absence semantics (plan Ruling 2): outstanding iff the
-// appointment's service has a REQUIRED intake form and NO
-// form_submissions row exists for (appointment, form). Absent table
-// (pre-0031 DB) ⇒ never blocked. Any other query failure fails CLOSED
-// (blocked) — the refusal rolls the transaction back.
+// Phase 7 absence semantics (plan Ruling 2): delegated to the forms
+// domain (lib/domain/forms/submissions.ts), which owns the single
+// tenant-pinned services→forms→submissions query, the pre-0031
+// pg_tables guard, and fail-closed behaviour. Behaviour is unchanged
+// from the inline implementation this replaced in F3.
 async function hasFormOutstanding(
   ctx: TenantContext,
   appointmentId: string,
 ): Promise<boolean> {
-  const tables = (await ctx.db.execute(sql`
-    select 1 as present
-      from pg_tables
-     where schemaname = 'public' and tablename = 'form_submissions'
-     limit 1
-  `)) as unknown as unknown[];
-  if (tables.length === 0) {
-    return false;
-  }
-  try {
-    const rows = (await ctx.db.execute(sql`
-      select 1 as outstanding
-        from public.appointments a
-        join public.services s
-          on s.id = a.service_id and s.tenant_id = a.tenant_id
-        join public.forms f
-          on f.id = s.intake_form_id and f.tenant_id = a.tenant_id
-       where a.id = ${appointmentId}
-         and a.tenant_id = ${ctx.tenantId}
-         and f.is_required
-         and not exists (
-           select 1 from public.form_submissions fs
-            where fs.appointment_id = a.id
-              and fs.form_id = f.id
-              and fs.tenant_id = a.tenant_id
-         )
-       limit 1
-    `)) as unknown as unknown[];
-    return rows.length > 0;
-  } catch {
-    return true;
-  }
+  return hasOutstandingRequiredForm(ctx, appointmentId);
 }
 
 function guardContext(
