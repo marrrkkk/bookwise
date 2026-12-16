@@ -461,6 +461,11 @@ export function CalendarGrid(props: CalendarGridProps) {
             className="sticky top-0 z-10 min-w-36 flex-1 border-r border-border-subtle bg-bg-surface px-2 py-1.5 text-center text-sm font-medium text-text-primary"
           >
             <span className="block truncate">{column.label}</span>
+            {column.syncPaused ? (
+              <span className="mt-0.5 inline-block rounded-xs border border-warning-border bg-warning-subtle px-1 text-xs font-normal text-warning-text">
+                Sync paused
+              </span>
+            ) : null}
           </div>
         ))}
       </div>

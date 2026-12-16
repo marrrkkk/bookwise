@@ -25,6 +25,7 @@ import {
   moveAppointmentAction,
   shortenAppointmentAction,
 } from '@/lib/actions/appointments';
+import { resolveSyncConflictAction } from '@/lib/actions/sync';
 import {
   addMinutes,
   addPlainDays,
@@ -386,8 +387,13 @@ export function CalendarClient(props: CalendarClientProps) {
         return { id: d, label: dateShortLabel(d), date: d };
       });
     }
-    return visibleStaff.map((s) => ({ id: s.id, label: s.name }));
-  }, [view, dateStr, visibleStaff]);
+    const paused = new Set(data.syncPausedStaffIds ?? []);
+    return visibleStaff.map((s) => ({
+      id: s.id,
+      label: s.name,
+      syncPaused: paused.has(s.id) || undefined,
+    }));
+  }, [view, dateStr, visibleStaff, data.syncPausedStaffIds]);
 
   const todayPlain = plainDateOf(nowISO, timeZone);
   const nowLineInView =
@@ -532,6 +538,33 @@ export function CalendarClient(props: CalendarClientProps) {
       setPending(null);
       setMoveReason('');
       showToast(`Moved to ${timeLabel(moved.startAt, timeZone)}.`);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Phase 8 sync conflicts: keep both (resolve, block stays) or
+  // ignore this event (resolve + suppress the external block).
+  async function handleSyncConflict(
+    conflictId: string,
+    resolution: 'keep_both' | 'ignored',
+  ) {
+    setBusy(true);
+    try {
+      const result = await resolveSyncConflictAction({
+        conflictId,
+        resolution,
+      });
+      if (!result.ok) {
+        showToast(result.message);
+        return;
+      }
+      showToast(
+        resolution === 'ignored'
+          ? 'Personal event ignored for this appointment.'
+          : 'Kept both. The appointment stays as booked.',
+      );
       router.refresh();
     } finally {
       setBusy(false);
@@ -1054,6 +1087,70 @@ export function CalendarClient(props: CalendarClientProps) {
             </span>
           ) : null}
         </div>
+      ) : null}
+
+      {(data.syncConflicts ?? []).length > 0 ? (
+        <Alert
+          variant="warning"
+          title={`${(data.syncConflicts ?? []).length} personal event${(data.syncConflicts ?? []).length === 1 ? '' : 's'} overlap${(data.syncConflicts ?? []).length === 1 ? 's' : ''} your appointments`}
+        >
+          <ul className="flex flex-col gap-1.5">
+            {(data.syncConflicts ?? []).map((conflict) => {
+              const appointment = data.appointments.find(
+                (a) => a.id === conflict.appointmentId,
+              );
+              const label = appointment
+                ? `${appointment.serviceName} · ${dateShortLabel(plainDateOf(appointment.startAt, timeZone))} ${timeLabel(appointment.startAt, timeZone)}`
+                : 'Appointment';
+              return (
+                <li
+                  key={conflict.id}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span>
+                    {label}
+                    {conflict.summary ? ` — ${conflict.summary}` : ''}
+                  </span>
+                  {canWrite ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleSyncConflict(conflict.id, 'keep_both')
+                        }
+                      >
+                        Keep both
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => openAppointment(conflict.appointmentId)}
+                      >
+                        Move
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleSyncConflict(conflict.id, 'ignored')
+                        }
+                      >
+                        Ignore this event
+                      </Button>
+                    </>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </Alert>
       ) : null}
 
       {isStale ? (

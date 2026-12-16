@@ -19,6 +19,8 @@ export interface CalendarColumn {
   label: string;
   /** Plain date (YYYY-MM-DD, location zone) this column shows; defaults to the grid's anchor date. */
   date?: string;
+  /** Phase 8: this staff member's calendar sync is degraded. */
+  syncPaused?: boolean;
 }
 
 export interface CalendarStaffOption {
@@ -89,6 +91,14 @@ export interface CalendarAttention {
   status: string;
 }
 
+/** Phase 8 additive: unresolved personal-calendar conflict. */
+export interface CalendarSyncConflict {
+  id: string;
+  appointmentId: string;
+  summary: string | null;
+  provider: string;
+}
+
 /** Loader CalendarData plus the column mapping applied per view. */
 export interface CalendarData {
   appointments: CalendarAppointment[];
@@ -97,6 +107,8 @@ export interface CalendarData {
   classSessions: CalendarClassSession[];
   attention: CalendarAttention[];
   serverNowISO: string;
+  syncConflicts?: CalendarSyncConflict[];
+  syncPausedStaffIds?: string[];
 }
 
 export interface DragPreview {

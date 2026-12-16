@@ -24,6 +24,14 @@ export default async function SettingsSegmentLayout({
     ctx.role !== null && can(ctx.role, 'settings:read')
       ? [{ label: 'Notifications', href: '/app/settings/notifications' }]
       : [];
+  // Calendar integrations (Phase 8): anyone who may manage a
+  // connection (own calendar or all) sees the entry.
+  const integrationsItem =
+    ctx.role !== null &&
+    (can(ctx.role, 'availability:write:own') ||
+      can(ctx.role, 'availability:write:all'))
+      ? [{ label: 'Integrations', href: '/app/settings/integrations' }]
+      : [];
   const items = fullSettings
     ? [
         { label: 'Business', href: '/app/settings/business' },
@@ -32,10 +40,12 @@ export default async function SettingsSegmentLayout({
         { label: 'Team roles', href: '/app/settings/team/roles' },
         { label: 'Forms', href: '/app/settings/forms' },
         ...notificationsItem,
+        ...integrationsItem,
         { label: 'Account', href: '/app/settings/account' },
       ]
     : [
         ...notificationsItem,
+        ...integrationsItem,
         { label: 'Account', href: '/app/settings/account' },
       ];
 

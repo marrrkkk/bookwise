@@ -230,6 +230,15 @@ import {
   type TenantNotificationSettings,
 } from '@/lib/domain/notifications/service';
 import {
+  disconnectCalendar,
+  resolveSyncConflict,
+  setBlockSuppressed,
+} from '@/lib/domain/sync/service';
+import {
+  createCalendarPort,
+  type CalendarProvider,
+} from '@/lib/integrations/calendar';
+import {
   acceptInvitationInput,
   applyTemplateInput,
   changeMemberRoleInput,
@@ -3355,6 +3364,17 @@ export interface CalendarAttentionRow {
   status: string;
 }
 
+// Phase 8 additive: unresolved personal-calendar conflicts in the
+// window + staff whose sync is degraded (paused chip). `summary` is
+// the external event's own title — shown only when the conflict is
+// on the caller's own appointment (08 §1.1 privacy rule).
+export interface CalendarSyncConflictRow {
+  id: string;
+  appointmentId: string;
+  summary: string | null;
+  provider: string;
+}
+
 export interface CalendarData {
   appointments: CalendarAppointmentRow[];
   holds: CalendarHoldRow[];
@@ -3362,6 +3382,8 @@ export interface CalendarData {
   classSessions: CalendarClassSessionRow[];
   attention: CalendarAttentionRow[];
   serverNowISO: string;
+  syncConflicts: CalendarSyncConflictRow[];
+  syncPausedStaffIds: string[];
 }
 
 export interface LoadCalendarParams {
@@ -3604,6 +3626,59 @@ export async function loadCalendarData(
         status: row.status,
       }));
 
+    // Phase 8 additive (P5): unresolved sync conflicts overlapping
+    // the window + degraded staff ids for the paused chip.
+    const syncCallerProfileId = await callerStaffProfileId(tenantCtx);
+    const conflictRows = (await tenantCtx.db.execute(sql`
+      select sc.id::text as id,
+             sc.appointment_id::text as appointment_id,
+             c.provider::text as provider,
+             a.staff_profile_id::text as appointment_staff_id,
+             eb.summary as block_summary
+        from public.sync_conflicts sc
+        join public.appointments a
+          on a.id = sc.appointment_id and a.tenant_id = sc.tenant_id
+        join public.calendar_connections c
+          on c.id = sc.connection_id and c.tenant_id = sc.tenant_id
+        left join public.external_busy_blocks eb
+          on eb.connection_id = sc.connection_id
+         and eb.provider_event_id = sc.external_event_id
+         and eb.tenant_id = sc.tenant_id
+       where sc.tenant_id = ${tenantCtx.tenantId}
+         and sc.resolved_at is null
+         and a.start_at < ${params.toISO}::timestamptz
+         and a.end_at > ${params.fromISO}::timestamptz
+         and a.status not in ('cancelled', 'rescheduled')
+         ${staffClause('a.staff_profile_id')}
+       order by a.start_at asc, sc.id asc
+    `)) as unknown as Array<{
+      id: string;
+      appointment_id: string;
+      provider: string;
+      appointment_staff_id: string;
+      block_summary: string | null;
+    }>;
+    const syncConflicts: CalendarSyncConflictRow[] = conflictRows.map(
+      (row) => ({
+        id: row.id,
+        appointmentId: row.appointment_id,
+        summary:
+          syncCallerProfileId !== null &&
+          row.appointment_staff_id === syncCallerProfileId
+            ? row.block_summary
+            : null,
+        provider: row.provider,
+      }),
+    );
+    const pausedRows = (await tenantCtx.db.execute(sql`
+      select distinct staff_profile_id::text as staff_profile_id
+        from public.calendar_connections
+       where tenant_id = ${tenantCtx.tenantId}
+         and revoked_at is null and is_degraded
+         ${staffClause('staff_profile_id')}
+    `)) as unknown as Array<{ staff_profile_id: string }>;
+    const syncPausedStaffIds = pausedRows.map((row) => row.staff_profile_id);
+
     return {
       appointments,
       holds,
@@ -3611,6 +3686,8 @@ export async function loadCalendarData(
       classSessions,
       attention,
       serverNowISO,
+      syncConflicts,
+      syncPausedStaffIds,
     };
   });
 }
@@ -5015,5 +5092,256 @@ export async function loadNotificationsData(
     const tenant = await getTenantNotificationSettings(tenantCtx);
     const deliveries = await listDeliveries(tenantCtx, 50);
     return { templates, tenant, deliveries };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Phase 8 calendar-sync member cores (P5). Connect itself is the
+// OAuth route pair under /api/integrations/calendar; these cores
+// cover disconnect + conflict resolution + suppression. They run on
+// the tenant-pinned privileged executor (calendar_connections RLS is
+// availability:write:all, so staff-own paths cannot ride withTenant
+// — same pinned exception as updateProfileHandler): capability and
+// own-or-all are asserted in the handler before any domain call.
+
+const disconnectCalendarInput = z.strictObject({
+  connectionId: phase6Uuid,
+});
+const resolveSyncConflictInput = z.strictObject({
+  conflictId: phase6Uuid,
+  resolution: z.enum(['keep_both', 'ignored']),
+});
+const setBlockSuppressedInput = z.strictObject({
+  blockId: phase6Uuid,
+  suppressed: z.boolean(),
+});
+
+function privilegedTenantCtx(
+  ctx: SessionContext,
+  db: TenantContext['db'],
+): TenantContext {
+  return {
+    tenantId: ctx.tenantId as string,
+    memberId: ctx.memberId,
+    role: ctx.role,
+    actorType: 'member',
+    userId: ctx.userId,
+    db,
+  };
+}
+
+export async function disconnectCalendarHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof disconnectCalendar>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+    const parsed = disconnectCalendarInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    tenantInput(ctx);
+    const tenantId = ctx.tenantId as string;
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const result = await runPrivileged(async ({ db }) => {
+      const tenantCtx = privilegedTenantCtx(ctx, db);
+      const rows = (await db.execute(sql`
+        select staff_profile_id::text as staff_profile_id,
+               provider::text as provider
+          from public.calendar_connections
+         where id = ${parsed.data.connectionId} and tenant_id = ${tenantId}
+         limit 1
+      `)) as unknown as Array<{ staff_profile_id: string; provider: string }>;
+      if (!rows[0]) {
+        throw new NotFoundError('Calendar connection not found in this workspace.');
+      }
+      await assertOwnOrAllInTx(ctx, tenantCtx, rows[0].staff_profile_id);
+      let port;
+      try {
+        port = createCalendarPort(rows[0].provider as CalendarProvider);
+      } catch {
+        port = undefined;
+      }
+      return disconnectCalendar(
+        { tenantId, db },
+        parsed.data.connectionId,
+        port,
+      );
+    });
+    return { ok: true, data: result };
+  });
+}
+
+export async function resolveSyncConflictHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof resolveSyncConflict>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:write:all', 'appointment:write:own');
+    const parsed = resolveSyncConflictInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    tenantInput(ctx);
+    const tenantId = ctx.tenantId as string;
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const result = await runPrivileged(async ({ db }) => {
+      const tenantCtx = privilegedTenantCtx(ctx, db);
+      const rows = (await db.execute(sql`
+        select a.id::text as appointment_id
+          from public.sync_conflicts sc
+          join public.appointments a
+            on a.id = sc.appointment_id and a.tenant_id = sc.tenant_id
+         where sc.id = ${parsed.data.conflictId} and sc.tenant_id = ${tenantId}
+         limit 1
+      `)) as unknown as Array<{ appointment_id: string }>;
+      if (!rows[0]) {
+        throw new NotFoundError('Sync conflict not found in this workspace.');
+      }
+      await assertAppointmentOwnOrAll(
+        deps,
+        ctx,
+        tenantCtx,
+        rows[0].appointment_id,
+        'appointment:write:all',
+        'appointment:write:own',
+      );
+      return resolveSyncConflict({ tenantId, db }, parsed.data);
+    });
+    return { ok: true, data: result };
+  });
+}
+
+export async function setBlockSuppressedHandler(
+  deps: TeamActionDeps,
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof setBlockSuppressed>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+    const parsed = setBlockSuppressedInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    tenantInput(ctx);
+    const tenantId = ctx.tenantId as string;
+    const runPrivileged = deps.runPrivileged ?? withPrivileged;
+    const result = await runPrivileged(async ({ db }) => {
+      const tenantCtx = privilegedTenantCtx(ctx, db);
+      const rows = (await db.execute(sql`
+        select staff_profile_id::text as staff_profile_id
+          from public.external_busy_blocks
+         where id = ${parsed.data.blockId} and tenant_id = ${tenantId}
+         limit 1
+      `)) as unknown as Array<{ staff_profile_id: string }>;
+      if (!rows[0]) {
+        throw new NotFoundError('External busy block not found in this workspace.');
+      }
+      await assertOwnOrAllInTx(ctx, tenantCtx, rows[0].staff_profile_id);
+      return setBlockSuppressed({ tenantId, db }, parsed.data);
+    });
+    return { ok: true, data: result };
+  });
+}
+
+// --- Phase 8 integrations loader (plain server read, not an action) ---
+
+export interface IntegrationStaffRow {
+  id: string;
+  name: string;
+  isOwn: boolean;
+}
+
+export interface IntegrationConnectionRow {
+  id: string;
+  staffProfileId: string;
+  provider: string;
+  externalCalendarId: string;
+  accountEmail: string | null;
+  direction: string;
+  lastSyncedAt: string | null;
+  isDegraded: boolean;
+  connectedAt: string;
+}
+
+export interface IntegrationsPageData {
+  staff: IntegrationStaffRow[];
+  connections: IntegrationConnectionRow[];
+}
+
+export async function loadIntegrationsData(
+  deps: LoaderDeps = {},
+): Promise<IntegrationsPageData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  requireCapability(ctx, 'availability:write:all', 'availability:write:own');
+  tenantInput(ctx);
+  const tenantId = ctx.tenantId as string;
+  const writeAll = hasPhase6Cap(ctx, 'availability:write:all');
+  const runPrivileged = deps.runPrivileged ?? withPrivileged;
+  return runPrivileged(async ({ db }) => {
+    const profileRows = (await db.execute(sql`
+      select id::text as id
+        from public.staff_profiles
+       where tenant_id = ${tenantId} and member_id = ${ctx.memberId}
+       limit 1
+    `)) as unknown as Array<{ id: string }>;
+    const callerProfileId = profileRows[0]?.id ?? null;
+
+    const staffRows = (await db.execute(sql`
+      select sp.id::text as id, m.display_name as name
+        from public.staff_profiles sp
+        join public.members m on m.id = sp.member_id and m.tenant_id = sp.tenant_id
+       where sp.tenant_id = ${tenantId}
+       order by sp.position asc, sp.id asc
+    `)) as unknown as Array<{ id: string; name: string }>;
+    const staff: IntegrationStaffRow[] = staffRows
+      .filter((row) => writeAll || row.id === callerProfileId)
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        isOwn: row.id === callerProfileId,
+      }));
+
+    const connectionRows = (await db.execute(sql`
+      select c.id::text as id,
+             c.staff_profile_id::text as staff_profile_id,
+             c.provider::text as provider,
+             c.external_calendar_id,
+             c.external_account_email::text as account_email,
+             c.direction::text as direction,
+             ${phase6Iso('c.last_synced_at', 'last_synced_at')},
+             c.is_degraded,
+             ${phase6Iso('c.connected_at', 'connected_at')}
+        from public.calendar_connections c
+       where c.tenant_id = ${tenantId} and c.revoked_at is null
+         ${writeAll ? sql`` : sql`and c.staff_profile_id = ${callerProfileId}`}
+       order by c.connected_at asc, c.id asc
+    `)) as unknown as Array<{
+      id: string;
+      staff_profile_id: string;
+      provider: string;
+      external_calendar_id: string;
+      account_email: string | null;
+      direction: string;
+      last_synced_at: string | null;
+      is_degraded: boolean;
+      connected_at: string;
+    }>;
+    const connections: IntegrationConnectionRow[] = connectionRows.map(
+      (row) => ({
+        id: row.id,
+        staffProfileId: row.staff_profile_id,
+        provider: row.provider,
+        externalCalendarId: row.external_calendar_id,
+        accountEmail: row.account_email,
+        direction: row.direction,
+        lastSyncedAt: row.last_synced_at,
+        isDegraded: row.is_degraded,
+        connectedAt: row.connected_at,
+      }),
+    );
+    return { staff, connections };
   });
 }

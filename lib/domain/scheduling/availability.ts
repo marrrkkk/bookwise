@@ -550,6 +550,18 @@ async function fetchPayload(
          and (p.session_key is null or h.session_key <> p.session_key)
          and h.occupancy && tstzrange(w.starts_at, w.ends_at, '[)')
          and lower(h.occupancy) is not null and upper(h.occupancy) is not null
+      union all
+      -- Phase 8: imported external busy blocks (non-suppressed) are
+      -- one more busy set in this same statement (sched-q-01).
+      select eb.staff_profile_id, lower(eb.interval) as start_at,
+             upper(eb.interval) as end_at
+        from public.external_busy_blocks eb
+        join params p on eb.tenant_id = p.tenant_id
+        join win w on true
+        join eligible e on e.id = eb.staff_profile_id
+       where eb.suppression = false
+         and eb.interval && tstzrange(w.starts_at, w.ends_at, '[)')
+         and lower(eb.interval) is not null and upper(eb.interval) is not null
     ),
     busy_by_staff as (
       select staff_profile_id::text as staff_id,

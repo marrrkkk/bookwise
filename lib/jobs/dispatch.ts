@@ -15,12 +15,14 @@ import type { PrivilegedRunner } from './runner';
 //
 // Phase 8 mapping: appointment.created/.cancelled/.rescheduled →
 // notify.schedule_appointment (P4 interprets the lifecycle).
-// Everything else is marked dispatched with no job: slot.released
-// (waitlist Phase 12), appointment.completed/.no_show/.confirmed
-// (sync.push mapping P5, review.request Phase 12) and outbound
-// webhooks (Phase 12) register their mapping in the phase that owns
-// the consumer, before those consumers have production events to
-// lose. Jobs for unregistered kinds (notify.* until P4) simply wait
+// appointment.created/.rescheduled/.cancelled/.completed additionally
+// fan out sync.push per active export/two_way connection of the
+// appointment's staff member (P5; cancelled → op delete). Everything
+// else is marked dispatched with no job: slot.released (waitlist
+// Phase 12), appointment.no_show/.confirmed (review.request Phase
+// 12) and outbound webhooks (Phase 12) register their mapping in the
+// phase that owns the consumer, before those consumers have
+// production events to lose. Jobs for unregistered kinds simply wait
 // queued — the runner claim filter skips them.
 
 export interface DispatchOutboxDeps {
@@ -41,6 +43,13 @@ const LIFECYCLE_BY_TYPE: Record<string, string> = {
   'appointment.cancelled': 'cancelled',
   'appointment.rescheduled': 'rescheduled',
 };
+
+const SYNC_PUSH_TYPES = new Set([
+  'appointment.created',
+  'appointment.rescheduled',
+  'appointment.cancelled',
+  'appointment.completed',
+]);
 
 interface OutboxRow {
   id: string;
@@ -117,6 +126,51 @@ export async function dispatchOutbox(
         });
         if (enqueued.enqueued) {
           result.enqueued += 1;
+        }
+      }
+      if (SYNC_PUSH_TYPES.has(row.type)) {
+        const syncAppointmentId =
+          appointmentId ??
+          payloadText(row.payload, 'appointmentId') ??
+          row.aggregate_id;
+        if (syncAppointmentId) {
+          const staffRows = (await db.execute(sql`
+            select staff_profile_id::text as staff_profile_id
+              from public.appointments
+             where id = ${syncAppointmentId} and tenant_id = ${row.tenant_id}
+             limit 1
+          `)) as unknown as Array<{ staff_profile_id: string }>;
+          const staffProfileId = staffRows[0]?.staff_profile_id;
+          if (staffProfileId) {
+            const connectionRows = (await db.execute(sql`
+              select id::text as id
+                from public.calendar_connections
+               where tenant_id = ${row.tenant_id}
+                 and staff_profile_id = ${staffProfileId}
+                 and revoked_at is null
+                 and direction in ('export', 'two_way')
+               order by id asc
+            `)) as unknown as Array<{ id: string }>;
+            const op = row.type === 'appointment.cancelled' ? 'delete' : 'upsert';
+            for (const connection of connectionRows) {
+              // op rides the dedupe key: jobs.dedupe_key is unique
+              // forever (0036), so a created-upsert key would block
+              // the later cancel-delete for the same pair.
+              const enqueued = await enqueueJob(db, {
+                tenantId: row.tenant_id,
+                kind: 'sync.push',
+                payload: {
+                  appointmentId: syncAppointmentId,
+                  connectionId: connection.id,
+                  op,
+                },
+                dedupeKey: `sync.push:${syncAppointmentId}:${connection.id}:${op}`,
+              });
+              if (enqueued.enqueued) {
+                result.enqueued += 1;
+              }
+            }
+          }
         }
       }
       await db.execute(sql`

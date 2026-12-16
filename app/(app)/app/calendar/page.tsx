@@ -170,6 +170,8 @@ export default async function CalendarPage({
           classSessions: data.classSessions,
           attention: data.attention,
           serverNowISO: data.serverNowISO,
+          syncConflicts: data.syncConflicts,
+          syncPausedStaffIds: data.syncPausedStaffIds,
         }}
         staff={roster}
         locations={locations}

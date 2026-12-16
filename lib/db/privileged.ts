@@ -39,6 +39,14 @@ import { getDirectDb } from './client';
 //      sweep jobs carry tenant_id null; their handlers pin per-row
 //      tenants from the rows they touch). Member INSERTs ride the
 //      caller's withTenant transaction under 0038 instead.
+//   9. Calendar-sync member mutations + OAuth connect/disconnect
+//      (Phase 8 P5): calendar_connections RLS is
+//      availability:write:all (0034), so staff-own paths cannot ride
+//      withTenant; handler cores and the /api/integrations routes
+//      run tenant-pinned here (tenant from the verified session,
+//      own-or-all asserted) — the updateProfileHandler pattern.
+//      Webhook token lookups (/api/webhooks/*calendar*) ride it too,
+//      pinned by the channel_id / clientState match.
 // Never for ordinary tenant-scoped reads/writes — those go through
 // withTenant (uses 7-8 above are the pinned exceptions).
 // Keep call sites greppable: `grep -r withPrivileged lib`.
