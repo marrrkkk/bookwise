@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Pk6haf95rSlZ1iF0oefcVz4ztqyAXsNIuvd5F5cFzjyFf2i4GmhKea6cpqsP2BP
+\restrict 1YXYHnpGjf69WhY4XijqHliS1IBHDdyigAOaxfzsHP3QoURew9dyTGO8blHnSc8
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -4512,6 +4512,20 @@ CREATE POLICY invitations_update ON public.invitations FOR UPDATE TO authenticat
 ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: jobs jobs_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY jobs_insert ON public.jobs FOR INSERT TO authenticated WITH CHECK ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: jobs jobs_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY jobs_select ON public.jobs FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
 -- Name: locations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -4637,6 +4651,27 @@ CREATE POLICY occupancy_select ON public.occupancy FOR SELECT TO authenticated U
 --
 
 ALTER TABLE public.outbox_events ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outbox_events outbox_events_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY outbox_events_insert ON public.outbox_events FOR INSERT TO authenticated WITH CHECK ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: outbox_events outbox_events_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY outbox_events_select ON public.outbox_events FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: outbox_events outbox_events_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY outbox_events_update ON public.outbox_events FOR UPDATE TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids()))) WITH CHECK ((tenant_id = ANY (private.authz_tenant_ids())));
+
 
 --
 -- Name: resource_occupancy; Type: ROW SECURITY; Schema: public; Owner: -
@@ -5036,5 +5071,5 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Pk6haf95rSlZ1iF0oefcVz4ztqyAXsNIuvd5F5cFzjyFf2i4GmhKea6cpqsP2BP
+\unrestrict 1YXYHnpGjf69WhY4XijqHliS1IBHDdyigAOaxfzsHP3QoURew9dyTGO8blHnSc8
 

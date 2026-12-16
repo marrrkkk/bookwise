@@ -402,7 +402,11 @@ describe('phase 8 schema (0034/0035/0036)', () => {
       // Refusals run as authenticated (withTenant): sqlDirect is the
       // postgres superuser, which 0037 deliberately bypasses.
       const ownerUser = randomUUID();
-      const ownerMemberId = await makeMember(world.tenantId, 'owner', ownerUser);
+      const ownerMemberId = await makeMember(
+        world.tenantId,
+        'owner',
+        ownerUser,
+      );
       const ownerInput = {
         tenantId: world.tenantId,
         memberId: ownerMemberId,
