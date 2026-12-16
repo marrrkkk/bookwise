@@ -17,7 +17,7 @@ import {
   DialogHeader,
 } from '@/components/ui/dialog';
 import { formatMoney } from '@/lib/format/money';
-import { formatDateTime, formatPlainDate, formatWhen } from '../../format';
+import { formatDateTime, formatPlainDate, formatWhen } from '../../../format';
 
 // Appointment detail (S06 shapes, /me session variant): the preview
 // arrives server-rendered; reschedule re-prices through the public
