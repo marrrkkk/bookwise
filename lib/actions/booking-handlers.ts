@@ -243,9 +243,13 @@ const getBookingPaymentStatusInput = z
     sessionId: uuidInput.optional(),
     appointmentId: uuidInput.optional(),
   })
-  .refine((value) => value.sessionId !== undefined || value.appointmentId !== undefined, {
-    message: 'A payment session or booking is required',
-  });
+  .refine(
+    (value) =>
+      value.sessionId !== undefined || value.appointmentId !== undefined,
+    {
+      message: 'A payment session or booking is required',
+    },
+  );
 
 const cancelByTokenInput = z.object({
   token: z.string().trim().min(1).max(256),
@@ -746,9 +750,7 @@ export async function submitBookingHandler(
             },
           };
         }
-        let intent: Awaited<
-          ReturnType<StripePort['createPaymentIntent']>
-        >;
+        let intent: Awaited<ReturnType<StripePort['createPaymentIntent']>>;
         try {
           intent = await resolved.stripePort.createPaymentIntent({
             amountMinor: begun.amountMinor,
@@ -957,7 +959,10 @@ export async function getBookingPaymentStatusHandler(
         if (!session) {
           return null;
         }
-        if (session.status === 'awaiting_payment' && session.expires_at <= session.db_now) {
+        if (
+          session.status === 'awaiting_payment' &&
+          session.expires_at <= session.db_now
+        ) {
           await ctx.db.execute(sql`
             update public.booking_payment_sessions
                set status = 'expired'

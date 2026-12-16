@@ -36,9 +36,18 @@ interface PaymentRow {
 
 export async function refundPayment(
   ctx: TenantContext,
-  input: { paymentId: string; amountMinor: number; reason?: string | null; stripe: StripePort },
+  input: {
+    paymentId: string;
+    amountMinor: number;
+    reason?: string | null;
+    stripe: StripePort;
+  },
 ): Promise<RefundResult> {
-  if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0 || input.amountMinor > MAX_MINOR) {
+  if (
+    !Number.isInteger(input.amountMinor) ||
+    input.amountMinor <= 0 ||
+    input.amountMinor > MAX_MINOR
+  ) {
     throw new BookingError('VALIDATION', 'Enter a valid refund amount.');
   }
   const rows = (await ctx.db.execute(sql`
@@ -50,9 +59,16 @@ export async function refundPayment(
      limit 1 for update
   `)) as unknown as PaymentRow[];
   const payment = rows[0];
-  if (!payment) throw new BookingError('NOT_FOUND', 'Payment not found in this workspace.');
-  if (payment.status !== 'succeeded' && payment.status !== 'partially_refunded') {
-    throw new BookingError('CONFLICT', 'Only a completed payment can be refunded.');
+  if (!payment)
+    throw new BookingError('NOT_FOUND', 'Payment not found in this workspace.');
+  if (
+    payment.status !== 'succeeded' &&
+    payment.status !== 'partially_refunded'
+  ) {
+    throw new BookingError(
+      'CONFLICT',
+      'Only a completed payment can be refunded.',
+    );
   }
 
   const refundedRows = (await ctx.db.execute(sql`
@@ -64,14 +80,20 @@ export async function refundPayment(
   const alreadyRefundedMinor = Number(refundedRows[0]?.total_text ?? '0');
   const amountMinor = Number(payment.amount_text);
   if (input.amountMinor > amountMinor - alreadyRefundedMinor) {
-    throw new BookingError('VALIDATION', 'That refund exceeds what is left on this payment.');
+    throw new BookingError(
+      'VALIDATION',
+      'That refund exceeds what is left on this payment.',
+    );
   }
 
   let refundStatus: string;
   let providerRefundId: string | null = null;
   if (payment.provider === 'stripe') {
     if (!payment.provider_payment_intent_id) {
-      throw new BookingError('CONFLICT', 'This payment has no provider reference to refund.');
+      throw new BookingError(
+        'CONFLICT',
+        'This payment has no provider reference to refund.',
+      );
     }
     try {
       const created = await input.stripe.createRefund({
@@ -125,7 +147,11 @@ export async function refundPayment(
          where id = ${payment.visit_id} and tenant_id = ${ctx.tenantId} limit 1
       `)) as unknown as Array<{ status: string }>;
       const visitStatus = visitRows[0]?.status;
-      if (visitStatus === 'finalised' || visitStatus === 'partially_refunded' || visitStatus === 'refunded') {
+      if (
+        visitStatus === 'finalised' ||
+        visitStatus === 'partially_refunded' ||
+        visitStatus === 'refunded'
+      ) {
         const sums = (await ctx.db.execute(sql`
           select
             (select coalesce(sum(r.amount_minor), 0) from public.refunds r
@@ -135,11 +161,15 @@ export async function refundPayment(
             (select coalesce(sum(amount_minor), 0) from public.payments
               where visit_id = ${payment.visit_id} and tenant_id = ${ctx.tenantId}
                 and status in ('succeeded', 'partially_refunded', 'refunded'))::text as payments_text
-        `)) as unknown as Array<{ refunded_text: string; payments_text: string }>;
+        `)) as unknown as Array<{
+          refunded_text: string;
+          payments_text: string;
+        }>;
         const refundedMinor = Number(sums[0]?.refunded_text ?? '0');
         const paymentsMinor = Number(sums[0]?.payments_text ?? '0');
         if (refundedMinor > 0 && paymentsMinor > 0) {
-          const nextStatus = refundedMinor >= paymentsMinor ? 'refunded' : 'partially_refunded';
+          const nextStatus =
+            refundedMinor >= paymentsMinor ? 'refunded' : 'partially_refunded';
           await ctx.db.execute(sql`
             update public.visits set status = ${nextStatus}
              where id = ${payment.visit_id} and tenant_id = ${ctx.tenantId}
@@ -210,7 +240,11 @@ export async function getShiftReport(
        ${input.locationId ? sql`and coalesce(v.location_id, a.location_id) = ${input.locationId}` : sql``}
      group by group_key
      order by group_key asc
-  `)) as unknown as Array<{ group_key: string; n: number; amount_text: string }>;
+  `)) as unknown as Array<{
+    group_key: string;
+    n: number;
+    amount_text: string;
+  }>;
 
   const labels: Record<string, string> = {
     card: 'Card',

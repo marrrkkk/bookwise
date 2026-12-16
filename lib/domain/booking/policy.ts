@@ -241,9 +241,7 @@ export function buildPolicyAgreement(input: {
     termsHash: input.policy.renderedHash,
     acceptedAt: input.policy.db_now,
     ...(input.ip?.trim() ? { ip: input.ip.trim() } : {}),
-    ...(input.userAgent?.trim()
-      ? { userAgent: input.userAgent.trim() }
-      : {}),
+    ...(input.userAgent?.trim() ? { userAgent: input.userAgent.trim() } : {}),
     ...(input.paymentMode ? { paymentMode: input.paymentMode } : {}),
     ...(input.depositAmountMinor !== undefined
       ? { depositAmountMinor: input.depositAmountMinor }

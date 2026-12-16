@@ -14,7 +14,10 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createServiceHandler, finaliseVisitHandler } from '../../lib/actions/handlers';
+import {
+  createServiceHandler,
+  finaliseVisitHandler,
+} from '../../lib/actions/handlers';
 import type { SessionContext } from '../../lib/auth/session';
 import { withPrivileged } from '../../lib/db/privileged';
 import { withTenant } from '../../lib/db/withTenant';
@@ -114,8 +117,15 @@ async function makeWorkspace(): Promise<Workspace> {
     throw new Error('makeWorkspace: owner member/location/staff missing');
   }
   const serviceResult = await createServiceHandler(
-    { resolveContext: async () => ownerCtxFor(result.tenantId, ownerUserId, member.id) },
-    { name: `Service ${uniq('svc')}`, durationMinutes: 60, priceMajor: '45.00' },
+    {
+      resolveContext: async () =>
+        ownerCtxFor(result.tenantId, ownerUserId, member.id),
+    },
+    {
+      name: `Service ${uniq('svc')}`,
+      durationMinutes: 60,
+      priceMajor: '45.00',
+    },
   );
   if (!serviceResult.ok) {
     throw new Error(`makeWorkspace service failed: ${serviceResult.message}`);
@@ -131,7 +141,11 @@ async function makeWorkspace(): Promise<Workspace> {
   };
 }
 
-function ownerCtxFor(tenantId: string, userId: string, memberId: string): SessionContext {
+function ownerCtxFor(
+  tenantId: string,
+  userId: string,
+  memberId: string,
+): SessionContext {
   return { userId, tenantId, memberId, role: 'owner', actorType: 'member' };
 }
 
@@ -156,7 +170,9 @@ async function tx<T>(
 }
 
 async function makeClient(ws: Workspace): Promise<string> {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const [row] = await sqlDirect<{ id: string }[]>`
     insert into public.clients (tenant_id, first_name, email, phone)
     values (
@@ -263,7 +279,11 @@ async function seedDiscountCode(
 
 async function visitRow(ws: Workspace, visitId: string) {
   const [row] = await sqlDirect<
-    Array<{ status: string; total_minor: string; discount_code_id: string | null }>
+    Array<{
+      status: string;
+      total_minor: string;
+      discount_code_id: string | null;
+    }>
   >`
     select status::text as status, total_minor::text as total_minor,
            discount_code_id::text as discount_code_id
@@ -323,11 +343,15 @@ describe('P1 checkout: deposit applied line, cash finalise, invoice, completed',
       });
       const stripe = new FakeStripePort();
 
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
       expect(opened.created).toBe(true);
 
       const totals = await tx(ws, (ctx) => getVisitTotals(ctx, opened.visitId));
-      const depositLine = totals.lines.find((line) => line.kind === 'deposit_applied');
+      const depositLine = totals.lines.find(
+        (line) => line.kind === 'deposit_applied',
+      );
       expect(depositLine?.amountMinor).toBe(-2000);
       expect(totals.depositAppliedMinor).toBe(2000);
       // 4500 + 500 - 2000 deposit, no tax rate configured (0% default).
@@ -343,7 +367,14 @@ describe('P1 checkout: deposit applied line, cash finalise, invoice, completed',
       );
       expect(done.totalMinor).toBe(3000);
       expect(done.invoiceNumber).toMatch(/^[A-Z0-9]{1,4}-\d{4}-00001$/);
-      expect(done.invoiceNumber?.startsWith(`${ws.slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)}-`)).toBe(true);
+      expect(
+        done.invoiceNumber?.startsWith(
+          `${ws.slug
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '')
+            .slice(0, 4)}-`,
+        ),
+      ).toBe(true);
 
       expect((await visitRow(ws, opened.visitId))?.status).toBe('finalised');
       const [appt] = await sqlDirect<Array<{ status: string }>>`
@@ -352,7 +383,12 @@ describe('P1 checkout: deposit applied line, cash finalise, invoice, completed',
       expect(appt?.status).toBe('completed');
 
       const [balance] = await sqlDirect<
-        Array<{ kind: string; provider: string; recorded_by: string | null; amount_minor: string }>
+        Array<{
+          kind: string;
+          provider: string;
+          recorded_by: string | null;
+          amount_minor: string;
+        }>
       >`
         select kind::text as kind, provider::text as provider,
                recorded_by::text as recorded_by, amount_minor::text as amount_minor
@@ -379,10 +415,16 @@ describe('P9 checkout tip is not taxed', () => {
       const ws = await makeWorkspace();
       await seedTaxRate(ws, { rateBps: 1000, inclusive: false });
       const clientId = await makeClient(ws);
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 10000 });
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 10000,
+      });
 
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
-      await tx(ws, (ctx) => setVisitTip(ctx, opened.visitId, { kind: 'percent', bps: 1500 }));
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
+      await tx(ws, (ctx) =>
+        setVisitTip(ctx, opened.visitId, { kind: 'percent', bps: 1500 }),
+      );
       const totals = await tx(ws, (ctx) => getVisitTotals(ctx, opened.visitId));
       expect(totals.taxMinor).toBe(1000);
       expect(totals.tipMinor).toBe(1500);
@@ -398,8 +440,12 @@ describe('P11 / money-10 tampered client total writes nothing', () => {
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 4500 });
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 4500,
+      });
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
       const stripe = new FakeStripePort();
 
       let caught: unknown;
@@ -416,7 +462,9 @@ describe('P11 / money-10 tampered client total writes nothing', () => {
         caught = error;
       }
       expect(caught).toBeInstanceOf(VisitTotalMismatchError);
-      expect((caught as VisitTotalMismatchError).serverTotals.totalMinor).toBe(4500);
+      expect((caught as VisitTotalMismatchError).serverTotals.totalMinor).toBe(
+        4500,
+      );
       expect((await visitRow(ws, opened.visitId))?.status).toBe('open');
       expect(await countTable('invoices', ws, '', [])).toBe(0);
       expect(await countTable('payments', ws, '', [])).toBe(0);
@@ -429,11 +477,18 @@ describe('P11 / money-10 tampered client total writes nothing', () => {
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 4500 });
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 4500,
+      });
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
 
       const result = await finaliseVisitHandler(
-        { resolveContext: async () => ownerCtx(ws), stripePort: new FakeStripePort() },
+        {
+          resolveContext: async () => ownerCtx(ws),
+          stripePort: new FakeStripePort(),
+        },
         {
           visitId: opened.visitId,
           clientTotalMinor: 1,
@@ -443,7 +498,9 @@ describe('P11 / money-10 tampered client total writes nothing', () => {
       expect(result.ok).toBe(false);
       if (result.ok) throw new Error('expected conflict failure');
       expect(result.code).toBe('conflict');
-      const details = result.details as { serverTotals?: { totalMinor?: number } };
+      const details = result.details as {
+        serverTotals?: { totalMinor?: number };
+      };
       expect(details.serverTotals?.totalMinor).toBe(4500);
       expect((await visitRow(ws, opened.visitId))?.status).toBe('open');
       expect(await countTable('invoices', ws, '', [])).toBe(0);
@@ -458,8 +515,12 @@ describe('P12 concurrent finalise of the same visit', () => {
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 4500 });
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 4500,
+      });
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
       const stripe = new FakeStripePort();
       const attempt = () =>
         tx(ws, (ctx) =>
@@ -493,8 +554,12 @@ describe('money-08 deposit applied once', () => {
       await seedDeposit(ws, { appointmentId, clientId, amountMinor: 1500 });
       const stripe = new FakeStripePort();
 
-      const first = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
-      const second = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const first = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
+      const second = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
       expect(second).toEqual({ visitId: first.visitId, created: false });
       expect(
         await countTable('visit_lines', ws, 'and visit_id = $2 and kind = $3', [
@@ -538,46 +603,48 @@ describe('money-08 deposit applied once', () => {
 });
 
 describe('money-09 / P15 concurrent invoice numbering is gap-free', () => {
-  it(
-    '20 concurrent finalises on distinct visits: numbers unique, suffixes 1..20',
-    async () => {
-      const ws = await makeWorkspace();
-      const clientId = await makeClient(ws);
-      const stripe = new FakeStripePort();
-      const visitIds: string[] = [];
-      for (let index = 0; index < 20; index += 1) {
-        const opened = await tx(ws, (ctx) =>
-          openWalkInVisit(ctx, {
-            clientId,
-            lines: [{ kind: 'service', label: 'Haircut', amountMinor: 1000 }],
-          }),
-        );
-        visitIds.push(opened.visitId);
-      }
-      const settled = await Promise.allSettled(
-        visitIds.map((visitId) =>
-          tx(ws, (ctx) =>
-            finaliseVisit(ctx, {
-              visitId,
-              clientTotalMinor: 1000,
-              payments: [{ method: 'cash', amountMinor: 1000 }],
-              stripe,
-            }),
-          ),
-        ),
+  it('20 concurrent finalises on distinct visits: numbers unique, suffixes 1..20', async () => {
+    const ws = await makeWorkspace();
+    const clientId = await makeClient(ws);
+    const stripe = new FakeStripePort();
+    const visitIds: string[] = [];
+    for (let index = 0; index < 20; index += 1) {
+      const opened = await tx(ws, (ctx) =>
+        openWalkInVisit(ctx, {
+          clientId,
+          lines: [{ kind: 'service', label: 'Haircut', amountMinor: 1000 }],
+        }),
       );
-      const numbers = settled
-        .filter((row) => row.status === 'fulfilled')
-        .map((row) => (row as PromiseFulfilledResult<{ invoiceNumber: string }>).value.invoiceNumber);
-      expect(numbers).toHaveLength(20);
-      expect(new Set(numbers).size).toBe(20);
-      const suffixes = numbers
-        .map((number) => Number(number.split('-').pop()))
-        .sort((a, b) => a - b);
-      expect(suffixes).toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
-    },
-    60_000,
-  );
+      visitIds.push(opened.visitId);
+    }
+    const settled = await Promise.allSettled(
+      visitIds.map((visitId) =>
+        tx(ws, (ctx) =>
+          finaliseVisit(ctx, {
+            visitId,
+            clientTotalMinor: 1000,
+            payments: [{ method: 'cash', amountMinor: 1000 }],
+            stripe,
+          }),
+        ),
+      ),
+    );
+    const numbers = settled
+      .filter((row) => row.status === 'fulfilled')
+      .map(
+        (row) =>
+          (row as PromiseFulfilledResult<{ invoiceNumber: string }>).value
+            .invoiceNumber,
+      );
+    expect(numbers).toHaveLength(20);
+    expect(new Set(numbers).size).toBe(20);
+    const suffixes = numbers
+      .map((number) => Number(number.split('-').pop()))
+      .sort((a, b) => a - b);
+    expect(suffixes).toEqual(
+      Array.from({ length: 20 }, (_, index) => index + 1),
+    );
+  }, 60_000);
 });
 
 describe('money-11 zero total finalises with no payment rows', () => {
@@ -586,9 +653,13 @@ describe('money-11 zero total finalises with no payment rows', () => {
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 2000 });
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 2000,
+      });
       await seedDeposit(ws, { appointmentId, clientId, amountMinor: 2000 });
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
       const totals = await tx(ws, (ctx) => getVisitTotals(ctx, opened.visitId));
       expect(totals.totalMinor).toBe(0);
 
@@ -620,8 +691,12 @@ describe('P17 manual cash lands in the shift report', () => {
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 3300 });
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 3300,
+      });
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
       await tx(ws, (ctx) =>
         finaliseVisit(ctx, {
           visitId: opened.visitId,
@@ -648,18 +723,30 @@ describe('P16 tax modes on the same lines', () => {
       const exclusiveWs = await makeWorkspace();
       await seedTaxRate(exclusiveWs, { rateBps: 800, inclusive: false });
       const exClient = await makeClient(exclusiveWs);
-      const exAppt = await makeAppointment(exclusiveWs, exClient, { priceMinor: 10000 });
-      const exOpened = await tx(exclusiveWs, (ctx) => openVisitForAppointment(ctx, exAppt));
-      const exTotals = await tx(exclusiveWs, (ctx) => getVisitTotals(ctx, exOpened.visitId));
+      const exAppt = await makeAppointment(exclusiveWs, exClient, {
+        priceMinor: 10000,
+      });
+      const exOpened = await tx(exclusiveWs, (ctx) =>
+        openVisitForAppointment(ctx, exAppt),
+      );
+      const exTotals = await tx(exclusiveWs, (ctx) =>
+        getVisitTotals(ctx, exOpened.visitId),
+      );
       expect(exTotals.taxMinor).toBe(800);
       expect(exTotals.totalMinor).toBe(10800);
 
       const inclusiveWs = await makeWorkspace();
       await seedTaxRate(inclusiveWs, { rateBps: 800, inclusive: true });
       const inClient = await makeClient(inclusiveWs);
-      const inAppt = await makeAppointment(inclusiveWs, inClient, { priceMinor: 10000 });
-      const inOpened = await tx(inclusiveWs, (ctx) => openVisitForAppointment(ctx, inAppt));
-      const inTotals = await tx(inclusiveWs, (ctx) => getVisitTotals(ctx, inOpened.visitId));
+      const inAppt = await makeAppointment(inclusiveWs, inClient, {
+        priceMinor: 10000,
+      });
+      const inOpened = await tx(inclusiveWs, (ctx) =>
+        openVisitForAppointment(ctx, inAppt),
+      );
+      const inTotals = await tx(inclusiveWs, (ctx) =>
+        getVisitTotals(ctx, inOpened.visitId),
+      );
       // net = 10000 x 10000 / 10800 = 9259.26 -> 9259; tax = 741.
       expect(inTotals.taxMinor).toBe(741);
       expect(inTotals.totalMinor).toBe(10000);
@@ -674,14 +761,30 @@ describe('discount codes: apply, min_subtotal refusal, redemption at finalise', 
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
-      await seedDiscountCode(ws, { code: 'SAVE10', kind: 'percent', bps: 1000, minSubtotalMinor: 5000 });
-      await seedDiscountCode(ws, { code: 'BIG', kind: 'percent', bps: 5000, minSubtotalMinor: 20000 });
-      const appointmentId = await makeAppointment(ws, clientId, { priceMinor: 10000 });
-      const opened = await tx(ws, (ctx) => openVisitForAppointment(ctx, appointmentId));
+      await seedDiscountCode(ws, {
+        code: 'SAVE10',
+        kind: 'percent',
+        bps: 1000,
+        minSubtotalMinor: 5000,
+      });
+      await seedDiscountCode(ws, {
+        code: 'BIG',
+        kind: 'percent',
+        bps: 5000,
+        minSubtotalMinor: 20000,
+      });
+      const appointmentId = await makeAppointment(ws, clientId, {
+        priceMinor: 10000,
+      });
+      const opened = await tx(ws, (ctx) =>
+        openVisitForAppointment(ctx, appointmentId),
+      );
 
       let caught: unknown;
       try {
-        await tx(ws, (ctx) => setVisitDiscount(ctx, opened.visitId, { kind: 'code', code: 'BIG' }));
+        await tx(ws, (ctx) =>
+          setVisitDiscount(ctx, opened.visitId, { kind: 'code', code: 'BIG' }),
+        );
       } catch (error) {
         caught = error;
       }
@@ -725,7 +828,10 @@ describe('refunds: partial, over-refund refusal, full, stripe refund id', () => 
       const stripe = new FakeStripePort();
 
       // Manual cash leg.
-      const appt1 = await makeAppointment(ws, clientId, { priceMinor: 4500, startOffsetMinutes: -180 });
+      const appt1 = await makeAppointment(ws, clientId, {
+        priceMinor: 4500,
+        startOffsetMinutes: -180,
+      });
       const visit1 = await tx(ws, (ctx) => openVisitForAppointment(ctx, appt1));
       await tx(ws, (ctx) =>
         finaliseVisit(ctx, {
@@ -750,12 +856,18 @@ describe('refunds: partial, over-refund refusal, full, stripe refund id', () => 
         }),
       );
       expect(partial.status).toBe('succeeded');
-      expect((await visitRow(ws, visit1.visitId))?.status).toBe('partially_refunded');
+      expect((await visitRow(ws, visit1.visitId))?.status).toBe(
+        'partially_refunded',
+      );
 
       let caught: unknown;
       try {
         await tx(ws, (ctx) =>
-          refundPayment(ctx, { paymentId: cashPayment.id, amountMinor: 4000, stripe }),
+          refundPayment(ctx, {
+            paymentId: cashPayment.id,
+            amountMinor: 4000,
+            stripe,
+          }),
         );
       } catch (error) {
         caught = error;
@@ -764,17 +876,26 @@ describe('refunds: partial, over-refund refusal, full, stripe refund id', () => 
       expect((caught as BookingError).code).toBe('VALIDATION');
 
       await tx(ws, (ctx) =>
-        refundPayment(ctx, { paymentId: cashPayment.id, amountMinor: 3500, stripe }),
+        refundPayment(ctx, {
+          paymentId: cashPayment.id,
+          amountMinor: 3500,
+          stripe,
+        }),
       );
       expect((await visitRow(ws, visit1.visitId))?.status).toBe('refunded');
-      const [paymentRow] = await sqlDirect<Array<{ refunded_amount_minor: string }>>`
+      const [paymentRow] = await sqlDirect<
+        Array<{ refunded_amount_minor: string }>
+      >`
         select refunded_amount_minor::text as refunded_amount_minor
           from public.payments where id = ${cashPayment.id}
       `;
       expect(Number(paymentRow?.refunded_amount_minor)).toBe(4500);
 
       // Stripe leg: off-session style PI via the fake, refunded in full.
-      const appt2 = await makeAppointment(ws, clientId, { priceMinor: 2000, startOffsetMinutes: -60 });
+      const appt2 = await makeAppointment(ws, clientId, {
+        priceMinor: 2000,
+        startOffsetMinutes: -60,
+      });
       const visit2 = await tx(ws, (ctx) => openVisitForAppointment(ctx, appt2));
       const intent = await stripe.createPaymentIntent({
         amountMinor: 2000,
@@ -787,7 +908,13 @@ describe('refunds: partial, over-refund refusal, full, stripe refund id', () => 
         finaliseVisit(ctx, {
           visitId: visit2.visitId,
           clientTotalMinor: 2000,
-          payments: [{ method: 'card', amountMinor: 2000, providerPaymentIntentId: intent.id }],
+          payments: [
+            {
+              method: 'card',
+              amountMinor: 2000,
+              providerPaymentIntentId: intent.id,
+            },
+          ],
           stripe,
         }),
       );
@@ -797,11 +924,17 @@ describe('refunds: partial, over-refund refusal, full, stripe refund id', () => 
       `;
       if (!cardPayment) throw new Error('card payment missing');
       const refunded = await tx(ws, (ctx) =>
-        refundPayment(ctx, { paymentId: cardPayment.id, amountMinor: 2000, stripe }),
+        refundPayment(ctx, {
+          paymentId: cardPayment.id,
+          amountMinor: 2000,
+          stripe,
+        }),
       );
       expect(refunded.providerRefundId).toMatch(/^re_fake_/);
       expect(stripe.callsFor('createRefund')).toHaveLength(1);
-      const [refundRow] = await sqlDirect<Array<{ provider_refund_id: string | null }>>`
+      const [refundRow] = await sqlDirect<
+        Array<{ provider_refund_id: string | null }>
+      >`
         select provider_refund_id from public.refunds where payment_id = ${cardPayment.id}
       `;
       expect(refundRow?.provider_refund_id).toBe(refunded.providerRefundId);

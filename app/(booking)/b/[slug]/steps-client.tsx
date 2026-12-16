@@ -1029,7 +1029,8 @@ export function StepsClient({
         }
         setPayment(null);
         setBanner({
-          message: 'This booking could not be completed. Please try booking again.',
+          message:
+            'This booking could not be completed. Please try booking again.',
           alternatives: [],
         });
         return false;
@@ -1904,7 +1905,8 @@ export function StepsClient({
                 onClick={() => void handleConfirmPayment()}
                 className="w-full shrink-0 sm:w-auto"
               >
-                {payment.kind === 'charge_now' && payment.amountMinor !== undefined
+                {payment.kind === 'charge_now' &&
+                payment.amountMinor !== undefined
                   ? `Pay ${formatMoney(payment.amountMinor, data.tenant.currency)} and confirm`
                   : 'Confirm booking'}
               </Button>

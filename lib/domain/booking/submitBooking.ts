@@ -10,7 +10,11 @@ import type { BookingContext } from './context';
 import { asTenantContext } from './context';
 import { BookingError, pgErrorMessage, pgSqlState } from './errors';
 import { emitOutbox } from '@/lib/jobs/enqueue';
-import { buildPolicyAgreement, loadPolicyVersionById, resolvePolicy } from './policy';
+import {
+  buildPolicyAgreement,
+  loadPolicyVersionById,
+  resolvePolicy,
+} from './policy';
 
 // The booking transaction (workflow §6.4, Ruling 3/6/9/11): idempotent
 // replay → guest/deposit gates (no writes) → staff row lock → assert →

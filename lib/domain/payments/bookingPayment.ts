@@ -11,10 +11,7 @@ import {
   type SubmitBookingPayload,
 } from '../booking/submitBooking';
 import { mulBps } from '../money/round';
-import {
-  ProviderUnavailableError,
-  type StripePort,
-} from './port';
+import { ProviderUnavailableError, type StripePort } from './port';
 
 // Booking payment modes (Phase 9 M4, plan Rulings 3/4/5/7, arch
 // 06-payments §3): server-decided per booking —
@@ -81,9 +78,7 @@ export function depositAmountFor(input: {
     case 'full':
       return input.priceMinor;
     default:
-      return input.requiresDepositClient
-        ? mulBps(input.priceMinor, 5000)
-        : 0;
+      return input.requiresDepositClient ? mulBps(input.priceMinor, 5000) : 0;
   }
 }
 
@@ -156,8 +151,7 @@ type StoredSessionPayload = SubmitBookingPayload & {
 };
 
 function parseStoredPayload(value: unknown): StoredSessionPayload {
-  const parsed: unknown =
-    typeof value === 'string' ? JSON.parse(value) : value;
+  const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
   return parsed as StoredSessionPayload;
 }
 
@@ -805,4 +799,3 @@ export async function applySetupSucceeded(
     });
   }
 }
-

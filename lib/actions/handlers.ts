@@ -5491,7 +5491,11 @@ function salesFailure(error: unknown): ActionResult<never> | null {
     };
   }
   if (error instanceof BookingError) {
-    return { ok: false, code: PHASE6_BOOKING_CODE_MAP[error.code], message: error.message };
+    return {
+      ok: false,
+      code: PHASE6_BOOKING_CODE_MAP[error.code],
+      message: error.message,
+    };
   }
   return null;
 }
@@ -5587,7 +5591,10 @@ export async function addVisitLineHandler(
   });
 }
 
-const removeVisitLineInput = z.object({ visitId: salesUuid, lineId: salesUuid });
+const removeVisitLineInput = z.object({
+  visitId: salesUuid,
+  lineId: salesUuid,
+});
 
 export async function removeVisitLineHandler(
   deps: PaymentsActionDeps = {},
@@ -5629,8 +5636,14 @@ const setVisitDiscountInput = z.object({
   visitId: salesUuid,
   discount: z
     .discriminatedUnion('kind', [
-      z.strictObject({ kind: z.literal('code'), code: z.string().trim().min(1).max(64) }),
-      z.strictObject({ kind: z.literal('manual'), discount: moneyDiscountInput }),
+      z.strictObject({
+        kind: z.literal('code'),
+        code: z.string().trim().min(1).max(64),
+      }),
+      z.strictObject({
+        kind: z.literal('manual'),
+        discount: moneyDiscountInput,
+      }),
     ])
     .nullable(),
 });
@@ -5879,12 +5892,14 @@ export interface SalesVisitListRow {
   atISO: string;
 }
 
-async function listSalesVisitsInTx(tenantCtx: TenantContext): Promise<SalesVisitListRow[]> {
+async function listSalesVisitsInTx(
+  tenantCtx: TenantContext,
+): Promise<SalesVisitListRow[]> {
   const rows = (await tenantCtx.db.execute(sql`
     select v.id::text as id, c.first_name as first_name, c.last_name as last_name,
            v.status::text as status, v.total_minor::text as total_text,
            v.currency::text as currency, i.invoice_number as invoice_number,
-           ${phase6Iso("coalesce(v.finalised_at, v.created_at)", 'at_iso')}
+           ${phase6Iso('coalesce(v.finalised_at, v.created_at)', 'at_iso')}
       from public.visits v
       join public.clients c on c.id = v.client_id and c.tenant_id = v.tenant_id
       left join public.invoices i on i.visit_id = v.id and i.tenant_id = v.tenant_id
@@ -5955,20 +5970,23 @@ export async function shiftReportHandler(
     if (!parsed.success) return validationFailure(parsed.error);
     const runWithTenant = deps.runWithTenant ?? withTenant;
     try {
-      const result = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
-        let dateISO = parsed.data.dateISO;
-        if (!dateISO) {
-          const rows = (await tenantCtx.db.execute(sql`
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          let dateISO = parsed.data.dateISO;
+          if (!dateISO) {
+            const rows = (await tenantCtx.db.execute(sql`
             select to_char(now() at time zone t.timezone, 'YYYY-MM-DD') as today
               from public.tenants t where t.id = ${tenantCtx.tenantId} limit 1
           `)) as unknown as Array<{ today: string }>;
-          dateISO = rows[0]?.today ?? '';
-        }
-        return getShiftReport(tenantCtx, {
-          dateISO,
-          locationId: parsed.data.locationId ?? null,
-        });
-      });
+            dateISO = rows[0]?.today ?? '';
+          }
+          return getShiftReport(tenantCtx, {
+            dateISO,
+            locationId: parsed.data.locationId ?? null,
+          });
+        },
+      );
       return { ok: true, data: result };
     } catch (error) {
       const failure = salesFailure(error);
@@ -6033,7 +6051,11 @@ function parseVisitSnapshotForLoader(note: string | null): {
   try {
     const parsed = JSON.parse(note) as {
       v?: number;
-      discount?: { kind?: string; appliesTo?: string; discount?: DiscountInput } | null;
+      discount?: {
+        kind?: string;
+        appliesTo?: string;
+        discount?: DiscountInput;
+      } | null;
       tip?: TipInput | null;
     };
     if (parsed.v !== 1 || !parsed.discount?.discount) {
@@ -6080,7 +6102,8 @@ export async function loadCheckoutData(
       last_name: string | null;
     }>;
     const visitRow = visitRows[0];
-    if (!visitRow) throw new NotFoundError('Visit not found in this workspace.');
+    if (!visitRow)
+      throw new NotFoundError('Visit not found in this workspace.');
 
     const totals = await getVisitTotals(tenantCtx, visitId);
 
@@ -6129,16 +6152,18 @@ export async function loadCheckoutData(
       exp_year: number | null;
       is_default: boolean;
     }>;
-    const savedRows: CheckoutPageData['savedMethods'] = savedRawRows.map((row) => ({
-      id: row.id,
-      providerPaymentMethodId: row.provider_payment_method_id,
-      providerCustomerId: row.provider_customer_id,
-      brand: row.brand,
-      last4: row.last4,
-      expMonth: row.exp_month,
-      expYear: row.exp_year,
-      isDefault: row.is_default,
-    }));
+    const savedRows: CheckoutPageData['savedMethods'] = savedRawRows.map(
+      (row) => ({
+        id: row.id,
+        providerPaymentMethodId: row.provider_payment_method_id,
+        providerCustomerId: row.provider_customer_id,
+        brand: row.brand,
+        last4: row.last4,
+        expMonth: row.exp_month,
+        expYear: row.exp_year,
+        isDefault: row.is_default,
+      }),
+    );
 
     return {
       visit: {

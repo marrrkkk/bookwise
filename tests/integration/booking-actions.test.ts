@@ -333,7 +333,10 @@ describe('submitBookingHandler (public, real slug resolution)', () => {
       if (!first.ok || !second.ok) {
         throw new Error('idempotent submit failed unexpectedly');
       }
-      if (first.data.outcome !== 'confirmed' || second.data.outcome !== 'confirmed') {
+      if (
+        first.data.outcome !== 'confirmed' ||
+        second.data.outcome !== 'confirmed'
+      ) {
         throw new Error('expected confirmed outcomes');
       }
       expect(second.data.appointmentId).toBe(first.data.appointmentId);

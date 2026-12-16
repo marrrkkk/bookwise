@@ -67,7 +67,10 @@ export function NewSaleDialog() {
     if (!selected) return;
     setError(null);
     setBusy(true);
-    const result = await openWalkInVisitAction({ clientId: selected.id, lines: [] });
+    const result = await openWalkInVisitAction({
+      clientId: selected.id,
+      lines: [],
+    });
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
@@ -116,7 +119,9 @@ export function NewSaleDialog() {
                 <li key={client.id}>
                   <Button
                     type="button"
-                    variant={selected?.id === client.id ? 'primary' : 'secondary'}
+                    variant={
+                      selected?.id === client.id ? 'primary' : 'secondary'
+                    }
                     className="w-full justify-start"
                     onClick={() => setSelected(client)}
                   >
@@ -135,10 +140,19 @@ export function NewSaleDialog() {
           ) : null}
           {error ? <Alert variant="danger">{error}</Alert> : null}
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setOpen(false)}
+            >
               Never mind
             </Button>
-            <Button type="button" disabled={!selected || busy} loading={busy} onClick={() => void startSale()}>
+            <Button
+              type="button"
+              disabled={!selected || busy}
+              loading={busy}
+              onClick={() => void startSale()}
+            >
               Start sale
             </Button>
           </DialogFooter>

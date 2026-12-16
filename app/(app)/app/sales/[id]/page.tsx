@@ -53,8 +53,7 @@ export default async function CheckoutPage({
     throw error;
   }
 
-  const canWrite =
-    can(role, 'sale:write:all') || can(role, 'sale:write:own');
+  const canWrite = can(role, 'sale:write:all') || can(role, 'sale:write:own');
 
   return (
     <div className="flex w-full max-w-300 flex-col gap-6">
