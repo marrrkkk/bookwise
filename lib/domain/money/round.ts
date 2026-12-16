@@ -14,10 +14,7 @@ const BPS_DENOMINATOR = 10000n;
  * non-negative, and signed lines (deposit_applied) are excluded from
  * bases by callers before any division.
  */
-export function roundHalfUpDiv(
-  numerator: bigint,
-  denominator: bigint,
-): bigint {
+export function roundHalfUpDiv(numerator: bigint, denominator: bigint): bigint {
   if (denominator <= 0n) {
     throw new RangeError('roundHalfUpDiv: denominator must be positive');
   }

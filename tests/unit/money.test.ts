@@ -26,10 +26,7 @@ function makeRandInt(seed: number): (bound: number) => number {
   };
 }
 
-function pick<T>(
-  randInt: (bound: number) => number,
-  values: readonly T[],
-): T {
+function pick<T>(randInt: (bound: number) => number, values: readonly T[]): T {
   return values[randInt(values.length)] as T;
 }
 
@@ -55,9 +52,7 @@ describe('money-01 property (10,000 seeded cases)', () => {
         }
         lines.push(line);
       }
-      const eligibleBaseMinor = sumMinor(
-        lines.map((line) => line.amountMinor),
-      );
+      const eligibleBaseMinor = sumMinor(lines.map((line) => line.amountMinor));
       if (eligibleBaseMinor > 0 && randInt(3) === 0) {
         lines.push({
           kind: 'deposit_applied',
@@ -87,9 +82,7 @@ describe('money-01 property (10,000 seeded cases)', () => {
         defaultTaxRateBps: pick(randInt, taxRates),
         taxInclusive,
       });
-      const sumLinesMinor = sumMinor(
-        lines.map((line) => line.amountMinor),
-      );
+      const sumLinesMinor = sumMinor(lines.map((line) => line.amountMinor));
       expect(totals.subtotalMinor).toBe(sumLinesMinor);
       expect(sumMinor(totals.lineAllocations)).toBe(totals.discountMinor);
       expect(sumMinor(totals.lineTaxes)).toBe(totals.taxMinor);
@@ -123,11 +116,7 @@ describe('money-02 discount allocation', () => {
     // Base 606 at 10% -> total 61 (60.6 half-up). Floors 10/20/30
     // leave 1 penny; largest fractional remainder is line 3.
     const allocations = allocateDiscount(
-      [
-        { amountMinor: 101 },
-        { amountMinor: 202 },
-        { amountMinor: 303 },
-      ],
+      [{ amountMinor: 101 }, { amountMinor: 202 }, { amountMinor: 303 }],
       { kind: 'percent', bps: 1000 },
     );
     expect(allocations).toEqual([10, 20, 31]);
@@ -151,10 +140,10 @@ describe('money-02 discount allocation', () => {
 
   it('tie on remainder goes to the earlier (equal-largest) line', () => {
     expect(
-      allocateDiscount(
-        [{ amountMinor: 100 }, { amountMinor: 100 }],
-        { kind: 'fixed', amountMinor: 1 },
-      ),
+      allocateDiscount([{ amountMinor: 100 }, { amountMinor: 100 }], {
+        kind: 'fixed',
+        amountMinor: 1,
+      }),
     ).toEqual([1, 0]);
   });
 
@@ -171,10 +160,10 @@ describe('money-02 discount allocation', () => {
 
   it('fixed larger than the subtotal caps at the subtotal', () => {
     expect(
-      allocateDiscount(
-        [{ amountMinor: 100 }, { amountMinor: 200 }],
-        { kind: 'fixed', amountMinor: 1000 },
-      ),
+      allocateDiscount([{ amountMinor: 100 }, { amountMinor: 200 }], {
+        kind: 'fixed',
+        amountMinor: 1000,
+      }),
     ).toEqual([100, 200]);
   });
 
@@ -187,10 +176,10 @@ describe('money-02 discount allocation', () => {
       }),
     ).toEqual([0, 0]);
     expect(
-      allocateDiscount(
-        [{ amountMinor: -2000 }, { amountMinor: 10000 }],
-        { kind: 'fixed', amountMinor: 1000 },
-      ),
+      allocateDiscount([{ amountMinor: -2000 }, { amountMinor: 10000 }], {
+        kind: 'fixed',
+        amountMinor: 1000,
+      }),
     ).toEqual([0, 1000]);
   });
 

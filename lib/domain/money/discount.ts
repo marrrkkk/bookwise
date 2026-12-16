@@ -16,8 +16,7 @@ import { mulBps } from './round';
 // exceeds its line amount (water-fill below).
 
 export type DiscountInput =
-  | { kind: 'percent'; bps: number }
-  | { kind: 'fixed'; amountMinor: number };
+  { kind: 'percent'; bps: number } | { kind: 'fixed'; amountMinor: number };
 
 export interface DiscountLine {
   amountMinor: number;

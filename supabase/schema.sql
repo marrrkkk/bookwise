@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 1YXYHnpGjf69WhY4XijqHliS1IBHDdyigAOaxfzsHP3QoURew9dyTGO8blHnSc8
+\restrict Mc7ikdiYdHBq8UatyqKwLDqLBX3jN6nRAkaSsRDwzwvhakW7cguhab6OtGke2J5
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -130,6 +130,16 @@ CREATE TYPE public.deposit_mode AS ENUM (
 
 
 --
+-- Name: discount_kind; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.discount_kind AS ENUM (
+    'percent',
+    'fixed'
+);
+
+
+--
 -- Name: fee_type; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -177,6 +187,70 @@ CREATE TYPE public.member_role AS ENUM (
 CREATE TYPE public.override_kind AS ENUM (
     'closed',
     'custom'
+);
+
+
+--
+-- Name: payment_kind; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.payment_kind AS ENUM (
+    'deposit',
+    'prepayment',
+    'balance',
+    'no_show_fee',
+    'late_cancellation_fee',
+    'package_purchase',
+    'membership_renewal',
+    'gift_card_purchase'
+);
+
+
+--
+-- Name: payment_method; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.payment_method AS ENUM (
+    'card',
+    'cash',
+    'other',
+    'package_credit',
+    'gift_card'
+);
+
+
+--
+-- Name: payment_provider; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.payment_provider AS ENUM (
+    'stripe',
+    'manual'
+);
+
+
+--
+-- Name: payment_status; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.payment_status AS ENUM (
+    'requires_payment',
+    'processing',
+    'succeeded',
+    'failed',
+    'refunded',
+    'partially_refunded'
+);
+
+
+--
+-- Name: refund_status; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.refund_status AS ENUM (
+    'pending',
+    'succeeded',
+    'failed'
 );
 
 
@@ -254,6 +328,18 @@ CREATE TYPE public.timerange AS RANGE (
     subtype = time without time zone,
     multirange_type_name = public.timemultirange,
     subtype_diff = private.time_subtype_diff
+);
+
+
+--
+-- Name: visit_status; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.visit_status AS ENUM (
+    'open',
+    'finalised',
+    'refunded',
+    'partially_refunded'
 );
 
 
@@ -476,6 +562,18 @@ CREATE FUNCTION private.capabilities_for_role(p_role public.member_role) RETURNS
     else '{}'::text[]
   end
 $$;
+
+
+--
+-- Name: tg_append_only(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_append_only() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+  raise exception '% is append-only', tg_table_name using errcode = '23514';
+end $$;
 
 
 --
@@ -753,6 +851,30 @@ end $$;
 
 
 --
+-- Name: tg_payments_append_only_when_settled(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_payments_append_only_when_settled() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+begin
+  if old.status in ('succeeded','refunded','partially_refunded') then
+    if tg_op = 'DELETE' then
+      raise exception 'a settled payment cannot be deleted' using errcode = '23514';
+    end if;
+    if new.status <> old.status
+       or new.amount_minor <> old.amount_minor
+       or new.provider_payment_intent_id is distinct from old.provider_payment_intent_id then
+      raise exception
+        'a settled payment is immutable; record a Refund or a new Payment'
+        using errcode = '23514';
+    end if;
+  end if;
+  return coalesce(new, old);
+end $$;
+
+
+--
 -- Name: tg_tenants_immutable_time(); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -803,6 +925,34 @@ CREATE FUNCTION private.tg_touch_updated_at() RETURNS trigger
     AS $$
 begin
   new.updated_at := now();
+  return new;
+end $$;
+
+
+--
+-- Name: tg_visits_check_total(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.tg_visits_check_total() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+declare
+  v_subtotal bigint;
+begin
+  if new.status <> 'open' then
+    return new;  -- finalised totals are frozen and checked at finalisation time
+  end if;
+
+  select coalesce(sum(l.amount_minor) filter (where l.kind not in ('discount','deposit_applied')), 0)
+    into v_subtotal
+    from public.visit_lines l
+    where l.visit_id = new.id;
+
+  if new.subtotal_minor <> v_subtotal then
+    raise exception
+      'visit subtotal % does not match its lines (%)', new.subtotal_minor, v_subtotal
+      using errcode = '23514';
+  end if;
   return new;
 end $$;
 
@@ -1002,6 +1152,25 @@ CREATE TABLE public.availability_rules (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT availability_rules_weekday_check CHECK (((weekday >= 0) AND (weekday <= 6))),
     CONSTRAINT ck_availability_rules__order CHECK ((start_time < end_time))
+);
+
+
+--
+-- Name: booking_payment_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.booking_payment_sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    idempotency_key text NOT NULL,
+    payload jsonb NOT NULL,
+    provider_payment_intent_id text,
+    status text DEFAULT 'awaiting_payment'::text NOT NULL,
+    appointment_id uuid,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    consumed_at timestamp with time zone,
+    CONSTRAINT booking_payment_sessions_status_check CHECK ((status = ANY (ARRAY['awaiting_payment'::text, 'consumed'::text, 'failed'::text, 'expired'::text])))
 );
 
 
@@ -1207,6 +1376,7 @@ CREATE TABLE public.clients (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     email_bounced_at timestamp with time zone,
+    stripe_customer_id text,
     CONSTRAINT ck_clients__consent CHECK ((((marketing_email_opt_in = false) AND (marketing_sms_opt_in = false)) OR (consent_at IS NOT NULL))),
     CONSTRAINT ck_clients__contact CHECK (((anonymised_at IS NOT NULL) OR (email IS NOT NULL) OR (phone IS NOT NULL))),
     CONSTRAINT clients_first_name_check CHECK (((length(btrim(first_name)) >= 1) AND (length(btrim(first_name)) <= 80))),
@@ -1225,6 +1395,37 @@ CREATE TABLE public.currencies (
     symbol text NOT NULL,
     name text NOT NULL,
     CONSTRAINT currencies_minor_unit_check CHECK (((minor_unit >= 0) AND (minor_unit <= 4)))
+);
+
+
+--
+-- Name: discount_codes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discount_codes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    code public.citext NOT NULL,
+    kind public.discount_kind NOT NULL,
+    value_bps integer,
+    value_minor bigint,
+    applies_to text DEFAULT 'all'::text NOT NULL,
+    min_subtotal_minor bigint,
+    max_redemptions integer,
+    times_redeemed integer DEFAULT 0 NOT NULL,
+    valid_from timestamp with time zone,
+    valid_until timestamp with time zone,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_discount_codes__cap CHECK (((max_redemptions IS NULL) OR (times_redeemed <= max_redemptions))),
+    CONSTRAINT ck_discount_codes__value CHECK ((((kind = 'percent'::public.discount_kind) AND (value_bps IS NOT NULL) AND (value_minor IS NULL)) OR ((kind = 'fixed'::public.discount_kind) AND (value_minor IS NOT NULL) AND (value_bps IS NULL)))),
+    CONSTRAINT discount_codes_applies_to_check CHECK ((applies_to = ANY (ARRAY['all'::text, 'services'::text, 'first_visit'::text]))),
+    CONSTRAINT discount_codes_max_redemptions_check CHECK ((max_redemptions > 0)),
+    CONSTRAINT discount_codes_min_subtotal_minor_check CHECK ((min_subtotal_minor >= 0)),
+    CONSTRAINT discount_codes_times_redeemed_check CHECK ((times_redeemed >= 0)),
+    CONSTRAINT discount_codes_value_bps_check CHECK (((value_bps >= 1) AND (value_bps <= 10000))),
+    CONSTRAINT discount_codes_value_minor_check CHECK ((value_minor > 0))
 );
 
 
@@ -1318,6 +1519,32 @@ CREATE TABLE public.invitations (
     expires_at timestamp with time zone NOT NULL,
     accepted_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: invoice_sequences; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.invoice_sequences (
+    tenant_id uuid NOT NULL,
+    year smallint NOT NULL,
+    next_value bigint DEFAULT 1 NOT NULL
+);
+
+
+--
+-- Name: invoices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.invoices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    visit_id uuid NOT NULL,
+    sequence_number bigint NOT NULL,
+    invoice_number text NOT NULL,
+    issued_at timestamp with time zone DEFAULT now() NOT NULL,
+    snapshot jsonb NOT NULL
 );
 
 
@@ -1491,6 +1718,43 @@ CREATE TABLE public.outbox_events (
 
 
 --
+-- Name: payments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    client_id uuid,
+    appointment_id uuid,
+    visit_id uuid,
+    kind public.payment_kind NOT NULL,
+    status public.payment_status DEFAULT 'requires_payment'::public.payment_status NOT NULL,
+    method public.payment_method DEFAULT 'card'::public.payment_method NOT NULL,
+    provider public.payment_provider DEFAULT 'stripe'::public.payment_provider NOT NULL,
+    amount_minor bigint NOT NULL,
+    currency character(3) NOT NULL,
+    refunded_amount_minor bigint DEFAULT 0 NOT NULL,
+    provider_payment_intent_id text,
+    provider_charge_id text,
+    provider_payout_id text,
+    provider_customer_id text,
+    provider_payment_method_id text,
+    failure_code text,
+    failure_message text,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    recorded_by uuid,
+    succeeded_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_payments__manual_succeeded CHECK (((provider <> 'manual'::public.payment_provider) OR (status = 'succeeded'::public.payment_status))),
+    CONSTRAINT ck_payments__refund_le_amount CHECK ((refunded_amount_minor <= amount_minor)),
+    CONSTRAINT ck_payments__target CHECK (((appointment_id IS NOT NULL) OR (visit_id IS NOT NULL))),
+    CONSTRAINT payments_amount_minor_check CHECK ((amount_minor > 0)),
+    CONSTRAINT payments_refunded_amount_minor_check CHECK ((refunded_amount_minor >= 0))
+);
+
+
+--
 -- Name: services; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1566,6 +1830,25 @@ CREATE VIEW public.public_services WITH (security_invoker='true') AS
 
 
 --
+-- Name: refunds; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.refunds (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    payment_id uuid NOT NULL,
+    amount_minor bigint NOT NULL,
+    reason text,
+    status public.refund_status DEFAULT 'pending'::public.refund_status NOT NULL,
+    provider_refund_id text,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    succeeded_at timestamp with time zone,
+    CONSTRAINT refunds_amount_minor_check CHECK ((amount_minor > 0))
+);
+
+
+--
 -- Name: resource_occupancy; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1594,6 +1877,28 @@ CREATE TABLE public.resources (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT resources_kind_check CHECK ((kind = ANY (ARRAY['room'::text, 'chair'::text, 'equipment'::text, 'vehicle'::text, 'other'::text]))),
     CONSTRAINT resources_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 80)))
+);
+
+
+--
+-- Name: saved_payment_methods; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saved_payment_methods (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    provider public.payment_provider DEFAULT 'stripe'::public.payment_provider NOT NULL,
+    provider_customer_id text NOT NULL,
+    provider_payment_method_id text NOT NULL,
+    brand text,
+    last4 character(4),
+    exp_month smallint,
+    exp_year smallint,
+    is_default boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT saved_payment_methods_exp_month_check CHECK (((exp_month >= 1) AND (exp_month <= 12)))
 );
 
 
@@ -1692,6 +1997,19 @@ CREATE TABLE public.staff_services (
 
 
 --
+-- Name: stripe_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.stripe_events (
+    event_id text NOT NULL,
+    type text NOT NULL,
+    account_id text,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    processed_at timestamp with time zone
+);
+
+
+--
 -- Name: sync_conflicts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1705,6 +2023,23 @@ CREATE TABLE public.sync_conflicts (
     resolved_at timestamp with time zone,
     resolution text,
     CONSTRAINT ck_sync_conflicts__resolution CHECK (((resolution IS NULL) OR (resolution = ANY (ARRAY['keep_both'::text, 'moved'::text, 'ignored'::text]))))
+);
+
+
+--
+-- Name: tax_rates; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tax_rates (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    name text NOT NULL,
+    rate_bps integer NOT NULL,
+    is_inclusive boolean DEFAULT false NOT NULL,
+    is_default boolean DEFAULT false NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT tax_rates_rate_bps_check CHECK (((rate_bps >= 0) AND (rate_bps <= 10000)))
 );
 
 
@@ -1745,6 +2080,10 @@ CREATE TABLE public.tenants (
     sms_enabled boolean DEFAULT false NOT NULL,
     quiet_hours_start time without time zone DEFAULT '21:00:00'::time without time zone NOT NULL,
     quiet_hours_end time without time zone DEFAULT '08:00:00'::time without time zone NOT NULL,
+    stripe_account_id text,
+    charges_enabled boolean DEFAULT false NOT NULL,
+    payouts_enabled boolean DEFAULT false NOT NULL,
+    stripe_requirements jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT tenants_about_check CHECK ((length(about) <= 2000)),
     CONSTRAINT tenants_brand_color_check CHECK ((brand_color ~* '^#[0-9a-f]{6}$'::text)),
     CONSTRAINT tenants_display_font_check CHECK ((display_font = ANY (ARRAY['system'::text, 'editorial'::text, 'geometric'::text]))),
@@ -1810,6 +2149,61 @@ CREATE TABLE public.time_zones (
     name text NOT NULL,
     utc_offset_now interval,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: visit_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.visit_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    visit_id uuid NOT NULL,
+    kind text NOT NULL,
+    description text NOT NULL,
+    service_id uuid,
+    staff_profile_id uuid,
+    quantity integer DEFAULT 1 NOT NULL,
+    unit_price_minor bigint NOT NULL,
+    amount_minor bigint NOT NULL,
+    tax_rate_bps integer,
+    "position" smallint DEFAULT 0 NOT NULL,
+    CONSTRAINT visit_lines_kind_check CHECK ((kind = ANY (ARRAY['service'::text, 'addon'::text, 'product'::text, 'fee'::text, 'deposit_applied'::text, 'package_credit'::text, 'gift_card'::text, 'discount'::text, 'other'::text]))),
+    CONSTRAINT visit_lines_quantity_check CHECK ((quantity > 0)),
+    CONSTRAINT visit_lines_unit_price_minor_check CHECK ((unit_price_minor >= 0))
+);
+
+
+--
+-- Name: visits; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.visits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    appointment_id uuid,
+    client_id uuid NOT NULL,
+    staff_profile_id uuid,
+    location_id uuid,
+    status public.visit_status DEFAULT 'open'::public.visit_status NOT NULL,
+    subtotal_minor bigint DEFAULT 0 NOT NULL,
+    discount_minor bigint DEFAULT 0 NOT NULL,
+    tax_minor bigint DEFAULT 0 NOT NULL,
+    tip_minor bigint DEFAULT 0 NOT NULL,
+    total_minor bigint DEFAULT 0 NOT NULL,
+    currency character(3) NOT NULL,
+    discount_code_id uuid,
+    note text,
+    finalised_at timestamp with time zone,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT visits_discount_minor_check CHECK ((discount_minor >= 0)),
+    CONSTRAINT visits_subtotal_minor_check CHECK ((subtotal_minor >= 0)),
+    CONSTRAINT visits_tax_minor_check CHECK ((tax_minor >= 0)),
+    CONSTRAINT visits_tip_minor_check CHECK ((tip_minor >= 0)),
+    CONSTRAINT visits_total_minor_check CHECK ((total_minor >= 0))
 );
 
 
@@ -1910,6 +2304,14 @@ ALTER TABLE ONLY public.availability_rules
 
 
 --
+-- Name: booking_payment_sessions booking_payment_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_payment_sessions
+    ADD CONSTRAINT booking_payment_sessions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: calendar_blocks calendar_blocks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1998,6 +2400,14 @@ ALTER TABLE ONLY public.currencies
 
 
 --
+-- Name: discount_codes discount_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discount_codes
+    ADD CONSTRAINT discount_codes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: external_busy_blocks external_busy_blocks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2035,6 +2445,30 @@ ALTER TABLE ONLY public.forms
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: invoice_sequences invoice_sequences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_sequences
+    ADD CONSTRAINT invoice_sequences_pkey PRIMARY KEY (tenant_id, year);
+
+
+--
+-- Name: invoices invoices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoices
+    ADD CONSTRAINT invoices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: invoices invoices_visit_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoices
+    ADD CONSTRAINT invoices_visit_id_key UNIQUE (visit_id);
 
 
 --
@@ -2126,6 +2560,22 @@ ALTER TABLE ONLY public.outbox_events
 
 
 --
+-- Name: payments payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: refunds refunds_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refunds
+    ADD CONSTRAINT refunds_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: resource_occupancy resource_occupancy_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2147,6 +2597,14 @@ ALTER TABLE ONLY public.resource_occupancy
 
 ALTER TABLE ONLY public.resources
     ADD CONSTRAINT resources_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: saved_payment_methods saved_payment_methods_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saved_payment_methods
+    ADD CONSTRAINT saved_payment_methods_pkey PRIMARY KEY (id);
 
 
 --
@@ -2206,11 +2664,27 @@ ALTER TABLE ONLY public.staff_services
 
 
 --
+-- Name: stripe_events stripe_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stripe_events
+    ADD CONSTRAINT stripe_events_pkey PRIMARY KEY (event_id);
+
+
+--
 -- Name: sync_conflicts sync_conflicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sync_conflicts
     ADD CONSTRAINT sync_conflicts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: tax_rates tax_rates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tax_rates
+    ADD CONSTRAINT tax_rates_pkey PRIMARY KEY (id);
 
 
 --
@@ -2235,6 +2709,30 @@ ALTER TABLE ONLY public.time_off
 
 ALTER TABLE ONLY public.time_zones
     ADD CONSTRAINT time_zones_pkey PRIMARY KEY (name);
+
+
+--
+-- Name: visit_lines visit_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visit_lines
+    ADD CONSTRAINT visit_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: visits visits_appointment_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_appointment_id_key UNIQUE (appointment_id);
+
+
+--
+-- Name: visits visits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_pkey PRIMARY KEY (id);
 
 
 --
@@ -2336,6 +2834,13 @@ CREATE INDEX idx_availability_rules__staff ON public.availability_rules USING bt
 
 
 --
+-- Name: idx_booking_payment_sessions__awaiting_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_booking_payment_sessions__awaiting_expiry ON public.booking_payment_sessions USING btree (expires_at) WHERE (status = 'awaiting_payment'::text);
+
+
+--
 -- Name: idx_calendar_blocks__staff_range; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2396,6 +2901,13 @@ CREATE INDEX idx_clients__tenant_created ON public.clients USING btree (tenant_i
 --
 
 CREATE INDEX idx_clients__tenant_name ON public.clients USING gin ((((COALESCE(first_name, ''::text) || ' '::text) || COALESCE(last_name, ''::text))) public.gin_trgm_ops) WHERE (anonymised_at IS NULL);
+
+
+--
+-- Name: idx_discount_codes__tenant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_discount_codes__tenant ON public.discount_codes USING btree (tenant_id) WHERE is_active;
 
 
 --
@@ -2525,6 +3037,48 @@ CREATE INDEX idx_outbox_events__pending ON public.outbox_events USING btree (cre
 
 
 --
+-- Name: idx_payments__appointment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payments__appointment ON public.payments USING btree (appointment_id) WHERE (appointment_id IS NOT NULL);
+
+
+--
+-- Name: idx_payments__open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payments__open ON public.payments USING btree (tenant_id, status) WHERE (status = ANY (ARRAY['requires_payment'::public.payment_status, 'processing'::public.payment_status]));
+
+
+--
+-- Name: idx_payments__payout; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payments__payout ON public.payments USING btree (provider_payout_id) WHERE (provider_payout_id IS NOT NULL);
+
+
+--
+-- Name: idx_payments__tenant_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payments__tenant_created ON public.payments USING btree (tenant_id, created_at DESC);
+
+
+--
+-- Name: idx_payments__visit; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payments__visit ON public.payments USING btree (visit_id) WHERE (visit_id IS NOT NULL);
+
+
+--
+-- Name: idx_refunds__payment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_refunds__payment ON public.refunds USING btree (payment_id);
+
+
+--
 -- Name: idx_resource_occupancy__resource; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2536,6 +3090,13 @@ CREATE INDEX idx_resource_occupancy__resource ON public.resource_occupancy USING
 --
 
 CREATE INDEX idx_resources__tenant_location ON public.resources USING btree (tenant_id, location_id) WHERE (archived_at IS NULL);
+
+
+--
+-- Name: idx_saved_payment_methods__client; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_saved_payment_methods__client ON public.saved_payment_methods USING btree (client_id) WHERE (deleted_at IS NULL);
 
 
 --
@@ -2588,10 +3149,52 @@ CREATE INDEX idx_staff_services__service ON public.staff_services USING btree (s
 
 
 --
+-- Name: idx_tax_rates__tenant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_tax_rates__tenant ON public.tax_rates USING btree (tenant_id) WHERE (archived_at IS NULL);
+
+
+--
 -- Name: idx_time_off__staff_range; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_time_off__staff_range ON public.time_off USING gist (staff_profile_id, tstzrange(start_at, end_at, '[)'::text)) WHERE (status = 'approved'::public.time_off_status);
+
+
+--
+-- Name: idx_visit_lines__visit; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_visit_lines__visit ON public.visit_lines USING btree (visit_id, "position");
+
+
+--
+-- Name: idx_visits__client; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_visits__client ON public.visits USING btree (client_id, created_at DESC);
+
+
+--
+-- Name: idx_visits__finalised; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_visits__finalised ON public.visits USING btree (tenant_id, finalised_at) WHERE (status = 'finalised'::public.visit_status);
+
+
+--
+-- Name: idx_visits__staff; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_visits__staff ON public.visits USING btree (staff_profile_id, created_at DESC);
+
+
+--
+-- Name: idx_visits__tenant_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_visits__tenant_date ON public.visits USING btree (tenant_id, created_at DESC);
 
 
 --
@@ -2613,6 +3216,20 @@ CREATE UNIQUE INDEX uq_appointments__tenant_idempotency ON public.appointments U
 --
 
 CREATE UNIQUE INDEX uq_availability_overrides__staff_date ON public.availability_overrides USING btree (staff_profile_id, on_date);
+
+
+--
+-- Name: uq_booking_payment_sessions__payment_intent; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_booking_payment_sessions__payment_intent ON public.booking_payment_sessions USING btree (provider_payment_intent_id) WHERE (provider_payment_intent_id IS NOT NULL);
+
+
+--
+-- Name: uq_booking_payment_sessions__tenant_idempotency; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_booking_payment_sessions__tenant_idempotency ON public.booking_payment_sessions USING btree (tenant_id, idempotency_key);
 
 
 --
@@ -2651,6 +3268,13 @@ CREATE UNIQUE INDEX uq_clients__tenant_phone ON public.clients USING btree (tena
 
 
 --
+-- Name: uq_discount_codes__tenant_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_discount_codes__tenant_code ON public.discount_codes USING btree (tenant_id, code);
+
+
+--
 -- Name: uq_external_busy_blocks__event; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2672,6 +3296,20 @@ CREATE UNIQUE INDEX uq_invitations__token ON public.invitations USING btree (tok
 
 
 --
+-- Name: uq_invoices__tenant_number; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_invoices__tenant_number ON public.invoices USING btree (tenant_id, invoice_number);
+
+
+--
+-- Name: uq_invoices__tenant_year_seq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_invoices__tenant_year_seq ON public.invoices USING btree (tenant_id, sequence_number);
+
+
+--
 -- Name: uq_members__tenant_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2690,6 +3328,20 @@ CREATE UNIQUE INDEX uq_notification_deliveries__dedupe ON public.notification_de
 --
 
 CREATE UNIQUE INDEX uq_notification_templates__tenant_event_channel ON public.notification_templates USING btree (tenant_id, event, channel, version);
+
+
+--
+-- Name: uq_payments__intent; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payments__intent ON public.payments USING btree (provider_payment_intent_id) WHERE (provider_payment_intent_id IS NOT NULL);
+
+
+--
+-- Name: uq_saved_payment_methods__pm; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_saved_payment_methods__pm ON public.saved_payment_methods USING btree (provider_payment_method_id) WHERE (deleted_at IS NULL);
 
 
 --
@@ -2812,6 +3464,13 @@ CREATE TRIGGER tg_clients__touch_updated_at BEFORE UPDATE ON public.clients FOR 
 
 
 --
+-- Name: discount_codes tg_discount_codes__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_discount_codes__touch_updated_at BEFORE UPDATE ON public.discount_codes FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
 -- Name: external_busy_blocks tg_external_busy_blocks__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2830,6 +3489,13 @@ CREATE TRIGGER tg_form_fields__touch_updated_at BEFORE UPDATE ON public.form_fie
 --
 
 CREATE TRIGGER tg_forms__touch_updated_at BEFORE UPDATE ON public.forms FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: invoices tg_invoices__append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_invoices__append_only BEFORE DELETE OR UPDATE ON public.invoices FOR EACH ROW EXECUTE FUNCTION private.tg_append_only();
 
 
 --
@@ -2872,6 +3538,27 @@ CREATE TRIGGER tg_notification_templates__touch_updated_at BEFORE UPDATE ON publ
 --
 
 CREATE TRIGGER tg_outbox_events__append_only BEFORE DELETE OR UPDATE ON public.outbox_events FOR EACH ROW EXECUTE FUNCTION private.tg_outbox_events_append_only();
+
+
+--
+-- Name: payments tg_payments__append_only_when_settled; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_payments__append_only_when_settled BEFORE DELETE OR UPDATE ON public.payments FOR EACH ROW EXECUTE FUNCTION private.tg_payments_append_only_when_settled();
+
+
+--
+-- Name: payments tg_payments__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_payments__touch_updated_at BEFORE UPDATE ON public.payments FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: refunds tg_refunds__append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_refunds__append_only BEFORE DELETE OR UPDATE ON public.refunds FOR EACH ROW EXECUTE FUNCTION private.tg_append_only();
 
 
 --
@@ -2928,6 +3615,20 @@ CREATE TRIGGER tg_time_off__touch_updated_at BEFORE UPDATE ON public.time_off FO
 --
 
 CREATE TRIGGER tg_time_zones__touch_updated_at BEFORE UPDATE ON public.time_zones FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
+
+
+--
+-- Name: visits tg_visits__check_total; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_visits__check_total BEFORE UPDATE OF subtotal_minor, status ON public.visits FOR EACH ROW EXECUTE FUNCTION private.tg_visits_check_total();
+
+
+--
+-- Name: visits tg_visits__touch_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tg_visits__touch_updated_at BEFORE UPDATE ON public.visits FOR EACH ROW EXECUTE FUNCTION private.tg_touch_updated_at();
 
 
 --
@@ -3112,6 +3813,22 @@ ALTER TABLE ONLY public.availability_rules
 
 ALTER TABLE ONLY public.availability_rules
     ADD CONSTRAINT availability_rules_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: booking_payment_sessions booking_payment_sessions_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_payment_sessions
+    ADD CONSTRAINT booking_payment_sessions_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: booking_payment_sessions booking_payment_sessions_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_payment_sessions
+    ADD CONSTRAINT booking_payment_sessions_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -3323,6 +4040,14 @@ ALTER TABLE ONLY public.clients
 
 
 --
+-- Name: discount_codes discount_codes_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discount_codes
+    ADD CONSTRAINT discount_codes_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: external_busy_blocks external_busy_blocks_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3395,6 +4120,14 @@ ALTER TABLE ONLY public.services
 
 
 --
+-- Name: visits fk_visits__discount_code; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT fk_visits__discount_code FOREIGN KEY (discount_code_id) REFERENCES public.discount_codes(id) ON DELETE SET NULL;
+
+
+--
 -- Name: form_fields form_fields_form_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3464,6 +4197,30 @@ ALTER TABLE ONLY public.invitations
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: invoice_sequences invoice_sequences_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_sequences
+    ADD CONSTRAINT invoice_sequences_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: invoices invoices_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoices
+    ADD CONSTRAINT invoices_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: invoices invoices_visit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoices
+    ADD CONSTRAINT invoices_visit_id_fkey FOREIGN KEY (visit_id) REFERENCES public.visits(id) ON DELETE RESTRICT;
 
 
 --
@@ -3595,6 +4352,78 @@ ALTER TABLE ONLY public.outbox_events
 
 
 --
+-- Name: payments payments_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: payments payments_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE SET NULL;
+
+
+--
+-- Name: payments payments_currency_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_currency_fkey FOREIGN KEY (currency) REFERENCES public.currencies(code);
+
+
+--
+-- Name: payments payments_recorded_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_recorded_by_fkey FOREIGN KEY (recorded_by) REFERENCES public.members(id);
+
+
+--
+-- Name: payments payments_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: payments payments_visit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_visit_id_fkey FOREIGN KEY (visit_id) REFERENCES public.visits(id) ON DELETE SET NULL;
+
+
+--
+-- Name: refunds refunds_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refunds
+    ADD CONSTRAINT refunds_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.members(id);
+
+
+--
+-- Name: refunds refunds_payment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refunds
+    ADD CONSTRAINT refunds_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: refunds refunds_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refunds
+    ADD CONSTRAINT refunds_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: resource_occupancy resource_occupancy_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3632,6 +4461,22 @@ ALTER TABLE ONLY public.resources
 
 ALTER TABLE ONLY public.resources
     ADD CONSTRAINT resources_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: saved_payment_methods saved_payment_methods_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saved_payment_methods
+    ADD CONSTRAINT saved_payment_methods_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: saved_payment_methods saved_payment_methods_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saved_payment_methods
+    ADD CONSTRAINT saved_payment_methods_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -3787,6 +4632,14 @@ ALTER TABLE ONLY public.sync_conflicts
 
 
 --
+-- Name: tax_rates tax_rates_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tax_rates
+    ADD CONSTRAINT tax_rates_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: tenants tenants_currency_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3832,6 +4685,94 @@ ALTER TABLE ONLY public.time_off
 
 ALTER TABLE ONLY public.time_off
     ADD CONSTRAINT time_off_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: visit_lines visit_lines_service_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visit_lines
+    ADD CONSTRAINT visit_lines_service_id_fkey FOREIGN KEY (service_id) REFERENCES public.services(id) ON DELETE SET NULL;
+
+
+--
+-- Name: visit_lines visit_lines_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visit_lines
+    ADD CONSTRAINT visit_lines_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE SET NULL;
+
+
+--
+-- Name: visit_lines visit_lines_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visit_lines
+    ADD CONSTRAINT visit_lines_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: visit_lines visit_lines_visit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visit_lines
+    ADD CONSTRAINT visit_lines_visit_id_fkey FOREIGN KEY (visit_id) REFERENCES public.visits(id) ON DELETE CASCADE;
+
+
+--
+-- Name: visits visits_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: visits visits_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: visits visits_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.members(id);
+
+
+--
+-- Name: visits visits_currency_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_currency_fkey FOREIGN KEY (currency) REFERENCES public.currencies(code);
+
+
+--
+-- Name: visits visits_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.locations(id) ON DELETE SET NULL;
+
+
+--
+-- Name: visits visits_staff_profile_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_staff_profile_id_fkey FOREIGN KEY (staff_profile_id) REFERENCES public.staff_profiles(id) ON DELETE SET NULL;
+
+
+--
+-- Name: visits visits_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visits
+    ADD CONSTRAINT visits_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -4051,6 +4992,12 @@ CREATE POLICY availability_rules_select ON public.availability_rules FOR SELECT 
 
 CREATE POLICY availability_rules_update ON public.availability_rules FOR UPDATE TO authenticated USING ((private.authz_can(tenant_id, 'availability:write:all'::text) OR (staff_profile_id = private.authz_staff_profile_id(tenant_id)))) WITH CHECK ((private.authz_can(tenant_id, 'availability:write:all'::text) OR ((staff_profile_id = private.authz_staff_profile_id(tenant_id)) AND private.authz_can(tenant_id, 'availability:write:own'::text))));
 
+
+--
+-- Name: booking_payment_sessions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.booking_payment_sessions ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: calendar_blocks; Type: ROW SECURITY; Schema: public; Owner: -
@@ -4357,6 +5304,33 @@ CREATE POLICY currencies_select ON public.currencies FOR SELECT TO authenticated
 
 
 --
+-- Name: discount_codes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.discount_codes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: discount_codes discount_codes_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY discount_codes_insert ON public.discount_codes FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: discount_codes discount_codes_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY discount_codes_select ON public.discount_codes FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: discount_codes discount_codes_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY discount_codes_update ON public.discount_codes FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
 -- Name: external_busy_blocks; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -4503,6 +5477,60 @@ CREATE POLICY invitations_select ON public.invitations FOR SELECT TO authenticat
 --
 
 CREATE POLICY invitations_update ON public.invitations FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'team:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'team:write'::text));
+
+
+--
+-- Name: invoice_sequences; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.invoice_sequences ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: invoice_sequences invoice_sequences_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY invoice_sequences_insert ON public.invoice_sequences FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: invoice_sequences invoice_sequences_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY invoice_sequences_select ON public.invoice_sequences FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: invoice_sequences invoice_sequences_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY invoice_sequences_update ON public.invoice_sequences FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: invoices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: invoices invoices_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY invoices_insert ON public.invoices FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: invoices invoices_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: invoices invoices_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY invoices_update ON public.invoices FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
 
 
 --
@@ -4674,6 +5702,60 @@ CREATE POLICY outbox_events_update ON public.outbox_events FOR UPDATE TO authent
 
 
 --
+-- Name: payments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: payments payments_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY payments_insert ON public.payments FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: payments payments_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY payments_select ON public.payments FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: payments payments_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY payments_update ON public.payments FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: refunds; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.refunds ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: refunds refunds_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY refunds_insert ON public.refunds FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:refund'::text));
+
+
+--
+-- Name: refunds refunds_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY refunds_select ON public.refunds FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: refunds refunds_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY refunds_update ON public.refunds FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:refund'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:refund'::text));
+
+
+--
 -- Name: resource_occupancy; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -4711,6 +5793,40 @@ CREATE POLICY resources_select ON public.resources FOR SELECT TO authenticated U
 --
 
 CREATE POLICY resources_update ON public.resources FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: saved_payment_methods; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.saved_payment_methods ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: saved_payment_methods saved_payment_methods_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY saved_payment_methods_delete ON public.saved_payment_methods FOR DELETE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: saved_payment_methods saved_payment_methods_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY saved_payment_methods_insert ON public.saved_payment_methods FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: saved_payment_methods saved_payment_methods_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY saved_payment_methods_select ON public.saved_payment_methods FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: saved_payment_methods saved_payment_methods_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY saved_payment_methods_update ON public.saved_payment_methods FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
 
 
 --
@@ -4974,6 +6090,12 @@ CREATE POLICY staff_services_update ON public.staff_services FOR UPDATE TO authe
 
 
 --
+-- Name: stripe_events; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.stripe_events ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: sync_conflicts; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -4998,6 +6120,33 @@ CREATE POLICY sync_conflicts_select ON public.sync_conflicts FOR SELECT TO authe
 --
 
 CREATE POLICY sync_conflicts_update ON public.sync_conflicts FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'availability:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'availability:write:all'::text));
+
+
+--
+-- Name: tax_rates; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tax_rates ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: tax_rates tax_rates_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tax_rates_insert ON public.tax_rates FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
+
+
+--
+-- Name: tax_rates tax_rates_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tax_rates_select ON public.tax_rates FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: tax_rates tax_rates_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tax_rates_update ON public.tax_rates FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'service:write'::text)) WITH CHECK (private.authz_can(tenant_id, 'service:write'::text));
 
 
 --
@@ -5068,8 +6217,62 @@ CREATE POLICY time_zones_select ON public.time_zones FOR SELECT TO authenticated
 
 
 --
+-- Name: visit_lines; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.visit_lines ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: visit_lines visit_lines_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY visit_lines_insert ON public.visit_lines FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: visit_lines visit_lines_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY visit_lines_select ON public.visit_lines FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: visit_lines visit_lines_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY visit_lines_update ON public.visit_lines FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: visits; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.visits ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: visits visits_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY visits_insert ON public.visits FOR INSERT TO authenticated WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
+-- Name: visits visits_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY visits_select ON public.visits FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: visits visits_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY visits_update ON public.visits FOR UPDATE TO authenticated USING (private.authz_can(tenant_id, 'sale:write:all'::text)) WITH CHECK (private.authz_can(tenant_id, 'sale:write:all'::text));
+
+
+--
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 1YXYHnpGjf69WhY4XijqHliS1IBHDdyigAOaxfzsHP3QoURew9dyTGO8blHnSc8
+\unrestrict Mc7ikdiYdHBq8UatyqKwLDqLBX3jN6nRAkaSsRDwzwvhakW7cguhab6OtGke2J5
 

@@ -39,8 +39,7 @@ export interface LineForTotals {
 }
 
 export type TipInput =
-  | { kind: 'percent'; bps: number }
-  | { kind: 'fixed'; amountMinor: number };
+  { kind: 'percent'; bps: number } | { kind: 'fixed'; amountMinor: number };
 
 export interface ComputeVisitTotalsInput {
   lines: readonly LineForTotals[];
@@ -75,9 +74,7 @@ function sumMinor(values: readonly number[]): number {
 export function computeVisitTotals(
   input: ComputeVisitTotalsInput,
 ): VisitTotals {
-  const subtotalMinor = sumMinor(
-    input.lines.map((line) => line.amountMinor),
-  );
+  const subtotalMinor = sumMinor(input.lines.map((line) => line.amountMinor));
   const eligible = input.lines.map(
     (line) => line.amountMinor > 0 && line.kind !== 'deposit_applied',
   );
@@ -144,8 +141,7 @@ export function computeVisitTotals(
     });
   }
   const exclusiveTaxMinor = taxMinor - inclusiveTaxMinor;
-  const netDiscountedChargesMinor =
-    discountedChargesMinor - inclusiveTaxMinor;
+  const netDiscountedChargesMinor = discountedChargesMinor - inclusiveTaxMinor;
 
   let tipMinor = 0;
   const tip = input.tip;
