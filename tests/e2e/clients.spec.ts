@@ -376,7 +376,9 @@ function uniqueEmail(tag: string): string {
 }
 
 function uniquePhone(): string {
-  return `+1${randomUUID().replace(/[^0-9]/g, '').slice(0, 10)}`;
+  return `+1${randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10)}`;
 }
 
 async function insertClient(opts: {
@@ -631,7 +633,9 @@ test.describe('clients and forms', () => {
     await page.getByTestId('client-block-btn').click();
     await page.getByLabel('Reason').fill('Repeated no-shows (e2e)');
     await page.getByRole('button', { name: 'Block client' }).click();
-    await expect(page.getByText('Blocked', { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByText('Blocked', { exact: true }).first(),
+    ).toBeVisible();
     await expect(page.getByText('Repeated no-shows (e2e)')).toBeVisible();
   });
 
@@ -703,9 +707,7 @@ test.describe('clients and forms', () => {
     await expect(page.locator('#drawer-form-link')).toHaveValue(/\/form$/);
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByTestId('form-resend-dialog')).toHaveCount(0);
-    await drawer
-      .getByRole('button', { name: 'Close appointment' })
-      .click();
+    await drawer.getByRole('button', { name: 'Close appointment' }).click();
 
     // Public form (confirmation link): fill required field, submit.
     await page.goto(formHref);
@@ -713,9 +715,7 @@ test.describe('clients and forms', () => {
       .getByTestId(`intake-field-${world.formFieldId}`)
       .fill('No known allergies');
     await page.getByTestId('intake-form-submit').click();
-    await expect(
-      page.getByText(/Thanks — we've got your form/),
-    ).toBeVisible();
+    await expect(page.getByText(/Thanks — we've got your form/)).toBeVisible();
     await expect
       .poll(async () => {
         const [count] = await sqlDirect<{ n: number }[]>`
@@ -738,7 +738,9 @@ test.describe('clients and forms', () => {
     await expect(
       drawerAfter.getByRole('button', { name: 'Check in' }),
     ).toBeEnabled({ timeout: 15_000 });
-    await expect(drawerAfter.getByTestId('drawer-send-form-again')).toHaveCount(0);
+    await expect(drawerAfter.getByTestId('drawer-send-form-again')).toHaveCount(
+      0,
+    );
     await expect(
       drawerAfter.getByText(/A required form is outstanding/),
     ).toHaveCount(0);
