@@ -40,7 +40,9 @@ export function verifyStripeSignature(
   signatureHeader: string,
   secret: string,
   toleranceSeconds: number = DEFAULT_SIGNATURE_TOLERANCE_SECONDS,
-  nowSeconds: number = Temporal.Now.instant().epochSeconds,
+  nowSeconds: number = Math.floor(
+    Temporal.Now.instant().epochMilliseconds / 1000,
+  ),
 ): boolean {
   if (!secret || !signatureHeader) return false;
   const parsed = parseSignatureHeader(signatureHeader);

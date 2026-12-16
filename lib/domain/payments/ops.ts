@@ -5,10 +5,7 @@ import { BookingError } from '../booking/errors';
 import type { Tx } from '../tenancy/context';
 import { consumeChargeNowSession } from './bookingPayment';
 import type { RecentPaymentIntent, StripePort } from './port';
-import {
-  findTenantIdByStripeAccount,
-  writeSystemAudit,
-} from './webhook';
+import { findTenantIdByStripeAccount, writeSystemAudit } from './webhook';
 
 // Ops sweeps (Phase 9 M7, arch 06 §8): payments.orphans (hourly),
 // payouts.sync (daily), payments.reconcile (daily). All run on the
@@ -405,11 +402,18 @@ export async function reconcilePayments(
       }
     }
     result.flagged += flaggedCount;
-    await writeSystemAudit(db, tenant.id, 'payments.reconcile', 'tenant', tenant.id, {
-      checkedCount: payRows.length,
-      flaggedCount,
-      orphanCount: orphanTenantIds.filter((id) => id === tenant.id).length,
-    });
+    await writeSystemAudit(
+      db,
+      tenant.id,
+      'payments.reconcile',
+      'tenant',
+      tenant.id,
+      {
+        checkedCount: payRows.length,
+        flaggedCount,
+        orphanCount: orphanTenantIds.filter((id) => id === tenant.id).length,
+      },
+    );
   }
   return result;
 }
