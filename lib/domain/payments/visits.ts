@@ -1,5 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { transitionAppointment, TransitionRefusedError } from '../appointments/transitions';
+import {
+  transitionAppointment,
+  TransitionRefusedError,
+} from '../appointments/transitions';
 import { BookingError } from '../booking/errors';
 import { emitOutbox } from '@/lib/jobs/enqueue';
 import {
@@ -29,7 +32,13 @@ import type { StripePort } from './port';
 export const TIP_ON_TOTAL = false;
 
 const MAX_MINOR = 1_000_000_000_000;
-const MANUAL_LINE_KINDS = new Set(['service', 'addon', 'product', 'fee', 'other']);
+const MANUAL_LINE_KINDS = new Set([
+  'service',
+  'addon',
+  'product',
+  'fee',
+  'other',
+]);
 
 export interface VisitLineInput {
   kind: string;
@@ -82,7 +91,13 @@ export class VisitTotalMismatchError extends Error {
 }
 
 type DiscountSnapshot =
-  | { kind: 'code'; codeId: string; code: string; appliesTo: string; discount: DiscountInput }
+  | {
+      kind: 'code';
+      codeId: string;
+      code: string;
+      appliesTo: string;
+      discount: DiscountInput;
+    }
   | { kind: 'manual'; discount: DiscountInput };
 
 interface VisitSnapshot {
@@ -111,7 +126,9 @@ function parseSnapshot(note: string | null): VisitSnapshot {
 }
 
 function iso(expr: string, alias: string) {
-  return sql.raw(`to_char(${expr} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${alias}`);
+  return sql.raw(
+    `to_char(${expr} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${alias}`,
+  );
 }
 
 interface VisitRow {
@@ -145,7 +162,8 @@ async function loadVisit(
      ${forUpdate ? sql`limit 1 for update` : sql`limit 1`}
   `)) as unknown as VisitRow[];
   const row = rows[0];
-  if (!row) throw new BookingError('NOT_FOUND', 'Visit not found in this workspace.');
+  if (!row)
+    throw new BookingError('NOT_FOUND', 'Visit not found in this workspace.');
   return row;
 }
 
@@ -161,7 +179,10 @@ interface LineRow {
   position: number;
 }
 
-async function loadLineRows(ctx: TenantContext, visitId: string): Promise<LineRow[]> {
+async function loadLineRows(
+  ctx: TenantContext,
+  visitId: string,
+): Promise<LineRow[]> {
   return (await ctx.db.execute(sql`
     select id::text as id, kind, description,
            service_id::text as service_id,
@@ -211,7 +232,11 @@ async function loadTaxContext(ctx: TenantContext): Promise<TaxContextInfo> {
       from public.tax_rates
      where tenant_id = ${ctx.tenantId} and archived_at is null
      order by is_default desc, created_at asc
-  `)) as unknown as Array<{ rate_bps: number; is_inclusive: boolean; is_default: boolean }>;
+  `)) as unknown as Array<{
+    rate_bps: number;
+    is_inclusive: boolean;
+    is_default: boolean;
+  }>;
   const fallback = rows.find((row) => row.is_default) ?? null;
   const inclusiveByBps = new Map<number, boolean>();
   // Default row wins its bps slot (rates are phase-11 CRUD; duplicate bps
@@ -248,7 +273,8 @@ function computeForLines(
 ): ComputedVisit {
   const discount = snapshot.discount?.discount ?? null;
   const eligibleKinds =
-    snapshot.discount?.kind === 'code' && snapshot.discount.appliesTo === 'services'
+    snapshot.discount?.kind === 'code' &&
+    snapshot.discount.appliesTo === 'services'
       ? ['service']
       : undefined;
   const totals = computeVisitTotals({
@@ -310,7 +336,10 @@ async function recomputeAndPersist(
   const snapshot = snapshotOverride ?? parseSnapshot(visit.note);
   const computed = computeForLines(lines, snapshot, await loadTaxContext(ctx));
   if (computed.totals.totalMinor < 0) {
-    throw new BookingError('VALIDATION', 'The deposit applied exceeds the visit total.');
+    throw new BookingError(
+      'VALIDATION',
+      'The deposit applied exceeds the visit total.',
+    );
   }
   await persistVisitTotals(
     ctx,
@@ -324,18 +353,27 @@ async function recomputeAndPersist(
 
 function validateLineInput(line: VisitLineInput): void {
   if (!MANUAL_LINE_KINDS.has(line.kind)) {
-    throw new BookingError('VALIDATION', `Line kind ${line.kind} cannot be added manually.`);
+    throw new BookingError(
+      'VALIDATION',
+      `Line kind ${line.kind} cannot be added manually.`,
+    );
   }
   if (!line.label?.trim()) {
     throw new BookingError('VALIDATION', 'A line description is required.');
   }
-  if (!Number.isInteger(line.amountMinor) || line.amountMinor < 0 || line.amountMinor > MAX_MINOR) {
+  if (
+    !Number.isInteger(line.amountMinor) ||
+    line.amountMinor < 0 ||
+    line.amountMinor > MAX_MINOR
+  ) {
     throw new BookingError('VALIDATION', 'Enter a valid amount for the line.');
   }
   if (
     line.taxRateBps !== undefined &&
     line.taxRateBps !== null &&
-    (!Number.isInteger(line.taxRateBps) || line.taxRateBps < 0 || line.taxRateBps > 10000)
+    (!Number.isInteger(line.taxRateBps) ||
+      line.taxRateBps < 0 ||
+      line.taxRateBps > 10000)
   ) {
     throw new BookingError('VALIDATION', 'Enter a valid tax rate.');
   }
@@ -343,8 +381,15 @@ function validateLineInput(line: VisitLineInput): void {
 
 function validateDiscountInput(discount: DiscountInput): void {
   if (discount.kind === 'percent') {
-    if (!Number.isInteger(discount.bps) || discount.bps < 0 || discount.bps > 10000) {
-      throw new BookingError('VALIDATION', 'Enter a discount percent between 0 and 100.');
+    if (
+      !Number.isInteger(discount.bps) ||
+      discount.bps < 0 ||
+      discount.bps > 10000
+    ) {
+      throw new BookingError(
+        'VALIDATION',
+        'Enter a discount percent between 0 and 100.',
+      );
     }
   } else if (
     !Number.isInteger(discount.amountMinor) ||
@@ -396,7 +441,8 @@ async function ensureDepositLine(
   if (lines.some((line) => line.kind === 'deposit_applied')) return false;
   const deposit = await findDepositPayment(ctx, visit.appointment_id);
   if (!deposit) return false;
-  const position = lines.reduce((max, line) => Math.max(max, line.position), -1) + 1;
+  const position =
+    lines.reduce((max, line) => Math.max(max, line.position), -1) + 1;
   await ctx.db.execute(sql`
     insert into public.visit_lines (
       tenant_id, visit_id, kind, description, quantity, unit_price_minor,
@@ -479,9 +525,16 @@ export async function openVisitForAppointment(
     status: string;
   }>;
   const appt = apptRows[0];
-  if (!appt) throw new BookingError('NOT_FOUND', 'Appointment not found in this workspace.');
+  if (!appt)
+    throw new BookingError(
+      'NOT_FOUND',
+      'Appointment not found in this workspace.',
+    );
   if (!['confirmed', 'in_progress', 'completed'].includes(appt.status)) {
-    throw new BookingError('CONFLICT', 'Checkout opens once the appointment is confirmed.');
+    throw new BookingError(
+      'CONFLICT',
+      'Checkout opens once the appointment is confirmed.',
+    );
   }
 
   const existing = (await ctx.db.execute(sql`
@@ -516,17 +569,35 @@ export async function openVisitForAppointment(
     returning ${VISIT_COLUMNS}
   `)) as unknown as VisitRow[];
   const visit = inserted[0];
-  if (!visit) throw new Error('openVisitForAppointment: insert returned no row');
+  if (!visit)
+    throw new Error('openVisitForAppointment: insert returned no row');
 
   const priceMinor = Number(appt.price_text);
-  await insertLine(ctx, visit.id, 0, 'service', appt.service_name, priceMinor, defaultBps, {
-    serviceId: appt.service_id,
-    staffProfileId: appt.staff_profile_id,
-  });
+  await insertLine(
+    ctx,
+    visit.id,
+    0,
+    'service',
+    appt.service_name,
+    priceMinor,
+    defaultBps,
+    {
+      serviceId: appt.service_id,
+      staffProfileId: appt.staff_profile_id,
+    },
+  );
   const addonsMinor = Number(appt.addons_text);
   let nextPosition = 1;
   if (addonsMinor > 0) {
-    await insertLine(ctx, visit.id, nextPosition, 'addon', 'Add-ons', addonsMinor, defaultBps);
+    await insertLine(
+      ctx,
+      visit.id,
+      nextPosition,
+      'addon',
+      'Add-ons',
+      addonsMinor,
+      defaultBps,
+    );
     nextPosition += 1;
   }
   const lines = await loadLineRows(ctx, visit.id);
@@ -537,20 +608,29 @@ export async function openVisitForAppointment(
 
 export async function openWalkInVisit(
   ctx: TenantContext,
-  input: { clientId: string; locationId?: string | null; lines: VisitLineInput[] },
+  input: {
+    clientId: string;
+    locationId?: string | null;
+    lines: VisitLineInput[];
+  },
 ): Promise<{ visitId: string }> {
   for (const line of input.lines) validateLineInput(line);
   const clientRows = (await ctx.db.execute(sql`
     select id::text as id from public.clients
      where id = ${input.clientId} and tenant_id = ${ctx.tenantId} limit 1
   `)) as unknown as Array<{ id: string }>;
-  if (!clientRows[0]) throw new BookingError('NOT_FOUND', 'Client not found in this workspace.');
+  if (!clientRows[0])
+    throw new BookingError('NOT_FOUND', 'Client not found in this workspace.');
   if (input.locationId) {
     const locRows = (await ctx.db.execute(sql`
       select id::text as id from public.locations
        where id = ${input.locationId} and tenant_id = ${ctx.tenantId} limit 1
     `)) as unknown as Array<{ id: string }>;
-    if (!locRows[0]) throw new BookingError('NOT_FOUND', 'Location not found in this workspace.');
+    if (!locRows[0])
+      throw new BookingError(
+        'NOT_FOUND',
+        'Location not found in this workspace.',
+      );
   }
 
   await ensureDefaultTaxRate(ctx);
@@ -604,9 +684,18 @@ export async function addVisitLine(
   const visit = await loadVisit(ctx, visitId, true);
   assertOpen(visit);
   const lines = await loadLineRows(ctx, visitId);
-  const position = lines.reduce((max, row) => Math.max(max, row.position), -1) + 1;
+  const position =
+    lines.reduce((max, row) => Math.max(max, row.position), -1) + 1;
   const taxRateBps = line.taxRateBps ?? (await loadDefaultRateBps(ctx));
-  const lineId = await insertLine(ctx, visitId, position, line.kind, line.label.trim(), line.amountMinor, taxRateBps);
+  const lineId = await insertLine(
+    ctx,
+    visitId,
+    position,
+    line.kind,
+    line.label.trim(),
+    line.amountMinor,
+    taxRateBps,
+  );
   await recomputeAndPersist(ctx, visit);
   return { lineId };
 }
@@ -620,9 +709,13 @@ export async function removeVisitLine(
   assertOpen(visit);
   const lines = await loadLineRows(ctx, visitId);
   const line = lines.find((row) => row.id === lineId);
-  if (!line) throw new BookingError('NOT_FOUND', 'Line not found on this visit.');
+  if (!line)
+    throw new BookingError('NOT_FOUND', 'Line not found on this visit.');
   if (line.kind === 'deposit_applied') {
-    throw new BookingError('CONFLICT', 'The deposit_applied line cannot be removed.');
+    throw new BookingError(
+      'CONFLICT',
+      'The deposit_applied line cannot be removed.',
+    );
   }
   await ctx.db.execute(sql`
     delete from public.visit_lines
@@ -656,15 +749,25 @@ const CODE_COLUMNS = sql`
 `;
 
 function assertCodeUsable(row: DiscountCodeRow): void {
-  if (!row.is_active) throw new BookingError('VALIDATION', 'This discount code is not active.');
+  if (!row.is_active)
+    throw new BookingError('VALIDATION', 'This discount code is not active.');
   if (row.valid_from !== null && row.valid_from > row.db_now) {
-    throw new BookingError('VALIDATION', 'This discount code is not valid yet.');
+    throw new BookingError(
+      'VALIDATION',
+      'This discount code is not valid yet.',
+    );
   }
   if (row.valid_until !== null && row.valid_until <= row.db_now) {
     throw new BookingError('VALIDATION', 'This discount code has expired.');
   }
-  if (row.max_redemptions !== null && row.times_redeemed >= row.max_redemptions) {
-    throw new BookingError('VALIDATION', 'This discount code has reached its redemption limit.');
+  if (
+    row.max_redemptions !== null &&
+    row.times_redeemed >= row.max_redemptions
+  ) {
+    throw new BookingError(
+      'VALIDATION',
+      'This discount code has reached its redemption limit.',
+    );
   }
 }
 
@@ -708,7 +811,11 @@ export async function setVisitDiscount(
   if (discount === null) {
     snapshot.discount = null;
     const lines = await loadLineRows(ctx, visitId);
-    const computed = computeForLines(lines, snapshot, await loadTaxContext(ctx));
+    const computed = computeForLines(
+      lines,
+      snapshot,
+      await loadTaxContext(ctx),
+    );
     await persistVisitTotals(ctx, visitId, computed, snapshot, null);
     return { discountMinor: computed.totals.discountMinor };
   }
@@ -724,25 +831,37 @@ export async function setVisitDiscount(
        where tenant_id = ${ctx.tenantId} and code = ${code} limit 1
     `)) as unknown as DiscountCodeRow[];
     const row = rows[0];
-    if (!row) throw new BookingError('VALIDATION', 'This discount code was not found.');
+    if (!row)
+      throw new BookingError('VALIDATION', 'This discount code was not found.');
     assertCodeUsable(row);
     const lines = await loadLineRows(ctx, visitId);
     if (
       row.min_subtotal_minor_text !== null &&
-      eligibleBaseMinor(lines, row.applies_to) < Number(row.min_subtotal_minor_text)
+      eligibleBaseMinor(lines, row.applies_to) <
+        Number(row.min_subtotal_minor_text)
     ) {
-      throw new BookingError('VALIDATION', 'This code needs a higher subtotal.');
+      throw new BookingError(
+        'VALIDATION',
+        'This code needs a higher subtotal.',
+      );
     }
     if (
       row.applies_to === 'first_visit' &&
       (await countPriorFinalisedVisits(ctx, visit.client_id, visitId)) > 0
     ) {
-      throw new BookingError('VALIDATION', 'This code is for a first visit only.');
+      throw new BookingError(
+        'VALIDATION',
+        'This code is for a first visit only.',
+      );
     }
     const snapDiscount: DiscountInput =
       row.kind === 'percent'
         ? { kind: 'percent', bps: row.value_bps ?? 0 }
-        : { kind: 'fixed', amountMinor: row.value_minor_text !== null ? Number(row.value_minor_text) : 0 };
+        : {
+            kind: 'fixed',
+            amountMinor:
+              row.value_minor_text !== null ? Number(row.value_minor_text) : 0,
+          };
     snapshot.discount = {
       kind: 'code',
       codeId: row.id,
@@ -769,7 +888,10 @@ export async function setVisitTip(
   const lines = await loadLineRows(ctx, visitId);
   const computed = computeForLines(lines, snapshot, await loadTaxContext(ctx));
   if (computed.totals.totalMinor < 0) {
-    throw new BookingError('VALIDATION', 'The deposit applied exceeds the visit total.');
+    throw new BookingError(
+      'VALIDATION',
+      'The deposit applied exceeds the visit total.',
+    );
   }
   await persistVisitTotals(
     ctx,
@@ -836,7 +958,13 @@ async function loadVisitPayments(
 export async function getVisitTotals(
   ctx: TenantContext,
   visitId: string,
-): Promise<VisitTotals & { lines: VisitLineView[]; payments: VisitPaymentView[]; depositAppliedMinor: number }> {
+): Promise<
+  VisitTotals & {
+    lines: VisitLineView[];
+    payments: VisitPaymentView[];
+    depositAppliedMinor: number;
+  }
+> {
   const visit = await loadVisit(ctx, visitId, true);
   let lines = await loadLineRows(ctx, visitId);
   if (visit.status === 'open' && (await ensureDepositLine(ctx, visit, lines))) {
@@ -862,8 +990,17 @@ export async function prepareVisitCardPayment(
     paymentMethodId?: string | null;
     customerId?: string | null;
   },
-): Promise<{ paymentIntentId: string; clientSecret: string | null; amountMinor: number; currency: string }> {
-  if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0 || input.amountMinor > MAX_MINOR) {
+): Promise<{
+  paymentIntentId: string;
+  clientSecret: string | null;
+  amountMinor: number;
+  currency: string;
+}> {
+  if (
+    !Number.isInteger(input.amountMinor) ||
+    input.amountMinor <= 0 ||
+    input.amountMinor > MAX_MINOR
+  ) {
     throw new BookingError('VALIDATION', 'Enter a valid card amount.');
   }
   const visit = await loadVisit(ctx, input.visitId, false);
@@ -881,7 +1018,11 @@ export async function prepareVisitCardPayment(
        limit 1
     `)) as unknown as Array<{ provider_customer_id: string }>;
     const saved = rows[0];
-    if (!saved) throw new BookingError('VALIDATION', 'This saved card was not found for the client.');
+    if (!saved)
+      throw new BookingError(
+        'VALIDATION',
+        'This saved card was not found for the client.',
+      );
     customerId = saved.provider_customer_id;
     offSession = true;
   }
@@ -895,7 +1036,10 @@ export async function prepareVisitCardPayment(
     metadata: { tenant_id: ctx.tenantId, visit_id: input.visitId },
   });
   if (intent.amountMinor !== input.amountMinor) {
-    throw new BookingError('CONFLICT', 'The payment provider returned a different amount.');
+    throw new BookingError(
+      'CONFLICT',
+      'The payment provider returned a different amount.',
+    );
   }
   return {
     paymentIntentId: intent.id,
@@ -906,14 +1050,27 @@ export async function prepareVisitCardPayment(
 }
 
 export function invoicePrefixForSlug(slug: string): string {
-  const cleaned = slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  const cleaned = slug
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 4);
   return cleaned === '' ? 'BOOK' : cleaned;
 }
 
 export async function finaliseVisit(
   ctx: TenantContext,
-  input: { visitId: string; clientTotalMinor: number; payments: FinalisePaymentInput[]; stripe: StripePort },
-): Promise<{ visitId: string; invoiceId: string; invoiceNumber: string; totalMinor: number }> {
+  input: {
+    visitId: string;
+    clientTotalMinor: number;
+    payments: FinalisePaymentInput[];
+    stripe: StripePort;
+  },
+): Promise<{
+  visitId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  totalMinor: number;
+}> {
   const visit = await loadVisit(ctx, input.visitId, true);
   assertOpen(visit);
   const tenant = await tenantRow(ctx);
@@ -930,7 +1087,10 @@ export async function finaliseVisit(
   const computed = computeForLines(lines, snapshot, await loadTaxContext(ctx));
   const { totals } = computed;
   if (totals.totalMinor < 0) {
-    throw new BookingError('VALIDATION', 'The deposit applied exceeds the visit total.');
+    throw new BookingError(
+      'VALIDATION',
+      'The deposit applied exceeds the visit total.',
+    );
   }
   if (input.clientTotalMinor !== totals.totalMinor) {
     throw new VisitTotalMismatchError(totals);
@@ -943,25 +1103,44 @@ export async function finaliseVisit(
   const seenIntents = new Set<string>();
   const intentPaymentMethods = new Map<string, string | null>();
   for (const payment of input.payments) {
-    if (!Number.isInteger(payment.amountMinor) || payment.amountMinor <= 0 || payment.amountMinor > MAX_MINOR) {
+    if (
+      !Number.isInteger(payment.amountMinor) ||
+      payment.amountMinor <= 0 ||
+      payment.amountMinor > MAX_MINOR
+    ) {
       throw new BookingError('VALIDATION', 'Enter a valid payment amount.');
     }
     paymentsSumMinor += payment.amountMinor;
     if (payment.method === 'card') {
       const intentId = payment.providerPaymentIntentId?.trim();
       if (!intentId) {
-        throw new BookingError('VALIDATION', 'A card payment needs its payment reference.');
+        throw new BookingError(
+          'VALIDATION',
+          'A card payment needs its payment reference.',
+        );
       }
       if (seenIntents.has(intentId)) {
-        throw new BookingError('VALIDATION', 'The same card payment was entered twice.');
+        throw new BookingError(
+          'VALIDATION',
+          'The same card payment was entered twice.',
+        );
       }
       seenIntents.add(intentId);
       const intent = await input.stripe.retrievePaymentIntent(intentId);
       if (intent.status !== 'succeeded') {
-        throw new BookingError('CONFLICT', 'The card payment has not completed.');
+        throw new BookingError(
+          'CONFLICT',
+          'The card payment has not completed.',
+        );
       }
-      if (intent.amountMinor !== payment.amountMinor || intent.currency.toUpperCase() !== currency) {
-        throw new BookingError('CONFLICT', 'The card payment amount does not match this visit.');
+      if (
+        intent.amountMinor !== payment.amountMinor ||
+        intent.currency.toUpperCase() !== currency
+      ) {
+        throw new BookingError(
+          'CONFLICT',
+          'The card payment amount does not match this visit.',
+        );
       }
       intentPaymentMethods.set(intentId, intent.paymentMethodId);
     }
@@ -970,7 +1149,10 @@ export async function finaliseVisit(
     throw new BookingError('VALIDATION', 'A payment exceeds the amount due.');
   }
   if (paymentsSumMinor !== totals.totalMinor) {
-    throw new BookingError('VALIDATION', 'Payments must cover the amount due exactly.');
+    throw new BookingError(
+      'VALIDATION',
+      'Payments must cover the amount due exactly.',
+    );
   }
 
   // Invoice sequence under row lock (per tenant-year, gap-free inside
@@ -1005,13 +1187,20 @@ export async function finaliseVisit(
        limit 1 for update
     `)) as unknown as DiscountCodeRow[];
     const codeRow = codeRows[0];
-    if (!codeRow) throw new BookingError('CONFLICT', 'This discount code is no longer available.');
+    if (!codeRow)
+      throw new BookingError(
+        'CONFLICT',
+        'This discount code is no longer available.',
+      );
     assertCodeUsable(codeRow);
     if (
       snapshot.discount.appliesTo === 'first_visit' &&
       (await countPriorFinalisedVisits(ctx, visit.client_id, visit.id)) > 0
     ) {
-      throw new BookingError('CONFLICT', 'This code is for a first visit only.');
+      throw new BookingError(
+        'CONFLICT',
+        'This code is for a first visit only.',
+      );
     }
     await ctx.db.execute(sql`
       update public.discount_codes set times_redeemed = times_redeemed + 1
@@ -1028,7 +1217,10 @@ export async function finaliseVisit(
         clientId: visit.client_id,
         appointmentId: visit.appointment_id,
         currency,
-        totals: { ...totals, depositAppliedMinor: computed.depositAppliedMinor },
+        totals: {
+          ...totals,
+          depositAppliedMinor: computed.depositAppliedMinor,
+        },
         discount: snapshot.discount,
         tip: snapshot.tip,
         lines: lines.map(toLineView),
@@ -1038,12 +1230,15 @@ export async function finaliseVisit(
     returning id::text as id
   `)) as unknown as Array<{ id: string }>;
   const invoiceId = invoiceRows[0]?.id;
-  if (!invoiceId) throw new Error('finaliseVisit: invoice insert returned no row');
+  if (!invoiceId)
+    throw new Error('finaliseVisit: invoice insert returned no row');
 
   for (const payment of input.payments) {
     const intentId = payment.providerPaymentIntentId?.trim() ?? null;
     const paymentMethodId =
-      payment.method === 'card' && intentId ? (intentPaymentMethods.get(intentId) ?? null) : null;
+      payment.method === 'card' && intentId
+        ? (intentPaymentMethods.get(intentId) ?? null)
+        : null;
     await ctx.db.execute(sql`
       insert into public.payments (
         tenant_id, client_id, appointment_id, visit_id, kind, status, method,
@@ -1092,11 +1287,18 @@ export async function finaliseVisit(
         await transitionAppointment(ctx, {
           appointmentId: visit.appointment_id,
           to: 'completed',
-          actor: { kind: 'member', memberId: ctx.memberId ?? null, role: ctx.role ?? null },
+          actor: {
+            kind: 'member',
+            memberId: ctx.memberId ?? null,
+            role: ctx.role ?? null,
+          },
         });
       } catch (error) {
         if (error instanceof TransitionRefusedError) {
-          throw new BookingError('CONFLICT', 'This appointment cannot be completed yet.');
+          throw new BookingError(
+            'CONFLICT',
+            'This appointment cannot be completed yet.',
+          );
         }
         throw error;
       }
@@ -1117,5 +1319,10 @@ export async function finaliseVisit(
     },
   });
 
-  return { visitId: visit.id, invoiceId, invoiceNumber, totalMinor: totals.totalMinor };
+  return {
+    visitId: visit.id,
+    invoiceId,
+    invoiceNumber,
+    totalMinor: totals.totalMinor,
+  };
 }

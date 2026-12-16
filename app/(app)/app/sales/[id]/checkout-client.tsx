@@ -25,7 +25,11 @@ import {
   type TipInput,
   type VisitTotals,
 } from '@/lib/domain/money';
-import { currencyExponent, formatMoney, toMajorString } from '@/lib/format/money';
+import {
+  currencyExponent,
+  formatMoney,
+  toMajorString,
+} from '@/lib/format/money';
 
 // S09 checkout client. Lines/discount/tip persist incrementally via
 // server actions (each mutation is its own transaction); totals are
@@ -114,7 +118,8 @@ export function CheckoutClient({
         : null),
   );
   const [discountEligibleKinds, setDiscountEligibleKinds] = useState<
-    readonly string[] | undefined>(
+    readonly string[] | undefined
+  >(
     data.discountSnapshot?.kind === 'code' &&
       data.discountSnapshot.appliesTo === 'services'
       ? ['service']
@@ -179,7 +184,14 @@ export function CheckoutClient({
         defaultTaxRateBps: defaultRate?.rateBps ?? 0,
         taxInclusive: defaultRate?.isInclusive ?? false,
       }),
-    [lines, discountInput, discountEligibleKinds, tipInput, defaultRate, inclusiveByBps],
+    [
+      lines,
+      discountInput,
+      discountEligibleKinds,
+      tipInput,
+      defaultRate,
+      inclusiveByBps,
+    ],
   );
 
   // The single untouched tender tracks the previewed total as lines,
@@ -187,7 +199,12 @@ export function CheckoutClient({
   useEffect(() => {
     setTenders((current) =>
       current.length === 1 && current[0]?.auto
-        ? [{ ...current[0], amountMajor: toMajorString(preview.totalMinor, currency) }]
+        ? [
+            {
+              ...current[0],
+              amountMajor: toMajorString(preview.totalMinor, currency),
+            },
+          ]
         : current,
     );
   }, [preview.totalMinor, currency]);
@@ -209,7 +226,9 @@ export function CheckoutClient({
 
   function updateTender(id: string, patch: Partial<Tender>) {
     setTenders((current) =>
-      current.map((tender) => (tender.id === id ? { ...tender, ...patch } : tender)),
+      current.map((tender) =>
+        tender.id === id ? { ...tender, ...patch } : tender,
+      ),
     );
   }
 
@@ -217,13 +236,19 @@ export function CheckoutClient({
     if (stripeRef.current) return stripeRef.current;
     if (PUBLISHABLE_KEY === '') return null;
     const mod = await import('@stripe/stripe-js');
-    const loaded = (await mod.loadStripe(PUBLISHABLE_KEY)) as unknown as StripeLike | null;
+    const loaded = (await mod.loadStripe(
+      PUBLISHABLE_KEY,
+    )) as unknown as StripeLike | null;
     stripeRef.current = loaded;
     return loaded;
   }
 
-  async function mountCard(tender: Tender, forcedAmountMinor: number | null): Promise<CardEntry | null> {
-    const amountMinor = forcedAmountMinor ?? parseTenderAmount(tender, exponent);
+  async function mountCard(
+    tender: Tender,
+    forcedAmountMinor: number | null,
+  ): Promise<CardEntry | null> {
+    const amountMinor =
+      forcedAmountMinor ?? parseTenderAmount(tender, exponent);
     if (amountMinor === null || amountMinor <= 0) return null;
     const existing = cardEntries.current.get(tender.id);
     if (existing && existing.amountMinor === amountMinor) return existing;
@@ -249,7 +274,9 @@ export function CheckoutClient({
     }
     const container = document.getElementById(`checkout-card-${tender.id}`);
     if (!container) return null;
-    const elements = stripe.elements({ clientSecret: prepared.data.clientSecret });
+    const elements = stripe.elements({
+      clientSecret: prepared.data.clientSecret,
+    });
     const paymentElement = elements.create('payment');
     paymentElement.mount(container);
     const entry: CardEntry = {
@@ -263,7 +290,10 @@ export function CheckoutClient({
     return entry;
   }
 
-  async function confirmNewCard(tender: Tender, amountMinor: number): Promise<string | null> {
+  async function confirmNewCard(
+    tender: Tender,
+    amountMinor: number,
+  ): Promise<string | null> {
     const stripe = await loadStripeJs();
     if (!stripe) {
       setError('Card payments are not configured for this workspace.');
@@ -322,7 +352,10 @@ export function CheckoutClient({
         kind: 'other',
         label: newLineLabel.trim(),
         amountMinor,
-        taxRateBps: newLineTaxBps === '' ? (defaultRate?.rateBps ?? null) : Number(newLineTaxBps),
+        taxRateBps:
+          newLineTaxBps === ''
+            ? (defaultRate?.rateBps ?? null)
+            : Number(newLineTaxBps),
         serviceId: null,
         staffProfileId: null,
         quantity: 1,
@@ -336,7 +369,10 @@ export function CheckoutClient({
   async function removeLine(lineId: string) {
     setError(null);
     setBusy(true);
-    const result = await removeVisitLineAction({ visitId: data.visit.id, lineId });
+    const result = await removeVisitLineAction({
+      visitId: data.visit.id,
+      lineId,
+    });
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
@@ -375,7 +411,10 @@ export function CheckoutClient({
       discount = { kind: 'percent', bps };
     } else {
       try {
-        discount = { kind: 'fixed', amountMinor: toMinorUnits(manualValue, exponent) };
+        discount = {
+          kind: 'fixed',
+          amountMinor: toMinorUnits(manualValue, exponent),
+        };
       } catch {
         setError('Enter a discount amount like 5.00.');
         return;
@@ -400,7 +439,10 @@ export function CheckoutClient({
   async function clearDiscount() {
     setError(null);
     setBusy(true);
-    const result = await setVisitDiscountAction({ visitId: data.visit.id, discount: null });
+    const result = await setVisitDiscountAction({
+      visitId: data.visit.id,
+      discount: null,
+    });
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
@@ -435,7 +477,9 @@ export function CheckoutClient({
     await applyTip(amountMinor > 0 ? { kind: 'fixed', amountMinor } : null);
   }
 
-  const tenderAmounts = tenders.map((tender) => parseTenderAmount(tender, exponent));
+  const tenderAmounts = tenders.map((tender) =>
+    parseTenderAmount(tender, exponent),
+  );
   const tenderSumMinor = tenderAmounts.every((amount) => amount !== null)
     ? tenderAmounts.reduce((sum, amount) => sum + (amount ?? 0), 0)
     : null;
@@ -458,7 +502,11 @@ export function CheckoutClient({
       amounts.push(amount);
     }
     const sumMinor = amounts.reduce((sum, amount) => sum + amount, 0);
-    if (preview.totalMinor === 0 ? amounts.length > 0 : sumMinor !== preview.totalMinor) {
+    if (
+      preview.totalMinor === 0
+        ? amounts.length > 0
+        : sumMinor !== preview.totalMinor
+    ) {
       setError(
         sumMinor > preview.totalMinor
           ? 'Those payments exceed the amount due.'
@@ -474,11 +522,14 @@ export function CheckoutClient({
       const amountMinor = amounts[index] as number;
       if (tender.method === 'card') {
         if (tender.savedMethodId !== '') {
-          const saved = data.savedMethods.find((method) => method.id === tender.savedMethodId);
+          const saved = data.savedMethods.find(
+            (method) => method.id === tender.savedMethodId,
+          );
           const prepared = await prepareVisitCardPaymentAction({
             visitId: data.visit.id,
             amountMinor,
-            paymentMethodId: saved?.providerPaymentMethodId ?? tender.savedMethodId,
+            paymentMethodId:
+              saved?.providerPaymentMethodId ?? tender.savedMethodId,
             customerId: saved?.providerCustomerId ?? null,
           });
           if (!prepared.ok) {
@@ -497,13 +548,18 @@ export function CheckoutClient({
             setBusy(false);
             return;
           }
-          payments.push({ method: 'card', amountMinor, providerPaymentIntentId: intentId });
+          payments.push({
+            method: 'card',
+            amountMinor,
+            providerPaymentIntentId: intentId,
+          });
         }
       } else {
         payments.push({
           method: tender.method,
           amountMinor,
-          reference: tender.reference.trim() === '' ? null : tender.reference.trim(),
+          reference:
+            tender.reference.trim() === '' ? null : tender.reference.trim(),
         });
       }
     }
@@ -538,7 +594,8 @@ export function CheckoutClient({
     <div className="flex flex-col gap-6">
       {data.hasOutstandingForm ? (
         <Alert variant="warning">
-          A required form is still outstanding. Payment is allowed; check-in is not.
+          A required form is still outstanding. Payment is allowed; check-in is
+          not.
         </Alert>
       ) : null}
       {data.visit.status !== 'open' ? (
@@ -643,7 +700,11 @@ export function CheckoutClient({
                     <Button
                       type="button"
                       variant="secondary"
-                      disabled={busy || newLineLabel.trim() === '' || newLineAmount === ''}
+                      disabled={
+                        busy ||
+                        newLineLabel.trim() === '' ||
+                        newLineAmount === ''
+                      }
                       onClick={() => void addLine()}
                     >
                       Add line
@@ -657,7 +718,9 @@ export function CheckoutClient({
           {editable ? (
             <Card>
               <CardBody>
-                <h2 className="text-base font-medium text-text-primary">Discount</h2>
+                <h2 className="text-base font-medium text-text-primary">
+                  Discount
+                </h2>
                 <div className="flex flex-wrap items-end gap-3 pt-3">
                   <Field id="checkout-discount-code" label="Code">
                     <Input
@@ -683,17 +746,27 @@ export function CheckoutClient({
                     Apply code
                   </Button>
                   {preview.discountMinor > 0 ? (
-                    <Button type="button" variant="ghost" disabled={busy} onClick={() => void clearDiscount()}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => void clearDiscount()}
+                    >
                       Clear discount
                     </Button>
                   ) : null}
                 </div>
                 {data.canManualDiscount ? (
                   <div className="flex flex-wrap items-end gap-3 pt-3">
-                    <Field id="checkout-manual-discount-mode" label="Manual discount">
+                    <Field
+                      id="checkout-manual-discount-mode"
+                      label="Manual discount"
+                    >
                       <Select
                         value={manualMode}
-                        onChange={(e) => setManualMode(e.target.value as 'percent' | 'fixed')}
+                        onChange={(e) =>
+                          setManualMode(e.target.value as 'percent' | 'fixed')
+                        }
                       >
                         <option value="percent">Percent</option>
                         <option value="fixed">Amount</option>
@@ -776,7 +849,9 @@ export function CheckoutClient({
 
           <Card>
             <CardBody>
-              <h2 className="text-base font-medium text-text-primary">Totals</h2>
+              <h2 className="text-base font-medium text-text-primary">
+                Totals
+              </h2>
               <dl
                 className="flex flex-col gap-1 pt-3"
                 aria-live="polite"
@@ -808,14 +883,18 @@ export function CheckoutClient({
                 </div>
                 {data.totals.depositAppliedMinor > 0 ? (
                   <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-sm text-text-secondary">Deposit applied</dt>
+                    <dt className="text-sm text-text-secondary">
+                      Deposit applied
+                    </dt>
                     <dd className="font-numeric text-sm text-text-primary">
                       −{formatMoney(data.totals.depositAppliedMinor, currency)}
                     </dd>
                   </div>
                 ) : null}
                 <div className="flex items-baseline justify-between gap-4 border-t border-border-subtle pt-2">
-                  <dt className="text-sm font-medium text-text-primary">Total due</dt>
+                  <dt className="text-sm font-medium text-text-primary">
+                    Total due
+                  </dt>
                   <dd className="font-numeric text-base font-medium text-text-primary">
                     {formatMoney(preview.totalMinor, currency)}
                   </dd>
@@ -827,7 +906,9 @@ export function CheckoutClient({
           {data.totals.payments.length > 0 ? (
             <Card>
               <CardBody>
-                <h2 className="text-base font-medium text-text-primary">Payments</h2>
+                <h2 className="text-base font-medium text-text-primary">
+                  Payments
+                </h2>
                 <ul className="flex flex-col gap-1 pt-2">
                   {data.totals.payments.map((payment) => (
                     <li
@@ -852,7 +933,9 @@ export function CheckoutClient({
         <div className="flex flex-col gap-4">
           <Card>
             <CardBody>
-              <h2 className="text-base font-medium text-text-primary">Payment</h2>
+              <h2 className="text-base font-medium text-text-primary">
+                Payment
+              </h2>
               {preview.totalMinor === 0 ? (
                 <p className="pt-2 text-sm text-text-secondary">
                   Nothing due — the deposit covers this visit.
@@ -870,7 +953,10 @@ export function CheckoutClient({
                           onChange={(e) => {
                             const method = e.target.value as Tender['method'];
                             updateTender(tender.id, { method, auto: false });
-                            if (method === 'card' && tender.savedMethodId === '') {
+                            if (
+                              method === 'card' &&
+                              tender.savedMethodId === ''
+                            ) {
                               mountedTenders.current.delete(tender.id);
                             }
                           }}
@@ -880,12 +966,15 @@ export function CheckoutClient({
                           <option value="other">Other</option>
                         </Select>
                       </Field>
-                      {tender.method === 'card' && data.savedMethods.length > 0 ? (
+                      {tender.method === 'card' &&
+                      data.savedMethods.length > 0 ? (
                         <Field id={`tender-saved-${tender.id}`} label="Card">
                           <Select
                             value={tender.savedMethodId}
                             onChange={(e) => {
-                              updateTender(tender.id, { savedMethodId: e.target.value });
+                              updateTender(tender.id, {
+                                savedMethodId: e.target.value,
+                              });
                               if (e.target.value === '') {
                                 mountedTenders.current.delete(tender.id);
                               }
@@ -894,13 +983,15 @@ export function CheckoutClient({
                             <option value="">New card</option>
                             {data.savedMethods.map((method) => (
                               <option key={method.id} value={method.id}>
-                                {method.brand ?? 'Card'} •••• {method.last4 ?? '····'}
+                                {method.brand ?? 'Card'} ••••{' '}
+                                {method.last4 ?? '····'}
                               </option>
                             ))}
                           </Select>
                         </Field>
                       ) : null}
-                      {tender.method === 'card' && tender.savedMethodId === '' ? (
+                      {tender.method === 'card' &&
+                      tender.savedMethodId === '' ? (
                         PUBLISHABLE_KEY === '' ? (
                           <p className="text-sm text-text-secondary">
                             Card payments aren't set up here. Take cash or
@@ -915,11 +1006,17 @@ export function CheckoutClient({
                         )
                       ) : null}
                       {tender.method === 'other' ? (
-                        <Field id={`tender-reference-${tender.id}`} label="Reference" optional>
+                        <Field
+                          id={`tender-reference-${tender.id}`}
+                          label="Reference"
+                          optional
+                        >
                           <Input
                             value={tender.reference}
                             onChange={(e) =>
-                              updateTender(tender.id, { reference: e.target.value })
+                              updateTender(tender.id, {
+                                reference: e.target.value,
+                              })
                             }
                             placeholder="Bank reference"
                           />
@@ -975,7 +1072,9 @@ export function CheckoutClient({
                             id: `tender-${tenderSeq.current}`,
                             method: 'cash',
                             amountMajor:
-                              remaining > 0 ? toMajorString(remaining, currency) : '',
+                              remaining > 0
+                                ? toMajorString(remaining, currency)
+                                : '',
                             reference: '',
                             savedMethodId: '',
                             auto: false,
@@ -986,10 +1085,15 @@ export function CheckoutClient({
                       Add payment
                     </Button>
                   </div>
-                  {tenderSumMinor !== null && tenderSumMinor > preview.totalMinor ? (
+                  {tenderSumMinor !== null &&
+                  tenderSumMinor > preview.totalMinor ? (
                     <Alert variant="warning">
                       Those payments exceed the amount due by{' '}
-                      {formatMoney(tenderSumMinor - preview.totalMinor, currency)}.
+                      {formatMoney(
+                        tenderSumMinor - preview.totalMinor,
+                        currency,
+                      )}
+                      .
                     </Alert>
                   ) : null}
                 </div>
@@ -1020,8 +1124,8 @@ export function CheckoutClient({
                     Save without payment
                   </Button>
                   <p className="text-xs text-text-tertiary">
-                    Lines, discount and tip save as you go. Save without
-                    payment keeps this visit open.
+                    Lines, discount and tip save as you go. Save without payment
+                    keeps this visit open.
                   </p>
                 </div>
               ) : null}
