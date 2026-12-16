@@ -113,12 +113,13 @@ export function PoliciesClient({ current, canWrite }: PoliciesClientProps) {
       const percent = Number(value.trim());
       return {
         valueMinor: null as number | null,
-        valueBps: Number.isFinite(percent)
-          ? Math.round(percent * 100)
-          : null,
+        valueBps: Number.isFinite(percent) ? Math.round(percent * 100) : null,
       };
     }
-    return { valueMinor: null as number | null, valueBps: null as number | null };
+    return {
+      valueMinor: null as number | null,
+      valueBps: null as number | null,
+    };
   }
 
   function buildPayload() {
@@ -193,7 +194,10 @@ export function PoliciesClient({ current, canWrite }: PoliciesClientProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
-        <Field id="policy-free-hours" label="Free cancellation until (hours before)">
+        <Field
+          id="policy-free-hours"
+          label="Free cancellation until (hours before)"
+        >
           <Input
             type="number"
             min={0}
@@ -351,8 +355,7 @@ export function PoliciesClient({ current, canWrite }: PoliciesClientProps) {
           role="note"
           className="rounded-md border border-border-default bg-bg-surface p-3 text-sm text-text-primary"
         >
-          Without a saved card or a deposit, this policy can&apos;t be
-          enforced.
+          Without a saved card or a deposit, this policy can&apos;t be enforced.
         </p>
       ) : null}
 
@@ -366,8 +369,7 @@ export function PoliciesClient({ current, canWrite }: PoliciesClientProps) {
       ) : null}
       {savedVersion !== null ? (
         <p role="status" className="text-sm text-text-primary">
-          Saved as version {savedVersion}. New bookings use it
-          immediately.
+          Saved as version {savedVersion}. New bookings use it immediately.
         </p>
       ) : null}
 
