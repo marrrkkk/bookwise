@@ -221,7 +221,9 @@ interface ClientFields {
 }
 
 function clientFields(tag: string): ClientFields {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   return {
     firstName: 'Casey',
     email: `${tag}-${uniq('client')}@example.test`,
@@ -266,7 +268,11 @@ async function consume(
   stripe: FakeStripePort,
 ): Promise<{ appointmentId: string; alreadyConsumed: boolean }> {
   return withPrivileged(({ db }) =>
-    consumeChargeNowSession({ tenantId: world.tenantId, db }, sessionId, stripe),
+    consumeChargeNowSession(
+      { tenantId: world.tenantId, db },
+      sessionId,
+      stripe,
+    ),
   );
 }
 
@@ -306,7 +312,10 @@ async function sessionRow(world: BookableWorld, sessionId?: string) {
   return row ?? null;
 }
 
-async function holdCount(world: BookableWorld, sessionKey: string): Promise<number> {
+async function holdCount(
+  world: BookableWorld,
+  sessionKey: string,
+): Promise<number> {
   const [row] = await sqlDirect<{ n: number }[]>`
     select count(*)::int as n from public.slot_holds
      where tenant_id = ${world.tenantId} and session_key = ${sessionKey}
@@ -315,7 +324,11 @@ async function holdCount(world: BookableWorld, sessionKey: string): Promise<numb
 }
 
 async function countRows(
-  table: 'appointments' | 'payments' | 'saved_payment_methods' | 'booking_payment_sessions',
+  table:
+    | 'appointments'
+    | 'payments'
+    | 'saved_payment_methods'
+    | 'booking_payment_sessions',
   world: BookableWorld,
 ): Promise<number> {
   const [row] = await sqlDirect.unsafe<{ n: number }[]>(
@@ -423,10 +436,18 @@ describe('payment mode decision + deposit basis (pure)', () => {
       requiresDepositClient: false,
     };
     expect(
-      depositAmountFor({ ...common, depositMode: 'fixed', depositValueMinor: 2000 }),
+      depositAmountFor({
+        ...common,
+        depositMode: 'fixed',
+        depositValueMinor: 2000,
+      }),
     ).toBe(2000);
     expect(
-      depositAmountFor({ ...common, depositMode: 'percent', depositPercentBps: 2000 }),
+      depositAmountFor({
+        ...common,
+        depositMode: 'percent',
+        depositPercentBps: 2000,
+      }),
     ).toBe(900);
     expect(depositAmountFor({ ...common, depositMode: 'full' })).toBe(4500);
     expect(depositAmountFor({ ...common, depositMode: 'none' })).toBe(0);
@@ -547,7 +568,10 @@ describe('B9 charge_now: pay-first session → consume → confirmed + payment r
       expect(poll1.data.appointmentId).toBe(consumed.appointmentId);
       expect(poll1.data.manageToken).toBeTruthy();
       const view = await withPrivileged(({ db }) =>
-        getManageBooking({ tenantId: world.tenantId, db }, poll1.data.manageToken as string),
+        getManageBooking(
+          { tenantId: world.tenantId, db },
+          poll1.data.manageToken as string,
+        ),
       );
       expect(view?.appointmentId).toBe(consumed.appointmentId);
 
@@ -726,7 +750,11 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
       const world = await setupBookable(await makeWorkspace());
       await setTenantFlags(world, { chargesEnabled: true, requireCard: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('b10x'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('b10x'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       if (!result.ok || result.data.outcome !== 'save_card_pending') {
         throw new Error('expected save_card_pending outcome');
@@ -799,7 +827,9 @@ describe('B11 declined charge_now: no booking, slot held then bookable, retry re
          where tenant_id = ${world.tenantId} and session_key = ${sessionKey}
       `;
       bustAvailabilityCache(world.tenantId);
-      expect(await availableStarts(world, 'someone-else')).toContain(norm(slot));
+      expect(await availableStarts(world, 'someone-else')).toContain(
+        norm(slot),
+      );
 
       // Retry: same payload + idempotency key → same session, new PI.
       const retry = await submitBookingHandler({ stripePort: stripe }, raw);
@@ -809,9 +839,9 @@ describe('B11 declined charge_now: no booking, slot held then bookable, retry re
       }
       expect(retry.data.sessionId).toBe(sessionId);
       expect(retry.data.paymentIntentId).not.toBe(first.data.paymentIntentId);
-      expect((await sessionRow(world, sessionId))?.provider_payment_intent_id).toBe(
-        retry.data.paymentIntentId,
-      );
+      expect(
+        (await sessionRow(world, sessionId))?.provider_payment_intent_id,
+      ).toBe(retry.data.paymentIntentId);
 
       stripe.markIntentSucceeded(retry.data.paymentIntentId);
       const consumed = await consume(world, sessionId, stripe);
@@ -888,7 +918,11 @@ describe('deposit amounts through the handler (percent / full) + book-33', () =>
       });
       await setTenantFlags(world, { chargesEnabled: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('full'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('full'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       if (!result.ok || result.data.outcome !== 'payment_required') {
         throw new Error('expected payment_required outcome');
@@ -932,9 +966,7 @@ describe('deposit amounts through the handler (percent / full) + book-33', () =>
       );
       stripe.markIntentSucceeded(result.data.paymentIntentId);
       await consume(world, result.data.sessionId, stripe);
-      const [payment] = await sqlDirect<
-        Array<{ amount_minor: string }>
-      >`
+      const [payment] = await sqlDirect<Array<{ amount_minor: string }>>`
         select amount_minor::text as amount_minor from public.payments
          where tenant_id = ${world.tenantId}
       `;
@@ -974,7 +1006,11 @@ describe('charges gate: mode falls back to none honestly', () => {
       const world = await setupBookable(await makeWorkspace());
       await setTenantFlags(world, { chargesEnabled: false, requireCard: true });
       const stripe = new FakeStripePort();
-      const raw = submitRaw(world, clientFields('off2'), atHour(world.date, 10));
+      const raw = submitRaw(
+        world,
+        clientFields('off2'),
+        atHour(world.date, 10),
+      );
       const result = await submitBookingHandler({ stripePort: stripe }, raw);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error('expected confirmed outcome');

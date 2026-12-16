@@ -69,9 +69,7 @@ function parseMetadata(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function requiresPaymentLinkFrom(
-  metadata: Record<string, unknown>,
-): boolean {
+function requiresPaymentLinkFrom(metadata: Record<string, unknown>): boolean {
   return (
     metadata.requires_payment_link === true ||
     metadata.requiresAction === 'send_payment_link'
@@ -307,7 +305,10 @@ export async function scheduleFeeNotification(
       from public.clients
      where id = ${clientId} and tenant_id = ${ctx.tenantId}
      limit 1
-  `)) as unknown as Array<{ email: string | null; email_bounced_at: string | null }>;
+  `)) as unknown as Array<{
+    email: string | null;
+    email_bounced_at: string | null;
+  }>;
   const client = clientRows[0];
   if (!client?.email || client.email_bounced_at !== null) {
     return { deliveryId: null };
@@ -369,7 +370,10 @@ export async function chargeFeeById(
   if (payment.status === 'failed') {
     return { status: 'failed' };
   }
-  if (payment.status !== 'requires_payment' && payment.status !== 'processing') {
+  if (
+    payment.status !== 'requires_payment' &&
+    payment.status !== 'processing'
+  ) {
     return { status: 'manual' };
   }
   if (!(FEE_KINDS as readonly string[]).includes(payment.kind)) {
@@ -546,7 +550,11 @@ function withinPromptWindow(state: AppointmentFeeRow): boolean {
 export async function recordNoShowFeePrompt(
   ctx: TenantContext,
   appointmentId: string,
-): Promise<{ prompt: boolean; amountMinor: number | null; outcomeKind: string }> {
+): Promise<{
+  prompt: boolean;
+  amountMinor: number | null;
+  outcomeKind: string;
+}> {
   const preview = await previewNoShowFee(ctx, appointmentId);
   const outcomeKind = preview.outcome.kind;
   const amountMinor = feeAmountFromOutcome(preview.outcome);
@@ -649,12 +657,11 @@ export async function ensureNoShowFeeCharge(
   }
 
   const latest = await loadLatestFeePayment(ctx, appointmentId);
-  if (
-    latest &&
-    latest.kind === 'no_show_fee' &&
-    latest.status !== 'failed'
-  ) {
-    if (latest.status === 'requires_payment' || latest.status === 'processing') {
+  if (latest && latest.kind === 'no_show_fee' && latest.status !== 'failed') {
+    if (
+      latest.status === 'requires_payment' ||
+      latest.status === 'processing'
+    ) {
       await enqueueJob(ctx.db, {
         tenantId: ctx.tenantId,
         kind: 'payments.charge_fee',
@@ -789,8 +796,7 @@ export async function handleNoShowUndo(
   }>;
   const fee = feeRows[0];
   if (fee) {
-    const remainingMinor =
-      Number(fee.amount_text) - Number(fee.refunded_text);
+    const remainingMinor = Number(fee.amount_text) - Number(fee.refunded_text);
     if (remainingMinor > 0) {
       await refundPayment(ctx, {
         paymentId: fee.id,

@@ -820,9 +820,7 @@ export function AppointmentDrawer({
       {feeState?.requiresPaymentLink && feeState.status !== 'failed' ? (
         <div className="px-4 pt-3" data-testid="drawer-fee-payment-link">
           <Alert variant="warning">
-            <p>
-              The card needs authentication before this fee can be charged.
-            </p>
+            <p>The card needs authentication before this fee can be charged.</p>
             <div className="pt-2">
               <Button
                 type="button"

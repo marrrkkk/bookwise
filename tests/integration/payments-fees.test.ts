@@ -248,7 +248,9 @@ async function book(
   world: BookableWorld,
   startAt: string,
 ): Promise<{ appointmentId: string; clientId: string }> {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const result = await withPrivileged(({ db }) =>
     submitBooking(
       { tenantId: world.tenantId, db },
@@ -877,7 +879,8 @@ describe('P8 undo: completed restores status, refunds the fee, decrements the co
       await markNoShow(world, booked.appointmentId, stripe);
 
       const opened = await latestFeeRow(world, booked.appointmentId);
-      if (!opened) throw new Error('fee payment row missing after auto-charge mark');
+      if (!opened)
+        throw new Error('fee payment row missing after auto-charge mark');
       const charged = await charge(world, opened.id, stripe);
       expect(charged).toEqual({ status: 'succeeded' });
       expect((await clientFlags(world, booked.clientId)).no_show_count).toBe(1);
@@ -964,7 +967,10 @@ describe('P14 / pay-06 declined fee: failed row, business told, cancellation sta
       expect(audit?.action).toBe('payment.failed');
 
       const latest = await withPrivileged(({ db }) =>
-        loadLatestFeePayment({ tenantId: world.tenantId, db }, booked.appointmentId),
+        loadLatestFeePayment(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
       );
       expect(latest?.status).toBe('failed');
 
@@ -1013,7 +1019,10 @@ describe('pay-07 requires_action + manual legs', () => {
       expect(row?.provider_payment_intent_id).toMatch(/^pi_fake_/);
 
       const latest = await withPrivileged(({ db }) =>
-        loadLatestFeePayment({ tenantId: world.tenantId, db }, booked.appointmentId),
+        loadLatestFeePayment(
+          { tenantId: world.tenantId, db },
+          booked.appointmentId,
+        ),
       );
       expect(latest?.requiresPaymentLink).toBe(true);
 
@@ -1067,7 +1076,11 @@ describe('pay-07 requires_action + manual legs', () => {
          where tenant_id = ${world.tenantId} and client_id = ${booked.clientId}
       `;
 
-      const result = await charge(world, cancelled.feePaymentId as string, stripe);
+      const result = await charge(
+        world,
+        cancelled.feePaymentId as string,
+        stripe,
+      );
       expect(result).toEqual({ status: 'manual' });
       expect(stripe.callsFor('createPaymentIntent')).toHaveLength(0);
 
