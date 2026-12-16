@@ -578,6 +578,43 @@ be updated in the same commit (flagged in-code).
 
 ---
 
+## ADR-0027 · Stripe JavaScript SDKs pinned; vanilla Elements; one platform webhook endpoint
+
+**Status:** Accepted · **Date:** 16 December 2026 · **Evidence:** Phase 9 Task M1 (plan Rulings 1, 2; `04-architecture/06-payments.md` locked stack names "Stripe" without JS packages)
+
+**Context.** The locked stack (`02-tech-stack.md`) lists Stripe but no JavaScript packages, so Phase 9 commerce
+needs an ADR before adding any. Payments also need an integration-testing strategy that never calls live
+Stripe, and a webhook shape that serves both platform and connected-account events.
+
+**Decision.** Add exact-pinned `stripe` (server SDK) and `@stripe/stripe-js` (loader only, dynamically
+imported when a payment UI mounts) to `package.json`. Elements are driven with the vanilla `stripe-js`
+API — no `react-stripe-js`. All payment behaviour sits behind a `StripePort` (real SDK implementation plus a
+scriptable fake); tests use the fake port and HMAC-signed fixture payloads, never live Stripe. Webhooks
+arrive at ONE platform endpoint, `POST /api/webhooks/stripe`: connected-account events carry the
+`Stripe-Account` header and are verified against the platform webhook secret on the raw body; dedupe is the
+`stripe_events` table (insert-first wins, duplicates ack 200 as no-ops). Bookwise never holds funds: charges
+are direct on the tenant's Express account and `application_fee_amount` is NOT set in v1.
+
+**Consequences.** Exact pins mean SDK upgrades are deliberate, reviewed changes (and the API version string is
+pinned in the client constructor). Skipping `react-stripe-js` keeps Elements out of the first-load bundle
+(perf-02 budget) at the cost of hand-managed mount/unmount lifecycle in the payment components. The fake port
+must be kept honest against the real SDK's shapes — live test-mode Stripe smoke remains a credential-gated
+follow-up, not a CI gate. One webhook endpoint means one signature secret and one dedupe table to operate;
+per-tenant webhook endpoints are explicitly not offered.
+
+**Rejected.**
+- `react-stripe-js`: a React wrapper around a lazy-loaded, rarely-mounted widget — bundle cost on pages that
+  never take a card, for lifecycle conveniences vanilla `stripe-js` already provides.
+- Per-tenant (connected-account) webhook endpoints: N secrets and N signatures to verify, router/dedupe
+  duplicated per tenant, for no v1 benefit — the platform endpoint receives connected events via
+  `Stripe-Account` already.
+- `application_fee_amount` in v1: Bookwise charges no platform fee yet; setting it would misstate the
+  money flow and the tenant's payout expectations.
+- Testing against live Stripe (test mode): network- and credential-dependent, flaky, and able to mask
+  failures behind Stripe-side state — the fake port plus signed fixtures cover the contract deterministically.
+
+---
+
 ## The log's rules
 
 | Rule | Detail |

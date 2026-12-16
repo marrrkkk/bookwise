@@ -31,10 +31,12 @@ export function buildContentSecurityPolicy(
   // 'strict-dynamic' lets nonce-bearing Next runtime scripts load the chunks
   // they spawn; 'self' remains for same-origin scripts not spawned by them.
   // 'unsafe-eval' is dev-only (React Refresh / dev eval) and never in prod.
+  // Phase 9: Stripe.js (js.stripe.com) loads the Elements loader script.
   const scriptSrc = [
     `'self'`,
     `'nonce-${nonce}'`,
     `'strict-dynamic'`,
+    'https://js.stripe.com',
     ...(isDev ? [`'unsafe-eval'`] : []),
   ].join(' ');
 
@@ -58,8 +60,8 @@ export function buildContentSecurityPolicy(
     `img-src 'self' data: blob:`,
     `font-src 'self' data:`,
     `connect-src ${connectSrc}`,
-    // Stripe frames arrive Phase 9; do not widen frame-src before then.
-    `frame-src 'self'`,
+    // Phase 9: Stripe Elements frames (js.stripe.com) carry the card fields.
+    `frame-src 'self' https://js.stripe.com`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

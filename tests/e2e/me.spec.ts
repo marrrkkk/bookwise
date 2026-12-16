@@ -261,11 +261,9 @@ async function dbDate(offsetDays: number): Promise<string> {
 
 // Start = current UTC hour + offsetHours (B14-preview leg).
 async function relativeSlot(offsetHours: number): Promise<string> {
-  const [row] = await sqlDirect<Array<{ start_at: string; end_at: string }>>`
+  const [row] = await sqlDirect<Array<{ start_at: string }>>`
     select to_char(start_at at time zone 'UTC',
-                   'YYYY-MM-DD"T"HH24:MI:SS"Z"') as start_at,
-           to_char(end_at at time zone 'UTC',
-                   'YYYY-MM-DD"T"HH24:MI:SS"Z"') as end_at
+                   'YYYY-MM-DD"T"HH24:MI:SS"Z"') as start_at
       from (
         select date_trunc('hour', now())
                  + ${offsetHours}::int * interval '1 hour' as start_at
