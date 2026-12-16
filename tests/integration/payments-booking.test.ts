@@ -66,6 +66,13 @@ const norm = (instant: string): string =>
   Temporal.Instant.from(instant).toString();
 
 async function deleteTenantWithMembers(id: string): Promise<void> {
+  // Payments first: appointment delete SET NULLs payments.appointment_id,
+  // which would violate ck_payments__target for pre-visit payments.
+  await sqlDirect`delete from public.refunds where tenant_id = ${id}`;
+  await sqlDirect`delete from public.payments where tenant_id = ${id}`;
+  await sqlDirect`delete from public.visits where tenant_id = ${id}`;
+  await sqlDirect`delete from public.booking_payment_sessions where tenant_id = ${id}`;
+  await sqlDirect`delete from public.saved_payment_methods where tenant_id = ${id}`;
   await sqlDirect`delete from public.appointments where tenant_id = ${id}`;
   await sqlDirect`delete from public.class_sessions where tenant_id = ${id}`;
   await sqlDirect`alter table public.members disable trigger tg_members__ensure_owner`;

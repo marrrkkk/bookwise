@@ -1076,12 +1076,14 @@ export function StepsClient({
           ? await stripe.confirmPayment({
               elements,
               clientSecret: current.clientSecret,
-              confirmReturnUrl: window.location.href,
+              confirmParams: { return_url: window.location.href },
+              redirect: 'if_required',
             })
           : await stripe.confirmSetup({
               elements,
               clientSecret: current.clientSecret,
-              confirmReturnUrl: window.location.href,
+              confirmParams: { return_url: window.location.href },
+              redirect: 'if_required',
             });
       if (result.error) {
         // Declined: no appointment is lost here — charge_now has not
