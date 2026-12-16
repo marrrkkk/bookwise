@@ -111,6 +111,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       );
     }
 
+    // Mouse focus must not scroll the page: on sticky bars the focus
+    // scroll shifts the button out from under the cursor between
+    // mousedown and mouseup, and the click lands on an ancestor
+    // (measured in booking e2e, Dec 2026). Keyboard focus unaffected.
+    function handleMouseDown(event: MouseEvent<HTMLButtonElement>) {
+      if (event.button === 0) {
+        event.currentTarget.focus({ preventScroll: true });
+      }
+    }
+
     function handleClick(event: MouseEvent<HTMLButtonElement>) {
       // Loading guard: pointer-events are off via class, but keyboard
       // Enter still fires clicks — swallow them so a loading submit
@@ -147,6 +157,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type ?? 'button'}
         className={cn(classes, loading && 'pointer-events-none')}
         aria-busy={loading || undefined}
+        onMouseDown={handleMouseDown}
         onClick={handleClick}
         {...props}
       >
