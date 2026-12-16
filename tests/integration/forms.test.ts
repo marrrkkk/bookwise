@@ -513,7 +513,7 @@ describe('C7: check-in blocked by outstanding required form', () => {
       const world = await setupFormWorld();
       // A second, already-checked-in appointment with no submission:
       // the guard only applies to confirmed->in_progress.
-      const [walked] = await sqlDirect<Array<{ id: string }>>`
+      const [walked] = await sqlDirect<Array<{ id: string; start_at: string }>>`
         select to_char(date_trunc('hour', now()) + interval '5 hours'
                         at time zone 'UTC', 'YYYY-MM-DD"T"HH24:00:00Z') as start_at
       `;
