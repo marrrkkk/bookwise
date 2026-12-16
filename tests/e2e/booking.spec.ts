@@ -208,22 +208,50 @@ async function completeFromSlot(page: Page, email: string): Promise<void> {
     const btn = document.querySelector('[data-testid="submit-booking"]');
     const snap = (tag: string) => {
       const r = btn?.getBoundingClientRect();
-      log.push(`${tag} rect=${r ? `${Math.round(r.x)},${Math.round(r.y)}` : 'none'}`);
+      log.push(
+        `${tag} rect=${r ? `${Math.round(r.x)},${Math.round(r.y)}` : 'none'}`,
+      );
     };
-    for (const t of ['pointerdown', 'mousedown', 'focusin', 'pointerup', 'mouseup', 'click', 'submit']) {
-      document.addEventListener(t, (e) => {
-        const el = e.target as HTMLElement;
-        log.push(`${t}@${el.tagName}.${el.getAttribute('data-testid') ?? ''}`);
-        snap(t);
-      }, true);
+    for (const t of [
+      'pointerdown',
+      'mousedown',
+      'focusin',
+      'pointerup',
+      'mouseup',
+      'click',
+      'submit',
+    ]) {
+      document.addEventListener(
+        t,
+        (e) => {
+          const el = e.target as HTMLElement;
+          log.push(
+            `${t}@${el.tagName}.${el.getAttribute('data-testid') ?? ''}`,
+          );
+          snap(t);
+        },
+        true,
+      );
     }
     snap('setup');
   });
   await page.getByTestId('submit-booking').click();
   await page.waitForTimeout(8000);
-  console.log('ZZ_EVENTS', await page.evaluate(() => JSON.stringify((window as unknown as Record<string, unknown>).__zz ?? 'none')));
+  console.log(
+    'ZZ_EVENTS',
+    await page.evaluate(() =>
+      JSON.stringify(
+        (window as unknown as Record<string, unknown>).__zz ?? 'none',
+      ),
+    ),
+  );
   console.log('ZZ_AFTER_CLICK_URL', page.url());
-  console.log('ZZ_MAIN', (await page.locator('main').innerText()).slice(0, 500).replace(/\n+/g, ' | '));
+  console.log(
+    'ZZ_MAIN',
+    (await page.locator('main').innerText())
+      .slice(0, 500)
+      .replace(/\n+/g, ' | '),
+  );
   await expect(
     page.getByRole('heading', { name: "You're booked" }),
   ).toBeVisible();
@@ -250,9 +278,16 @@ test.describe('public booking flow', () => {
   });
 
   test('B2: a specific staff member books', async ({ page }) => {
-    page.on('console', (msg) => console.log('ZZ_CONSOLE', msg.type(), msg.text().slice(0, 400)));
-    page.on('pageerror', (err) => console.log('ZZ_PAGEERROR', String(err).slice(0, 600)));
-    page.on('response', (res) => { if (res.request().method() === 'POST') console.log('ZZ_POST', res.status(), res.url().slice(0, 180)); });
+    page.on('console', (msg) =>
+      console.log('ZZ_CONSOLE', msg.type(), msg.text().slice(0, 400)),
+    );
+    page.on('pageerror', (err) =>
+      console.log('ZZ_PAGEERROR', String(err).slice(0, 600)),
+    );
+    page.on('response', (res) => {
+      if (res.request().method() === 'POST')
+        console.log('ZZ_POST', res.status(), res.url().slice(0, 180));
+    });
     await page.goto(`/b/${worldTwo.slug}`);
     await page.getByTestId('service-option').first().click();
     await page
