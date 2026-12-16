@@ -428,12 +428,15 @@ describe('clients/forms schema (0030/0031)', () => {
       const foreignClientId = await makeClient(world.tenantId);
       let caught: { code?: string; message: string } | undefined;
       try {
-        await withTenant(clientCtx(world.tenantId, clientUserId), async (ctx) => {
-          await ctx.db.execute(sql`
+        await withTenant(
+          clientCtx(world.tenantId, clientUserId),
+          async (ctx) => {
+            await ctx.db.execute(sql`
             insert into public.client_accounts (tenant_id, client_id, user_id)
             values (${world.tenantId}, ${foreignClientId}, ${otherUserId})
           `);
-        });
+          },
+        );
       } catch (error) {
         caught = pgError(error);
       }

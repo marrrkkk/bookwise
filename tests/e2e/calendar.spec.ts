@@ -378,7 +378,9 @@ interface InsertOptions {
 }
 
 async function insertAppointment(opts: InsertOptions): Promise<string> {
-  const suffix = randomUUID().replace(/[^0-9]/g, '').slice(0, 10);
+  const suffix = randomUUID()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10);
   const [client] = await sqlDirect<{ id: string }[]>`
     insert into public.clients (tenant_id, first_name, email, phone)
     values (${world.tenantId}, ${opts.firstName},
@@ -416,9 +418,7 @@ async function fetchAppointment(id: string): Promise<{
   status: string;
   start_at: string;
 }> {
-  const [row] = await sqlDirect<
-    Array<{ status: string; start_at: string }>
-  >`
+  const [row] = await sqlDirect<Array<{ status: string; start_at: string }>>`
     select status::text as status,
            to_char(start_at at time zone 'UTC',
                    'YYYY-MM-DD"T"HH24:MI:SS"Z"') as start_at
@@ -518,7 +518,9 @@ test.describe('calendar', () => {
     // cal-30: the now-line is aria-hidden; its state rides the grid
     // label ("now 3:45 pm") on a today-anchored day view.
     await expect(grid).toHaveAttribute('aria-label', /now \d{1,2}:\d{2}/);
-    const nowLine = grid.locator('div[aria-hidden="true"][class*="bg-cal-now"]');
+    const nowLine = grid.locator(
+      'div[aria-hidden="true"][class*="bg-cal-now"]',
+    );
     await expect(nowLine.first()).toBeVisible();
   });
 
@@ -592,7 +594,9 @@ test.describe('calendar', () => {
     });
     await expect(drawer).toBeVisible();
     await drawer.getByRole('button', { name: 'Check in' }).click();
-    await expect(drawer.getByText('In progress', { exact: true })).toBeVisible();
+    await expect(
+      drawer.getByText('In progress', { exact: true }),
+    ).toBeVisible();
     // Still the calendar surface (intercepted drawer route), not a
     // full-page navigation away from /app/calendar.
     await expect(page).toHaveURL(
@@ -612,16 +616,22 @@ test.describe('calendar', () => {
     await page.getByTestId('walkin-btn').click();
     const composer = page.getByRole('dialog', { name: 'Walk-in' });
     await expect(composer).toBeVisible();
-    const firstName = `Wendy${randomUUID().replace(/[^0-9]/g, '').slice(0, 6)}`;
+    const firstName = `Wendy${randomUUID()
+      .replace(/[^0-9]/g, '')
+      .slice(0, 6)}`;
     await composer.getByRole('button', { name: 'New client' }).click();
     await composer.getByLabel('First name').fill(firstName);
-    await composer
-      .getByLabel('Phone')
-      .fill(`+1${randomUUID().replace(/[^0-9]/g, '').slice(0, 10)}`);
+    await composer.getByLabel('Phone').fill(
+      `+1${randomUUID()
+        .replace(/[^0-9]/g, '')
+        .slice(0, 10)}`,
+    );
     await composer.getByLabel('Service').selectOption(world.serviceId);
     // Second staff: the walk-in occupies [now(), now()+60m), which
     // would overlap the owner-staff seeds around now.
-    await composer.getByLabel('Staff').selectOption(world.staffIds[1] as string);
+    await composer
+      .getByLabel('Staff')
+      .selectOption(world.staffIds[1] as string);
     await composer.getByTestId('composer-submit').click();
     await expect(composer).toBeHidden();
     await expect(page.getByTestId('calendar-toast')).toContainText(
@@ -676,9 +686,7 @@ test.describe('calendar', () => {
       .toBe(`${date}T10:00:00Z`);
     await bar.getByRole('button', { name: 'Undo' }).click();
     await expect(bar).toBeHidden();
-    expect((await fetchAppointment(moving)).start_at).toBe(
-      `${date}T10:00:00Z`,
-    );
+    expect((await fetchAppointment(moving)).start_at).toBe(`${date}T10:00:00Z`);
   });
 
   test('O10: keyboard move by one slot commits through the confirm bar', async ({
@@ -705,9 +713,7 @@ test.describe('calendar', () => {
     // the shifted start (source 'admin' seed copies through).
     await expect
       .poll(async () => {
-        const [row] = await sqlDirect<
-          Array<{ start_at: string }>
-        >`
+        const [row] = await sqlDirect<Array<{ start_at: string }>>`
           select to_char(start_at at time zone 'UTC',
                          'YYYY-MM-DD"T"HH24:MI:SS"Z"') as start_at
             from public.appointments
@@ -890,9 +896,7 @@ test.describe('calendar', () => {
     }
     await loginAsOwner(page);
     await gotoCalendar(page, `view=month&date=${date}`);
-    const cell = page.locator(
-      `[data-testid="month-day"][data-date="${date}"]`,
-    );
+    const cell = page.locator(`[data-testid="month-day"][data-date="${date}"]`);
     await expect(cell).toBeVisible();
     await cell.getByRole('button', { name: '+2 more' }).click();
     await expect(page).toHaveURL(new RegExp(`view=day`));
