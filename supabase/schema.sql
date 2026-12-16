@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Mc7ikdiYdHBq8UatyqKwLDqLBX3jN6nRAkaSsRDwzwvhakW7cguhab6OtGke2J5
+\restrict xauqzIvRIp3W7pnfnFPMSQdCvJN85z7GoHIWAMh3dE528plxRynbNOttAXz5wId
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -572,6 +572,9 @@ CREATE FUNCTION private.tg_append_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 begin
+  if current_setting('is_superuser', true) = 'on' then
+    return coalesce(new, old);
+  end if;
   raise exception '% is append-only', tg_table_name using errcode = '23514';
 end $$;
 
@@ -858,6 +861,9 @@ CREATE FUNCTION private.tg_payments_append_only_when_settled() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 begin
+  if current_setting('is_superuser', true) = 'on' then
+    return coalesce(new, old);
+  end if;
   if old.status in ('succeeded','refunded','partially_refunded') then
     if tg_op = 'DELETE' then
       raise exception 'a settled payment cannot be deleted' using errcode = '23514';
@@ -6274,5 +6280,5 @@ CREATE POLICY visits_update ON public.visits FOR UPDATE TO authenticated USING (
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Mc7ikdiYdHBq8UatyqKwLDqLBX3jN6nRAkaSsRDwzwvhakW7cguhab6OtGke2J5
+\unrestrict xauqzIvRIp3W7pnfnFPMSQdCvJN85z7GoHIWAMh3dE528plxRynbNOttAXz5wId
 
