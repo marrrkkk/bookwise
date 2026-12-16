@@ -24,7 +24,7 @@ import {
   PolicyViolationBookingError,
   type SlotAlternative,
 } from './errors';
-import { emitOutbox } from '@/lib/jobs/enqueue';
+import { emitOutbox, enqueueJob } from '@/lib/jobs/enqueue';
 import { loadPolicyVersionById, type PolicyRow } from './policy';
 
 // Manage operations (workflow §8, Ruling 4): hash-only tokens with
@@ -34,9 +34,13 @@ import { loadPolicyVersionById, type PolicyRow } from './policy';
 // transaction (insert the new row first; a 23P01/SlotUnavailable throw
 // rolls back so the old appointment is untouched). Phase 8 (P2):
 // preview/write share the pure policy evaluator against the STORED
-// policy version; fee charging stays Phase 9 (Ruling 3) — with no
-// instrument on file a fee collapses to `manual` here, and any
-// non-free outcome needs explicit acknowledgement at write time.
+// policy version. Phase 9 (M6): a fee outcome against a saved card
+// opens a late_cancellation_fee payment row + the charge job in this
+// transaction (charged off-session by domain/payments/fees); a
+// deposit-instrument fee or forfeit_deposit marks the deposit row
+// forfeited instead of collecting twice. No instrument still
+// collapses a fee to `manual`, and any non-free outcome needs
+// explicit acknowledgement at write time.
 
 const MANAGE_TOKEN_TTL_DAYS = 30;
 
@@ -232,6 +236,7 @@ async function insertCancelAudit(
   appointmentId: string,
   by: 'client' | 'business',
   outcome: CancellationOutcome,
+  feePaymentId: string | null,
 ): Promise<void> {
   const tenantCtx = asTenantContext(ctx);
   await ctx.db.execute(sql`
@@ -242,7 +247,7 @@ async function insertCancelAudit(
     values (
       ${tenantCtx.tenantId}, ${tenantCtx.memberId ?? null},
       ${tenantCtx.userId ?? null}, 'appointment.cancel', 'appointment',
-      ${appointmentId}, ${JSON.stringify({ outcome, by })}::jsonb
+      ${appointmentId}, ${JSON.stringify({ outcome, by, feePaymentId })}::jsonb
     )
   `);
 }
@@ -255,6 +260,7 @@ async function insertCancelledOutbox(
   appointmentId: string,
   by: 'client' | 'business',
   outcome: CancellationOutcome,
+  feePaymentId: string | null,
 ): Promise<void> {
   if (!(await relationExists(ctx, 'public.outbox_events'))) {
     return;
@@ -263,9 +269,83 @@ async function insertCancelledOutbox(
     insert into public.outbox_events (tenant_id, type, aggregate_id, payload)
     values (
       ${ctx.tenantId}, 'appointment.cancelled', ${appointmentId},
-      ${JSON.stringify({ appointmentId, by, outcome })}::jsonb
+      ${JSON.stringify({ appointmentId, by, outcome, feePaymentId })}::jsonb
     )
   `);
+}
+
+// Phase 9 (M6): the money leg of a fee/forfeit outcome, written in
+// the cancel transaction. Saved-card fees open the payments row the
+// charge job flips; deposit-instrument fees and forfeits mark the
+// earliest succeeded deposit forfeited (metadata merge only — the
+// settled trigger protects status/amount/intent). Duplicates
+// fees.markDepositForfeited deliberately: fees imports this module
+// (previewNoShowFee), so importing back would cycle.
+async function applyCancelFeeOutcome(
+  ctx: BookingContext,
+  appointmentId: string,
+  clientId: string,
+  outcome: CancellationOutcome,
+): Promise<string | null> {
+  if (outcome.kind === 'fee' && outcome.instrument === 'saved_card') {
+    const currencyRows = (await ctx.db.execute(sql`
+      select currency::text as currency from public.tenants
+       where id = ${ctx.tenantId} limit 1
+    `)) as unknown as Array<{ currency: string }>;
+    const currency = currencyRows[0]?.currency.trim().toUpperCase();
+    if (!currency) {
+      throw new Error('cancelAppointment: tenant currency missing');
+    }
+    const inserted = (await ctx.db.execute(sql`
+      insert into public.payments (
+        tenant_id, client_id, appointment_id, kind, status, method,
+        provider, amount_minor, currency, metadata
+      )
+      values (
+        ${ctx.tenantId}, ${clientId}, ${appointmentId},
+        'late_cancellation_fee', 'requires_payment', 'card', 'stripe',
+        ${outcome.amountMinor}, ${currency},
+        ${JSON.stringify({ outcome: 'fee' })}::jsonb
+      )
+      returning id::text as id
+    `)) as unknown as Array<{ id: string }>;
+    const feePaymentId = inserted[0]?.id;
+    if (!feePaymentId) {
+      throw new Error('cancelAppointment: fee payment insert returned no row');
+    }
+    await enqueueJob(ctx.db, {
+      tenantId: ctx.tenantId,
+      kind: 'payments.charge_fee',
+      payload: { paymentId: feePaymentId },
+      dedupeKey: `fee:${feePaymentId}`,
+    });
+    return feePaymentId;
+  }
+  if (
+    outcome.kind === 'forfeit_deposit' ||
+    (outcome.kind === 'fee' && outcome.instrument === 'deposit')
+  ) {
+    const rows = (await ctx.db.execute(sql`
+      select id::text as id
+        from public.payments
+       where tenant_id = ${ctx.tenantId} and appointment_id = ${appointmentId}
+         and kind = 'deposit' and status = 'succeeded'
+       order by succeeded_at asc nulls last, created_at asc, id asc
+       limit 1
+    `)) as unknown as Array<{ id: string }>;
+    const depositId = rows[0]?.id;
+    if (depositId) {
+      await ctx.db.execute(sql`
+        update public.payments
+           set metadata = metadata || ${JSON.stringify({
+             forfeited: true,
+             forfeitedAmountMinor: outcome.amountMinor,
+           })}::jsonb
+         where id = ${depositId} and tenant_id = ${ctx.tenantId}
+      `);
+    }
+  }
+  return null;
 }
 
 interface EvalAppointmentRow {
@@ -427,7 +507,13 @@ export async function getManageBooking(
 }
 
 export type CancelResult =
-  | { outcome: 'cancelled'; policyOutcome: CancellationOutcome }
+  | {
+      outcome: 'cancelled';
+      policyOutcome: CancellationOutcome;
+      // Phase 9 (M6): the opened late-cancellation fee payment, or
+      // null for free/manual/forfeit outcomes (no new charge).
+      feePaymentId: string | null;
+    }
   | { outcome: 'conflict' };
 
 export interface CancelOptions {
@@ -479,10 +565,16 @@ export async function cancelAppointment(
        and tenant_id = ${ctx.tenantId}
        and status <> 'cancelled'
   `);
-  await insertCancelAudit(ctx, appointmentId, by, outcome);
-  await insertCancelledOutbox(ctx, appointmentId, by, outcome);
+  const feePaymentId = await applyCancelFeeOutcome(
+    ctx,
+    appointmentId,
+    locked.client_id,
+    outcome,
+  );
+  await insertCancelAudit(ctx, appointmentId, by, outcome, feePaymentId);
+  await insertCancelledOutbox(ctx, appointmentId, by, outcome, feePaymentId);
   bustAvailabilityCache(ctx.tenantId);
-  return { outcome: 'cancelled', policyOutcome: outcome };
+  return { outcome: 'cancelled', policyOutcome: outcome, feePaymentId };
 }
 
 export interface RescheduleInput {

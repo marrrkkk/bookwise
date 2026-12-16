@@ -6,6 +6,7 @@ import {
   cancelAppointmentHandler,
   cancelClassSessionHandler,
   cancelSeriesHandler,
+  chargeNoShowFeeHandler,
   checkInAppointmentHandler,
   completeAppointmentHandler,
   confirmAppointmentHandler,
@@ -21,8 +22,10 @@ import {
   markNoShowAppointmentHandler,
   moveAppointmentHandler,
   searchClientsHandler,
+  sendFeePaymentLinkHandler,
   setAppointmentNotesHandler,
   shortenAppointmentHandler,
+  waiveNoShowFeeHandler,
 } from './handlers';
 
 // Thin wrappers over the Phase 6 handler cores in lib/actions/
@@ -148,6 +151,26 @@ export async function getMemberAvailabilityAction(raw: unknown) {
 
 export async function issueManageTokenAction(raw: unknown) {
   const result = await issueManageTokenHandler({}, raw);
+  if (result.ok) revalidatePath('/app/calendar');
+  return result;
+}
+
+// Phase 9 M6 fee prompt actions (drawer Charge/Waive + the
+// send-payment-link task surrogate).
+export async function chargeNoShowFeeAction(raw: unknown) {
+  const result = await chargeNoShowFeeHandler({}, raw);
+  if (result.ok) revalidatePath('/app/calendar');
+  return result;
+}
+
+export async function waiveNoShowFeeAction(raw: unknown) {
+  const result = await waiveNoShowFeeHandler({}, raw);
+  if (result.ok) revalidatePath('/app/calendar');
+  return result;
+}
+
+export async function sendFeePaymentLinkAction(raw: unknown) {
+  const result = await sendFeePaymentLinkHandler({}, raw);
   if (result.ok) revalidatePath('/app/calendar');
   return result;
 }

@@ -22,8 +22,8 @@ export function nextDelayMs(
 
 // Max attempts by kind class (§3 table): money jobs get 3 (a repeated
 // off-session charge must not be automatic), sync 12, everything else
-// (notifications included) 8. `payments.*` is not in the Phase 8
-// JobKind union yet, so the parameter is widened to string.
+// (notifications included) 8. The parameter stays widened to string
+// so future kinds classify by prefix before joining the union.
 export function maxAttemptsFor(kind: JobKind | string): number {
   if (kind.startsWith('payments.')) {
     return 3;

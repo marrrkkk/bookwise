@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   addServiceToAppointmentAction,
   cancelAppointmentAction,
+  chargeNoShowFeeAction,
   checkInAppointmentAction,
   completeAppointmentAction,
   confirmAppointmentAction,
@@ -30,8 +31,10 @@ import {
   issueManageTokenAction,
   markNoShowAppointmentAction,
   moveAppointmentAction,
+  sendFeePaymentLinkAction,
   setAppointmentNotesAction,
   shortenAppointmentAction,
+  waiveNoShowFeeAction,
 } from '@/lib/actions/appointments';
 import { previewNoShowFeeAction } from '@/lib/actions/policies';
 import { openVisitForAppointmentAction } from '@/lib/actions/sales';
@@ -122,6 +125,16 @@ export interface AppointmentDrawerDataView {
   }>;
   /** Additive (Phase 7 F4): tenant public slug for the form resend link. */
   slug?: string;
+  /** Additive (Phase 9 M6): derived no-show fee prompt, when chargeable. */
+  feePrompt?: { amountMinor: number | null; outcomeKind: string } | null;
+  /** Additive (Phase 9 M6): latest fee payment state for the banners. */
+  feePaymentState?: {
+    paymentId: string;
+    kind: string;
+    status: string;
+    amountMinor: number;
+    requiresPaymentLink: boolean;
+  } | null;
 }
 
 interface AvailableTransition {
@@ -234,6 +247,10 @@ export function AppointmentDrawer({
   const [formLink, setFormLink] = useState<string | null>(null);
   const [formLinkError, setFormLinkError] = useState<string | null>(null);
   const [issuingFormLink, setIssuingFormLink] = useState(false);
+  // No-show fee prompt (Phase 9 M6): waive asks inline first; the
+  // send-payment-link surrogate shows the manage link to copy.
+  const [waiveConfirm, setWaiveConfirm] = useState(false);
+  const [paymentLink, setPaymentLink] = useState<string | null>(null);
 
   const [addServiceId, setAddServiceId] = useState('');
   const [rescheduleDate, setRescheduleDate] = useState(
@@ -354,7 +371,7 @@ export function AppointmentDrawer({
       case 'free':
         return 'No no-show fee applies under the booked policy.';
       case 'fee':
-        return `A fee of ${formatMoney(noShowOutcome.amountMinor, currency)} applies under the booked policy. Charging cards arrives with payments; marking no-show now records the outcome for the client.`;
+        return `A fee of ${formatMoney(noShowOutcome.amountMinor, currency)} applies under the booked policy. Marking no-show records it; the fee is then charged from the prompt that follows (or immediately when auto-charge is on).`;
       case 'forfeit_deposit':
         return `The ${formatMoney(noShowOutcome.amountMinor, currency)} deposit is forfeited under the booked policy.`;
       case 'manual':
@@ -397,6 +414,62 @@ export function AppointmentDrawer({
       return;
     }
     router.push(`/app/sales/${result.data.visitId}`);
+  }
+
+  // Phase 9 M6 fee prompt: Charge opens the fee payment + job
+  // server-side; Waive records the audit. Both refresh the loader
+  // derivations (prompt clears, fee state banner appears).
+  async function chargeNoShowFee() {
+    setError(null);
+    setBusy(true);
+    const result = await chargeNoShowFeeAction({
+      appointmentId: appointment.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setNotice('Fee charge queued.');
+    router.refresh();
+  }
+
+  async function waiveNoShowFee() {
+    setError(null);
+    setBusy(true);
+    const result = await waiveNoShowFeeAction({
+      appointmentId: appointment.id,
+    });
+    setBusy(false);
+    setWaiveConfirm(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setNotice('No-show fee waived.');
+    router.refresh();
+  }
+
+  // Send-payment-link surrogate (M7 deviation): a fresh manage
+  // token link the staff member can copy/send; the handler audits.
+  async function sendFeePaymentLink() {
+    setError(null);
+    if (!data.slug) {
+      setError('This workspace link is unavailable.');
+      return;
+    }
+    setBusy(true);
+    const result = await sendFeePaymentLinkAction({
+      appointmentId: appointment.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setPaymentLink(
+      `${window.location.origin}/b/${data.slug}/manage/${result.data.token}`,
+    );
   }
 
   async function openFormResend() {
@@ -551,6 +624,9 @@ export function AppointmentDrawer({
     tz,
   );
 
+  const feePromptAmount = data.feePrompt?.amountMinor ?? null;
+  const feeState = data.feePaymentState ?? null;
+
   const cancelTransition =
     transitions?.find((t) => t.to === 'cancelled') ?? null;
   const barTransitions = (transitions ?? []).filter(
@@ -662,6 +738,112 @@ export function AppointmentDrawer({
           >
             Send the form again
           </Button>
+        </div>
+      ) : null}
+
+      {feePromptAmount !== null ? (
+        <div className="px-4 pt-3" data-testid="drawer-fee-prompt">
+          <Alert variant="warning">
+            <p>
+              Charge {client.firstName} the{' '}
+              {formatMoney(feePromptAmount, currency)} no-show fee?
+            </p>
+            {waiveConfirm ? (
+              <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                <span>Waive this fee?</span>
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={busy}
+                  data-testid="drawer-fee-waive-confirm"
+                  onClick={() => void waiveNoShowFee()}
+                >
+                  Yes, waive
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setWaiveConfirm(false)}
+                >
+                  Keep prompt
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 pt-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={busy}
+                  data-testid="drawer-fee-charge"
+                  onClick={() => void chargeNoShowFee()}
+                >
+                  Charge fee
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  data-testid="drawer-fee-waive"
+                  onClick={() => setWaiveConfirm(true)}
+                >
+                  Waive
+                </Button>
+              </div>
+            )}
+          </Alert>
+        </div>
+      ) : null}
+      {feeState?.status === 'failed' ? (
+        <div className="px-4 pt-3" data-testid="drawer-fee-failed">
+          <Alert variant="danger">
+            <p>
+              Fee payment failed — this appointment stays{' '}
+              {appointment.status === 'no_show' ? 'a no-show' : 'cancelled'}.
+              The client was not charged the{' '}
+              {formatMoney(feeState.amountMinor, currency)} fee.
+            </p>
+            <div className="pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                data-testid="drawer-fee-send-link"
+                onClick={() => void sendFeePaymentLink()}
+              >
+                Send payment link
+              </Button>
+            </div>
+          </Alert>
+        </div>
+      ) : null}
+      {feeState?.requiresPaymentLink && feeState.status !== 'failed' ? (
+        <div className="px-4 pt-3" data-testid="drawer-fee-payment-link">
+          <Alert variant="warning">
+            <p>
+              The card needs authentication before this fee can be charged.
+            </p>
+            <div className="pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                data-testid="drawer-fee-send-link"
+                onClick={() => void sendFeePaymentLink()}
+              >
+                Send payment link
+              </Button>
+            </div>
+          </Alert>
+        </div>
+      ) : null}
+      {paymentLink ? (
+        <div className="px-4 pt-3">
+          <CopyField
+            id="drawer-fee-payment-link"
+            label="Payment link"
+            value={paymentLink}
+          />
         </div>
       ) : null}
 

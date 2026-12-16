@@ -267,6 +267,14 @@ import {
   refundPayment,
   type RefundResult,
 } from '@/lib/domain/payments/refunds';
+import {
+  ensureNoShowFeeCharge,
+  handleNoShowUndo,
+  incrementNoShowCount,
+  loadLatestFeePayment,
+  recordNoShowFeePrompt,
+  waiveNoShowFee,
+} from '@/lib/domain/payments/fees';
 import type { DiscountInput, TipInput } from '@/lib/domain/money';
 import { createStripePort } from '@/lib/integrations/stripe';
 import {
@@ -2354,6 +2362,22 @@ function memberActor(tenantCtx: TenantContext): TransitionActor {
   };
 }
 
+// Status peek FOR UPDATE (Phase 9 M6): the transition handler reads
+// the from-status under the same row lock transitionAppointment
+// takes, so the no-show undo hook fires on the true source status.
+async function peekAppointmentStatusForUpdate(
+  tenantCtx: TenantContext,
+  appointmentId: string,
+): Promise<string | null> {
+  const rows = (await tenantCtx.db.execute(sql`
+    select status::text as status
+      from public.appointments
+     where id = ${appointmentId} and tenant_id = ${tenantCtx.tenantId}
+     limit 1 for update
+  `)) as unknown as Array<{ status: string }>;
+  return rows[0]?.status ?? null;
+}
+
 async function peekAppointmentStaffId(
   tenantCtx: TenantContext,
   appointmentId: string,
@@ -2787,7 +2811,7 @@ const appointmentTransitionInput = z.object({
 });
 
 async function runAppointmentTransition(
-  deps: TeamActionDeps,
+  deps: PaymentsActionDeps,
   raw: unknown,
   to: AppointmentStatus,
   capPrefix: 'status' | 'cancel',
@@ -2814,12 +2838,21 @@ async function runAppointmentTransition(
             allCapability,
             ownCapability,
           );
-          // Phase 8: capture the no-show fee outcome BEFORE marking,
-          // so the audit row below records what the policy said at
-          // marking time (charging itself is Phase 9).
+          // Capture the no-show fee outcome BEFORE marking, so the
+          // audit row below records what the policy said at marking
+          // time (Phase 9 M6 post-steps charge/waive from it).
           const noShowPreview =
             to === 'no_show'
               ? await previewNoShowFee(tenantCtx, parsed.data.appointmentId)
+              : null;
+          // Phase 9 M6 undo hook source status, peeked FOR UPDATE in
+          // this transaction (see peekAppointmentStatusForUpdate).
+          const fromStatus =
+            to === 'completed'
+              ? await peekAppointmentStatusForUpdate(
+                  tenantCtx,
+                  parsed.data.appointmentId,
+                )
               : null;
           const transitioned = await transitionAppointment(tenantCtx, {
             appointmentId: parsed.data.appointmentId,
@@ -2828,6 +2861,17 @@ async function runAppointmentTransition(
             reason: parsed.data.reason || undefined,
           });
           if (noShowPreview) {
+            // Phase 9 M6 post-steps, same transaction as the marking
+            // (atomic: no crash window between the no-show and its
+            // count/fee rows; the drawer prompt state is derived
+            // from payments/audit absence either way). Count first
+            // so the audit carries it; auto-charge opens the fee
+            // payment + job here, otherwise the drawer prompt
+            // (recordNoShowFeePrompt) offers Charge/Waive for 24h.
+            const count = await incrementNoShowCount(
+              tenantCtx,
+              parsed.data.appointmentId,
+            );
             await tenantCtx.db.execute(sql`
               insert into public.audit_log (
                 tenant_id, actor_member_id, actor_user_id,
@@ -2837,9 +2881,38 @@ async function runAppointmentTransition(
                 ${tenantCtx.tenantId}, ${tenantCtx.memberId ?? null},
                 ${tenantCtx.userId ?? null}, 'appointment.no_show',
                 'appointment', ${parsed.data.appointmentId},
-                ${JSON.stringify({ outcome: noShowPreview.outcome })}::jsonb
+                ${JSON.stringify({
+                  outcome: noShowPreview.outcome,
+                  noShowCount: count.noShowCount,
+                  requiresDeposit: count.requiresDeposit,
+                })}::jsonb
               )
             `);
+            if (noShowPreview.outcome.kind === 'fee') {
+              const tenantRows = (await tenantCtx.db.execute(sql`
+                select auto_charge_no_show_fee
+                  from public.tenants
+                 where id = ${tenantCtx.tenantId}
+                 limit 1
+              `)) as unknown as Array<{ auto_charge_no_show_fee: boolean }>;
+              if (tenantRows[0]?.auto_charge_no_show_fee) {
+                await ensureNoShowFeeCharge(
+                  tenantCtx,
+                  parsed.data.appointmentId,
+                );
+              }
+            }
+          }
+          if (to === 'completed' && fromStatus === 'no_show') {
+            // Manager undo of a no-show (workflow 03 §3): refund a
+            // succeeded fee + decrement the count, in this same
+            // transaction (see handleNoShowUndo for the rationale).
+            const stripe = deps.stripePort ?? createStripePort();
+            await handleNoShowUndo(
+              tenantCtx,
+              parsed.data.appointmentId,
+              stripe,
+            );
           }
           if (to === 'cancelled') {
             // Seat-freeing mirror of manageBooking.cancelAppointment:
@@ -2865,38 +2938,177 @@ async function runAppointmentTransition(
 }
 
 export async function confirmAppointmentHandler(
-  deps: TeamActionDeps,
+  deps: PaymentsActionDeps = {},
   raw: unknown,
 ): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
   return runAppointmentTransition(deps, raw, 'confirmed', 'status');
 }
 
 export async function checkInAppointmentHandler(
-  deps: TeamActionDeps,
+  deps: PaymentsActionDeps = {},
   raw: unknown,
 ): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
   return runAppointmentTransition(deps, raw, 'in_progress', 'status');
 }
 
 export async function completeAppointmentHandler(
-  deps: TeamActionDeps,
+  deps: PaymentsActionDeps = {},
   raw: unknown,
 ): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
   return runAppointmentTransition(deps, raw, 'completed', 'status');
 }
 
 export async function markNoShowAppointmentHandler(
-  deps: TeamActionDeps,
+  deps: PaymentsActionDeps = {},
   raw: unknown,
 ): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
   return runAppointmentTransition(deps, raw, 'no_show', 'status');
 }
 
 export async function cancelAppointmentHandler(
-  deps: TeamActionDeps,
+  deps: PaymentsActionDeps = {},
   raw: unknown,
 ): Promise<ActionResult<Awaited<ReturnType<typeof transitionAppointment>>>> {
   return runAppointmentTransition(deps, raw, 'cancelled', 'cancel');
+}
+
+// Phase 9 M6 no-show fee prompt actions (Ruling 8): Charge/Waive
+// need appointment:status (same as the marker), own-scoping peeks
+// like every Phase 6 transition handler. Send-link is the
+// requires_action/declined task action: issues a fresh manage token
+// (the payment-link surrogate — no Stripe payment-link creation in
+// the port, M7 deviation) and audits the send.
+const chargeNoShowFeeInput = z.object({
+  appointmentId: phase6Uuid,
+});
+
+export async function chargeNoShowFeeHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof ensureNoShowFeeCharge>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:status:all', 'appointment:status:own');
+    const parsed = chargeNoShowFeeInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:status:all',
+            'appointment:status:own',
+          );
+          return ensureNoShowFeeCharge(tenantCtx, parsed.data.appointmentId);
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+export async function waiveNoShowFeeHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof waiveNoShowFee>>>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:status:all', 'appointment:status:own');
+    const parsed = chargeNoShowFeeInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:status:all',
+            'appointment:status:own',
+          );
+          return waiveNoShowFee(tenantCtx, parsed.data.appointmentId);
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
+}
+
+export async function sendFeePaymentLinkHandler(
+  deps: PaymentsActionDeps = {},
+  raw: unknown,
+): Promise<ActionResult<{ token: string; expiresAt: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'appointment:status:all', 'appointment:status:own');
+    const parsed = chargeNoShowFeeInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(
+        tenantInput(ctx),
+        async (tenantCtx) => {
+          await assertAppointmentOwnOrAll(
+            deps,
+            ctx,
+            tenantCtx,
+            parsed.data.appointmentId,
+            'appointment:status:all',
+            'appointment:status:own',
+          );
+          const issued = await issueManageToken(
+            tenantCtx,
+            parsed.data.appointmentId,
+          );
+          const latest = await loadLatestFeePayment(
+            tenantCtx,
+            parsed.data.appointmentId,
+          );
+          await tenantCtx.db.execute(sql`
+            insert into public.audit_log (
+              tenant_id, actor_member_id, actor_user_id,
+              action, entity_type, entity_id, metadata
+            )
+            values (
+              ${tenantCtx.tenantId}, ${tenantCtx.memberId ?? null},
+              ${tenantCtx.userId ?? null},
+              'appointment.fee_payment_link_sent', 'appointment',
+              ${parsed.data.appointmentId},
+              ${JSON.stringify({ paymentId: latest?.paymentId ?? null })}::jsonb
+            )
+          `);
+          return issued;
+        },
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      const failure = phase6Failure(error);
+      if (failure) return failure;
+      throw error;
+    }
+  });
 }
 
 const getAppointmentTransitionsInput = z.object({
@@ -3774,6 +3986,17 @@ export interface AppointmentDrawerData {
   // Additive (Phase 7 F4): the tenant's public slug, for building the
   // /b/{slug}/manage/{token}/form resend link in the drawer.
   slug: string;
+  // Additive (Phase 9 M6): derived no-show fee prompt (Charge/Waive
+  // banner) and the latest fee payment state (failed / payment-link
+  // banners), both read-only derivations in fees.ts.
+  feePrompt: { amountMinor: number | null; outcomeKind: string } | null;
+  feePaymentState: {
+    paymentId: string;
+    kind: string;
+    status: string;
+    amountMinor: number;
+    requiresPaymentLink: boolean;
+  } | null;
 }
 
 export async function loadAppointmentDrawerData(
@@ -3918,6 +4141,12 @@ export async function loadAppointmentDrawerData(
       cursor = hopRow.rescheduled_from_id;
     }
 
+    const feePromptResult = await recordNoShowFeePrompt(
+      tenantCtx,
+      appointmentId,
+    );
+    const latestFee = await loadLatestFeePayment(tenantCtx, appointmentId);
+
     return {
       appointment: {
         id: row.id,
@@ -3955,6 +4184,21 @@ export async function loadAppointmentDrawerData(
       attendees,
       chain: chainReversed.reverse(),
       slug: row.tenant_slug,
+      feePrompt: feePromptResult.prompt
+        ? {
+            amountMinor: feePromptResult.amountMinor,
+            outcomeKind: feePromptResult.outcomeKind,
+          }
+        : null,
+      feePaymentState: latestFee
+        ? {
+            paymentId: latestFee.paymentId,
+            kind: latestFee.kind,
+            status: latestFee.status,
+            amountMinor: latestFee.amountMinor,
+            requiresPaymentLink: latestFee.requiresPaymentLink,
+          }
+        : null,
     };
   });
 }

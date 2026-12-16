@@ -971,6 +971,7 @@ function buildVars(
   client: ClientMini | null,
   tenant: TenantNotificationSettings,
   manageToken: string | null,
+  amountDueMinor: number | null = null,
 ): Record<string, string> {
   let date = '';
   let time = '';
@@ -995,7 +996,14 @@ function buildVars(
     'business.address': bundle?.businessAddress ?? '',
     manage_url: manageToken ? buildManageUrl(tenant.slug, manageToken) : '',
     policy_text: bundle?.policyText ?? '',
-    amount_due: bundle ? formatMoney(totalMinor, tenant.currency) : '',
+    // Phase 9 M6: fee deliveries carry their fee amount on the job
+    // payload; when present it is the amount due, not the visit price.
+    amount_due:
+      amountDueMinor !== null
+        ? formatMoney(amountDueMinor, tenant.currency)
+        : bundle
+          ? formatMoney(totalMinor, tenant.currency)
+          : '',
   };
 }
 
@@ -1126,7 +1134,12 @@ export async function sendDelivery(
     }
   }
 
-  const vars = buildVars(bundle, client, tenant, manageToken);
+  const amountDueMinor =
+    typeof jobPayload.amountDueMinor === 'number' &&
+    Number.isInteger(jobPayload.amountDueMinor)
+      ? jobPayload.amountDueMinor
+      : null;
+  const vars = buildVars(bundle, client, tenant, manageToken, amountDueMinor);
 
   if (delivery.channel === 'email') {
     const rendered = renderTemplate(

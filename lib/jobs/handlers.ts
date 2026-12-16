@@ -10,14 +10,18 @@ import {
   handleSyncPush,
   handleSyncWatchRenew,
 } from '@/lib/domain/sync/service';
+import { chargeFeeById } from '@/lib/domain/payments/fees';
+import type { StripePort } from '@/lib/domain/payments/port';
+import { createStripePort } from '@/lib/integrations/stripe';
 import { emitOutbox } from './enqueue';
 import type { JobHandler, JobKind } from './types';
 
 // Registered handlers (07-jobs-and-notifications §4). notify.send /
 // notify.schedule_appointment landed in P4 (domain/notifications);
 // sync.pull / sync.watch_renew / sync.push landed in P5
-// (domain/sync/service). reports.refresh / payments.* register in
-// later phases against the same runner.
+// (domain/sync/service); payments.charge_fee landed in Phase 9 M6
+// (domain/payments/fees). reports.refresh registers in a later
+// phase against the same runner.
 
 const HOLD_EXPIRE_BATCH_LIMIT = 100;
 const EXPIRE_PENDING_BATCH_LIMIT = 100;
@@ -162,6 +166,38 @@ export const appointmentAutoCompleteHandler: JobHandler = async (ctx) => {
   }
 };
 
+function chargeFeePayloadText(
+  payload: Record<string, unknown>,
+  key: string,
+): string | null {
+  const value = payload[key];
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+// payments.charge_fee (Phase 9 M6): off-session fee charge on the
+// runner transaction. The Stripe port is injectable (default: env
+// factory) so tests drive the fake through the same handler shape
+// the runner registers. ProviderUnavailableError propagates — the
+// runner retries within the money-kind cap (3, backoff.ts) and the
+// PI idempotency key keeps retries to one intent.
+export function createPaymentsChargeFeeHandler(
+  stripe: StripePort,
+): JobHandler {
+  return async (ctx) => {
+    if (!ctx.tenantId) {
+      return;
+    }
+    const paymentId = chargeFeePayloadText(ctx.payload, 'paymentId');
+    if (!paymentId) {
+      throw new Error('payments.charge_fee payload missing paymentId');
+    }
+    await chargeFeeById({ tenantId: ctx.tenantId, db: ctx.db }, paymentId, stripe);
+  };
+}
+
+export const paymentsChargeFeeHandler: JobHandler =
+  createPaymentsChargeFeeHandler(createStripePort());
+
 export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'hold.expire': holdExpireHandler,
   'appointment.expire_pending': appointmentExpirePendingHandler,
@@ -171,4 +207,5 @@ export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'sync.pull': handleSyncPull,
   'sync.watch_renew': handleSyncWatchRenew,
   'sync.push': handleSyncPush,
+  'payments.charge_fee': paymentsChargeFeeHandler,
 };

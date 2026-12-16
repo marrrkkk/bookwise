@@ -22,6 +22,8 @@ function fakeId(prefix: string, seq: number): string {
 // 'requires_payment_method' (the shape a declined confirmation leaves);
 // markIntentSucceeded flips it. Off-session / saved-method intents
 // auto-succeed like a confirm:true call against a good card.
+// Phase 9 M6 sentinel: paymentMethodId 'pm_card_requires_action'
+// comes back 'requires_action' (off-session SCA needing the client).
 
 export type FakeStripeMethod =
   | 'createExpressAccount'
@@ -51,6 +53,7 @@ interface StoredSetup extends SetupIntentResult {
 }
 
 const DECLINED_PAYMENT_METHOD = 'pm_card_declined';
+const REQUIRES_ACTION_PAYMENT_METHOD = 'pm_card_requires_action';
 
 export class FakeStripePort implements StripePort {
   readonly calls: FakeStripeCall[] = [];
@@ -235,10 +238,19 @@ export class FakeStripePort implements StripePort {
     this.intentSeq += 1;
     const id = fakeId('pi', this.intentSeq);
     const declined = input.paymentMethodId === DECLINED_PAYMENT_METHOD;
-    const confirmed = Boolean(input.paymentMethodId) && !declined;
+    const requiresAction =
+      input.paymentMethodId === REQUIRES_ACTION_PAYMENT_METHOD;
+    const confirmed =
+      Boolean(input.paymentMethodId) && !declined && !requiresAction;
     const stored: StoredIntent = {
       id,
-      status: confirmed ? 'succeeded' : 'requires_payment_method',
+      status: declined
+        ? 'requires_payment_method'
+        : requiresAction
+          ? 'requires_action'
+          : confirmed
+            ? 'succeeded'
+            : 'requires_payment_method',
       clientSecret: `${id}_secret_fake`,
       amountMinor: input.amountMinor,
       currency: input.currency,

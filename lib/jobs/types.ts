@@ -1,9 +1,9 @@
 import type { Tx } from '@/lib/domain/tenancy/context';
 
-// Phase 8 job catalogue subset (07-jobs-and-notifications §4). Kinds are
-// text in the jobs table, so later phases register new handlers against
-// this runner without schema changes (payments.* lands Phase 9,
-// waitlist.*/reports.refresh Phase 10-12).
+// Phase 8 job catalogue (07-jobs-and-notifications §4) + Phase 9
+// payments.charge_fee. Kinds are text in the jobs table, so later
+// phases register new handlers against this runner without schema
+// changes (waitlist.*/reports.refresh Phase 10-12).
 export const JOB_KINDS = [
   'hold.expire',
   'appointment.expire_pending',
@@ -13,6 +13,7 @@ export const JOB_KINDS = [
   'sync.pull',
   'sync.watch_renew',
   'sync.push',
+  'payments.charge_fee',
 ] as const;
 
 export type JobKind = (typeof JOB_KINDS)[number];
@@ -49,4 +50,8 @@ export interface SyncPullPayload {
 export interface SyncPushPayload {
   appointmentId?: string;
   connectionId?: string;
+}
+
+export interface ChargeFeePayload {
+  paymentId?: string;
 }
