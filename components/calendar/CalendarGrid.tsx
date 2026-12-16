@@ -449,7 +449,10 @@ export function CalendarGrid(props: CalendarGridProps) {
       className="relative flex-1 overflow-auto"
     >
       <div role="row" className="flex min-w-full border-b border-border-subtle">
-        <div role="presentation" className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface" />
+        <div
+          role="presentation"
+          className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface"
+        />
         {columns.map((column) => (
           <div
             key={column.id}
@@ -460,8 +463,15 @@ export function CalendarGrid(props: CalendarGridProps) {
           </div>
         ))}
       </div>
-      <div role="row" className="relative flex min-w-full" style={{ height: totalHeight }}>
-        <div role="rowheader" className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface">
+      <div
+        role="row"
+        className="relative flex min-w-full"
+        style={{ height: totalHeight }}
+      >
+        <div
+          role="rowheader"
+          className="sticky left-0 z-20 w-14 shrink-0 border-r border-border-subtle bg-bg-surface"
+        >
           {hours.map((hour) => (
             <div
               key={hour}
