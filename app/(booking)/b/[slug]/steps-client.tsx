@@ -331,6 +331,7 @@ export function StepsClient({
   const holdKeyRef = useRef<string | null>(null);
   const idempotencyRef = useRef<string | null>(null);
   const submittingRef = useRef(false);
+  const dateChosenRef = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstStepRender = useRef(true);
 
@@ -519,7 +520,10 @@ export function StepsClient({
       const currentHas = fetched.some(
         (day) => day.date === current.date && day.candidates.length > 0,
       );
-      if (!currentHas) {
+      // Auto-pick only until the user chooses a date: closed days are
+      // dropped from fetched days, so an explicit closed-date pick
+      // (empty state + next-available) must not be reset away.
+      if (!currentHas && !dateChosenRef.current) {
         const first = fetched.find((day) => day.candidates.length > 0);
         update({ date: first?.date ?? today });
       }
@@ -649,6 +653,7 @@ export function StepsClient({
 
   // --- Selection handlers ----------------------------------------------
   function selectService(serviceId: string): void {
+    dateChosenRef.current = false;
     const members = data.staffByService[serviceId] ?? [];
     const keepStaff = members.some(
       (member) => member.staffProfileId === flowRef.current.staffId,
@@ -674,10 +679,12 @@ export function StepsClient({
   }
 
   function selectStaff(staffId: string): void {
+    dateChosenRef.current = false;
     update({ staffId, slotStartAt: null, classSessionId: null, step: 3 }, true);
   }
 
   function selectDate(date: string): void {
+    dateChosenRef.current = true;
     const slotOnDate =
       flow.slotStartAt &&
       zoned(flow.slotStartAt, timeZone).toPlainDate().toString() === date;
