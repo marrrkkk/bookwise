@@ -108,7 +108,7 @@ async function withFreshToken(
   const expiresSoon =
     row.token_expires_at_iso === null ||
     Temporal.Instant.from(row.token_expires_at_iso).epochNanoseconds <=
-      nowNs + 60_000_000_000;
+      nowNs + 60_000_000_000n;
   if (accessToken === '' || expiresSoon) {
     if (!refreshToken) {
       throw new TokenRefreshFailedError('no calendar refresh token');
