@@ -304,9 +304,10 @@ async function persistVisitTotals(
 async function recomputeAndPersist(
   ctx: TenantContext,
   visit: VisitRow,
+  snapshotOverride?: VisitSnapshot,
 ): Promise<ComputedVisit> {
   const lines = await loadLineRows(ctx, visit.id);
-  const snapshot = parseSnapshot(visit.note);
+  const snapshot = snapshotOverride ?? parseSnapshot(visit.note);
   const computed = computeForLines(lines, snapshot, await loadTaxContext(ctx));
   if (computed.totals.totalMinor < 0) {
     throw new BookingError('VALIDATION', 'The deposit applied exceeds the visit total.');
@@ -751,7 +752,7 @@ export async function setVisitDiscount(
     };
   }
 
-  const computed = await recomputeAndPersist(ctx, visit);
+  const computed = await recomputeAndPersist(ctx, visit, snapshot);
   return { discountMinor: computed.totals.discountMinor };
 }
 

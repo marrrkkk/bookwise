@@ -205,7 +205,6 @@ export function CheckoutClient({
       }
     }
     // mountCard is stable enough for this mount-on-appear effect.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenders, editable, preview.totalMinor]);
 
   function updateTender(id: string, patch: Partial<Tender>) {
