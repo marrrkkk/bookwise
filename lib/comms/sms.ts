@@ -39,7 +39,7 @@ export class StubSmsProvider implements SmsPort {
   constructor(private readonly handler?: StubSmsHandler) {}
 
   async send(input: SmsSendInput): Promise<SmsSendResult> {
-    let result: SmsSendResult | void;
+    let result: SmsSendResult | void = undefined;
     if (this.handler) {
       result = await this.handler(input);
     }

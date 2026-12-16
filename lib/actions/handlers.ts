@@ -4874,7 +4874,7 @@ export async function sendTestNotificationHandler(
   deps: NotificationActionDeps,
   raw: unknown,
 ): Promise<ActionResult<SendTestNotificationResult>> {
-  return runAction(async () => {
+  return runAction<SendTestNotificationResult>(async () => {
     const ctx = await (deps.resolveContext ?? defaultResolveContext)();
     requireCapability(ctx, 'settings:write');
     const parsed = notificationsEmptyInput.safeParse(raw ?? {});

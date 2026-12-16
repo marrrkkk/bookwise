@@ -159,7 +159,10 @@ async function dbNow(): Promise<string> {
 }
 
 function offsetHours(iso: string, hours: number): string {
-  return Temporal.Instant.from(iso).add({ hours }).toString();
+  // Instant.add rejects fractional units: go through minutes.
+  return Temporal.Instant.from(iso)
+    .add({ minutes: Math.round(hours * 60) })
+    .toString();
 }
 
 async function insertAppointment(
