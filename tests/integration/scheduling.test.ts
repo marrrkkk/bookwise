@@ -768,6 +768,9 @@ describe('parallel race leg: exclusion constraint decides', () => {
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
     const reason = (rejected[0] as PromiseRejectedResult).reason;
-    expect(pgErrorCode(reason)).toBe('23P01');
+    // Loser is refused by the exclusion constraint (23P01) or, when the
+    // two inserts deadlock on GiST checks, by deadlock detection
+    // (40P01) — both prove exactly-one-wins; handler maps both.
+    expect(['23P01', '40P01']).toContain(pgErrorCode(reason));
   }, 30000);
 });

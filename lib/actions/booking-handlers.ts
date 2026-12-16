@@ -232,8 +232,9 @@ function bookingErrorFailure<T>(error: BookingError): BookingActionResult<T> {
 }
 
 // A lost slot arrives as SlotUnavailableError (assert/resolution), a
-// BookingError SLOT_TAKEN, or the raw exclusion backstop 23P01 from
-// the insert race — all three mean the same thing to the customer.
+// BookingError SLOT_TAKEN, the raw exclusion backstop 23P01 from the
+// insert race, or 40P01 when two racing inserts deadlock on the
+// occupancy GiST checks — all four mean the same thing to the customer.
 function isSlotTaken(error: unknown): boolean {
   if (error instanceof SlotUnavailableError) {
     return true;
@@ -241,7 +242,8 @@ function isSlotTaken(error: unknown): boolean {
   if (error instanceof BookingError && error.code === 'SLOT_TAKEN') {
     return true;
   }
-  return pgSqlState(error) === '23P01';
+  const code = pgSqlState(error);
+  return code === '23P01' || code === '40P01';
 }
 
 interface AlternativesInput {
