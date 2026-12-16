@@ -14,6 +14,7 @@ import {
   type BookingErrorCode,
 } from '@/lib/domain/booking/errors';
 import type { CancellationOutcome } from '@/lib/domain/policies/evaluate';
+import { emitFunnelEvent } from '@/lib/domain/reporting/funnel';
 import { getFormWithFields } from '@/lib/domain/forms/forms';
 import {
   getAppointmentSubmission,
@@ -1477,10 +1478,10 @@ export async function loadPublicBookingData(
     }
     // Funnel (Phase 10): page_viewed on the server render; swallowed —
     // analytics never breaks the booking page.
-    await emitFunnelEvent(
-      ctx,
-      { kind: 'page_viewed', sessionKey: `page:${randomUUID()}` },
-    ).catch(() => undefined);
+    await emitFunnelEvent(ctx, {
+      kind: 'page_viewed',
+      sessionKey: `page:${randomUUID()}`,
+    }).catch(() => undefined);
 
     const policyRows = (await ctx.db.execute(sql`
       select free_cancellation_hours
