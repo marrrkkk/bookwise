@@ -11,6 +11,11 @@ import {
   handleSyncWatchRenew,
 } from '@/lib/domain/sync/service';
 import { chargeFeeById } from '@/lib/domain/payments/fees';
+import {
+  reconcilePayments,
+  sweepOrphanPayments,
+  syncPayouts,
+} from '@/lib/domain/payments/ops';
 import type { StripePort } from '@/lib/domain/payments/port';
 import { createStripePort } from '@/lib/integrations/stripe';
 import { emitOutbox } from './enqueue';
@@ -20,8 +25,10 @@ import type { JobHandler, JobKind } from './types';
 // notify.schedule_appointment landed in P4 (domain/notifications);
 // sync.pull / sync.watch_renew / sync.push landed in P5
 // (domain/sync/service); payments.charge_fee landed in Phase 9 M6
-// (domain/payments/fees). reports.refresh registers in a later
-// phase against the same runner.
+// (domain/payments/fees); payments.orphans / payouts.sync /
+// payments.reconcile landed in M7 (domain/payments/ops).
+// reports.refresh registers in a later phase against the same
+// runner.
 
 const HOLD_EXPIRE_BATCH_LIMIT = 100;
 const EXPIRE_PENDING_BATCH_LIMIT = 100;
@@ -198,6 +205,44 @@ export function createPaymentsChargeFeeHandler(
 export const paymentsChargeFeeHandler: JobHandler =
   createPaymentsChargeFeeHandler(createStripePort());
 
+// payments.orphans (hourly, cron route sweep) / payouts.sync +
+// payments.reconcile (daily). Global sweeps: ctx.tenantId is null
+// and the domain fns pin tenants from the rows they touch. The
+// daily kinds have no cron-route enqueue yet (the route enqueues
+// SWEEP_KINDS only) — whoever schedules them enqueues one row per
+// day; the runner claims them once registered here. Same injectable
+// port shape as charge_fee so tests drive the fake.
+export function createPaymentsOrphansHandler(
+  stripe: StripePort,
+): JobHandler {
+  return async (ctx) => {
+    await sweepOrphanPayments(ctx.db, stripe);
+  };
+}
+
+export function createPayoutsSyncHandler(stripe: StripePort): JobHandler {
+  return async (ctx) => {
+    await syncPayouts(ctx.db, stripe);
+  };
+}
+
+export function createPaymentsReconcileHandler(
+  stripe: StripePort,
+): JobHandler {
+  return async (ctx) => {
+    await reconcilePayments(ctx.db, stripe);
+  };
+}
+
+export const paymentsOrphansHandler: JobHandler =
+  createPaymentsOrphansHandler(createStripePort());
+
+export const payoutsSyncHandler: JobHandler =
+  createPayoutsSyncHandler(createStripePort());
+
+export const paymentsReconcileHandler: JobHandler =
+  createPaymentsReconcileHandler(createStripePort());
+
 export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'hold.expire': holdExpireHandler,
   'appointment.expire_pending': appointmentExpirePendingHandler,
@@ -208,4 +253,7 @@ export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'sync.watch_renew': handleSyncWatchRenew,
   'sync.push': handleSyncPush,
   'payments.charge_fee': paymentsChargeFeeHandler,
+  'payments.orphans': paymentsOrphansHandler,
+  'payouts.sync': payoutsSyncHandler,
+  'payments.reconcile': paymentsReconcileHandler,
 };

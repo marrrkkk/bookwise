@@ -2,6 +2,8 @@ import Stripe from 'stripe';
 import {
   ProviderUnavailableError,
   type PaymentIntentResult,
+  type PayoutSummary,
+  type RecentPaymentIntent,
   type SetupIntentResult,
   type StripeAccountState,
   type StripePort,
@@ -270,5 +272,121 @@ export class RealStripePort implements StripePort {
       brand: card.brand,
       last4: card.last4,
     };
+  }
+
+  private static epochSeconds(sinceISO: string): number {
+    const ms = Date.parse(sinceISO);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+  }
+
+  // Platform-account recent intents (limit 100, created >= since).
+  // Connected-account intents are not visible on the platform list;
+  // accountId is therefore null here (see port.ts note) — the fake
+  // carries seeded account ids for tests. Swap to per-account lists
+  // ({ stripeAccount }) when the sweep grows a tenant loop.
+  async listRecentPaymentIntents(
+    sinceISO: string,
+  ): Promise<RecentPaymentIntent[]> {
+    const list = await this.call((stripe) =>
+      stripe.paymentIntents.list({
+        limit: 100,
+        created: { gte: RealStripePort.epochSeconds(sinceISO) },
+      }),
+    );
+    return list.data.map((intent) => ({
+      id: intent.id,
+      status: intent.status,
+      amountMinor: intent.amount,
+      currency: intent.currency.toUpperCase(),
+      customerId: expandedId(intent.customer),
+      paymentMethodId: expandedId(intent.payment_method),
+      accountId: null,
+      metadata: Object.fromEntries(
+        Object.entries(intent.metadata ?? {}).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+      ),
+      createdAtISO:
+        typeof intent.created === 'number'
+          ? new Date(intent.created * 1000).toISOString()
+          : null,
+    }));
+  }
+
+  async listRecentPayouts(
+    accountId: string,
+    sinceISO: string,
+  ): Promise<PayoutSummary[]> {
+    const list = await this.call((stripe) =>
+      stripe.payouts.list(
+        {
+          limit: 100,
+          created: { gte: RealStripePort.epochSeconds(sinceISO) },
+        },
+        { stripeAccount: accountId },
+      ),
+    );
+    return list.data.map((payout) => ({
+      payoutId: payout.id,
+      amountMinor: payout.amount,
+      currency: payout.currency.toUpperCase(),
+      status: payout.status,
+      createdAtISO:
+        typeof payout.created === 'number'
+          ? new Date(payout.created * 1000).toISOString()
+          : null,
+    }));
+  }
+
+  // GET /v1/payouts/{id}/balance_transactions via raw fetch: avoids
+  // depending on SDK surface for this one read. Single page (limit
+  // 100) — shortcut: paginate when a payout can exceed one page.
+  // Extracts PaymentIntent ids from `payment_intent`, falling back to
+  // a `source` that is itself a pi_ id.
+  async listPayoutTransactions(
+    payoutId: string,
+    accountId?: string,
+  ): Promise<string[]> {
+    const secretKey = this.getSecretKey()?.trim();
+    if (!secretKey) {
+      throw new ProviderUnavailableError('Stripe is not configured');
+    }
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${secretKey}`,
+    };
+    if (accountId) {
+      headers['Stripe-Account'] = accountId;
+    }
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.stripe.com/v1/payouts/${encodeURIComponent(payoutId)}/balance_transactions?limit=100`,
+        { headers },
+      );
+    } catch (error) {
+      throw new ProviderUnavailableError(errorMessage(error));
+    }
+    if (!response.ok) {
+      throw new ProviderUnavailableError(
+        `Stripe payout transactions failed (${response.status})`,
+      );
+    }
+    const body = asRecord(await response.json().catch(() => null));
+    const data = Array.isArray(body.data) ? body.data : [];
+    const intentIds: string[] = [];
+    for (const entry of data) {
+      const txn = asRecord(entry);
+      const direct =
+        typeof txn.payment_intent === 'string' ? txn.payment_intent : null;
+      const source =
+        typeof txn.source === 'string' && txn.source.startsWith('pi_')
+          ? txn.source
+          : null;
+      const intentId = direct ?? source;
+      if (intentId) {
+        intentIds.push(intentId);
+      }
+    }
+    return intentIds;
   }
 }

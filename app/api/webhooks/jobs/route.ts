@@ -13,8 +13,8 @@ import { JOB_KINDS, type JobKind } from '@/lib/jobs/types';
 // with `Authorization: Bearer ${CRON_SECRET}` enqueues the sweep
 // jobs whose handlers are registered (hold.expire every minute,
 // appointment.expire_pending every 5, appointment.auto_complete
-// every 15 — dedupe keys carry the matching minute bucket, so a
-// double-fired cron enqueues once). notify.*/sync.* are per-event
+// every 15, payments.orphans every 60 — dedupe keys carry the
+// matching minute bucket, so a double-fired cron enqueues once). notify.*/sync.* are per-event
 // or per-connection jobs, not cron sweeps: asking for one whose
 // handler is not registered yet (sync.* in P3) is a silent no-op
 // 202, never an error. This route only enqueues; runDueJobs is the
@@ -31,6 +31,10 @@ const SWEEP_KINDS: JobKind[] = [
   'hold.expire',
   'appointment.expire_pending',
   'appointment.auto_complete',
+  // Phase 9 M7: hourly orphan sweep (arch 06 §8). payouts.sync /
+  // payments.reconcile are daily and stay out of this sweep list
+  // until a daily scheduler enqueues them.
+  'payments.orphans',
 ];
 
 function bucketMinutesFor(kind: JobKind): number {
@@ -39,6 +43,9 @@ function bucketMinutesFor(kind: JobKind): number {
   }
   if (kind === 'appointment.expire_pending') {
     return 5;
+  }
+  if (kind === 'payments.orphans') {
+    return 60;
   }
   return 15;
 }

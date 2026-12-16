@@ -34,6 +34,33 @@ export interface SetupIntentResult {
   expYear: number | null;
 }
 
+// Recent-intent / payout reads for the M7 ops sweeps (orphans,
+// payouts.sync, reconcile). Normalized the same way: no SDK types.
+// `accountId` is the connected account the intent belongs to when
+// known (fake-seeded intents carry it; the platform-list real impl
+// cannot attribute connected-account intents and returns null —
+// documented Phase 9 limitation, tenant resolution then rides
+// metadata.tenant_id cross-checked against DB rows).
+export interface RecentPaymentIntent {
+  id: string;
+  status: string;
+  amountMinor: number;
+  currency: string;
+  customerId: string | null;
+  paymentMethodId: string | null;
+  accountId: string | null;
+  metadata: Record<string, string>;
+  createdAtISO: string | null;
+}
+
+export interface PayoutSummary {
+  payoutId: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  createdAtISO: string | null;
+}
+
 export interface StripePort {
   createExpressAccount(input: {
     tenantId: string;
@@ -77,6 +104,19 @@ export interface StripePort {
       last4: string | null;
     }
   >;
+  // M7 sweeps. `sinceISO` bounds the window server-side where the
+  // provider supports it. listPayoutTransactions returns the
+  // PaymentIntent ids inside one payout (the attach key for
+  // payouts.sync); empty when the payout carries none we can map.
+  listRecentPaymentIntents(sinceISO: string): Promise<RecentPaymentIntent[]>;
+  listRecentPayouts(
+    accountId: string,
+    sinceISO: string,
+  ): Promise<PayoutSummary[]>;
+  listPayoutTransactions(
+    payoutId: string,
+    accountId?: string,
+  ): Promise<string[]>;
 }
 
 // Provider unreachable or unconfigured (missing secret key, Stripe 5xx,

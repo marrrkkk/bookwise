@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
   ProviderUnavailableError,
   type PaymentIntentResult,
+  type PayoutSummary,
+  type RecentPaymentIntent,
   type SetupIntentResult,
   type StripeAccountState,
   type StripePort,
@@ -33,7 +35,10 @@ export type FakeStripeMethod =
   | 'createPaymentIntent'
   | 'createSetupIntent'
   | 'createRefund'
-  | 'retrievePaymentIntent';
+  | 'retrievePaymentIntent'
+  | 'listRecentPaymentIntents'
+  | 'listRecentPayouts'
+  | 'listPayoutTransactions';
 
 export interface FakeStripeCall {
   method: FakeStripeMethod;
@@ -46,6 +51,13 @@ interface StoredIntent extends PaymentIntentResult {
   last4: string | null;
   customerId: string | null;
   metadata: Record<string, string>;
+  accountId: string | null;
+  createdAtISO: string;
+}
+
+interface StoredPayout extends PayoutSummary {
+  accountId: string | null;
+  paymentIntentIds: string[];
 }
 
 interface StoredSetup extends SetupIntentResult {
@@ -63,6 +75,7 @@ export class FakeStripePort implements StripePort {
     { tenantId: string; clientId: string; customerId: string }
   >();
   private readonly intents = new Map<string, StoredIntent>();
+  private readonly payouts = new Map<string, StoredPayout>();
   private readonly setups = new Map<string, StoredSetup>();
   private readonly refunds = new Map<string, { status: string }>();
   private readonly failures = new Map<FakeStripeMethod, number>();
@@ -107,6 +120,58 @@ export class FakeStripePort implements StripePort {
       throw new Error(`fake Stripe: unknown account ${accountId}`);
     }
     this.accounts.set(accountId, { ...current, ...partial });
+  }
+
+  // Seed a succeeded intent directly (M7 orphan/payout sweeps read
+  // the recent-intent list, so tests need intents with NO payments
+  // row — the orphan shape — without a booking flow around them).
+  seedSucceededIntent(input: {
+    amountMinor: number;
+    currency?: string;
+    metadata?: Record<string, string>;
+    accountId?: string | null;
+    customerId?: string | null;
+    createdAtISO?: string;
+  }): string {
+    this.intentSeq += 1;
+    const id = fakeId('pi', this.intentSeq);
+    this.intents.set(id, {
+      id,
+      status: 'succeeded',
+      clientSecret: `${id}_secret_fake`,
+      amountMinor: input.amountMinor,
+      currency: input.currency ?? 'USD',
+      paymentMethodId: 'pm_card_fake',
+      brand: 'visa',
+      last4: '4242',
+      customerId: input.customerId ?? null,
+      metadata: input.metadata ?? {},
+      accountId: input.accountId ?? null,
+      createdAtISO: input.createdAtISO ?? new Date().toISOString(),
+    });
+    return id;
+  }
+
+  // Seed one payout + the intent ids it contains (M7 payouts.sync /
+  // money-15). accountId null matches any listRecentPayouts account.
+  seedPayout(input: {
+    payoutId: string;
+    amountMinor: number;
+    currency?: string;
+    status?: string;
+    accountId?: string | null;
+    paymentIntentIds?: string[];
+    createdAtISO?: string;
+  }): void {
+    this.payouts.set(input.payoutId, {
+      payoutId: input.payoutId,
+      amountMinor: input.amountMinor,
+      currency: input.currency ?? 'USD',
+      status: input.status ?? 'paid',
+      createdAtISO: input.createdAtISO ?? new Date().toISOString(),
+      accountId: input.accountId ?? null,
+      paymentIntentIds: [...(input.paymentIntentIds ?? [])],
+    });
   }
 
   markIntentSucceeded(id: string): void {
@@ -259,6 +324,8 @@ export class FakeStripePort implements StripePort {
       last4: confirmed ? '4242' : null,
       customerId: input.customerId ?? null,
       metadata: input.metadata,
+      accountId: null,
+      createdAtISO: new Date().toISOString(),
     };
     this.intents.set(id, stored);
     if (input.idempotencyKey) {
@@ -342,5 +409,62 @@ export class FakeStripePort implements StripePort {
       brand: intent.brand,
       last4: intent.last4,
     };
+  }
+
+  // M7 sweeps read every stored intent (any status, like the real
+  // list) created at/after `sinceISO`; the sweep filters succeeded.
+  async listRecentPaymentIntents(
+    sinceISO: string,
+  ): Promise<RecentPaymentIntent[]> {
+    this.log('listRecentPaymentIntents', { sinceISO });
+    const sinceMs = Date.parse(sinceISO);
+    return [...this.intents.values()]
+      .filter(
+        (intent) =>
+          !Number.isFinite(sinceMs) ||
+          Date.parse(intent.createdAtISO) >= sinceMs,
+      )
+      .map((intent) => ({
+        id: intent.id,
+        status: intent.status,
+        amountMinor: intent.amountMinor,
+        currency: intent.currency,
+        customerId: intent.customerId,
+        paymentMethodId: intent.paymentMethodId,
+        accountId: intent.accountId,
+        metadata: { ...intent.metadata },
+        createdAtISO: intent.createdAtISO,
+      }));
+  }
+
+  async listRecentPayouts(
+    accountId: string,
+    sinceISO: string,
+  ): Promise<PayoutSummary[]> {
+    this.log('listRecentPayouts', { accountId, sinceISO });
+    const sinceMs = Date.parse(sinceISO);
+    return [...this.payouts.values()]
+      .filter(
+        (payout) =>
+          (payout.accountId === null || payout.accountId === accountId) &&
+          (!Number.isFinite(sinceMs) ||
+            payout.createdAtISO === null ||
+            Date.parse(payout.createdAtISO) >= sinceMs),
+      )
+      .map(({ payoutId, amountMinor, currency, status, createdAtISO }) => ({
+        payoutId,
+        amountMinor,
+        currency,
+        status,
+        createdAtISO,
+      }));
+  }
+
+  async listPayoutTransactions(
+    payoutId: string,
+    accountId?: string,
+  ): Promise<string[]> {
+    this.log('listPayoutTransactions', { payoutId, accountId });
+    return [...(this.payouts.get(payoutId)?.paymentIntentIds ?? [])];
   }
 }

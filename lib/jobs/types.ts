@@ -1,9 +1,10 @@
 import type { Tx } from '@/lib/domain/tenancy/context';
 
 // Phase 8 job catalogue (07-jobs-and-notifications §4) + Phase 9
-// payments.charge_fee. Kinds are text in the jobs table, so later
-// phases register new handlers against this runner without schema
-// changes (waitlist.*/reports.refresh Phase 10-12).
+// payments.charge_fee and the M7 ops sweeps (payments.orphans,
+// payouts.sync, payments.reconcile). Kinds are text in the jobs
+// table, so later phases register new handlers against this runner
+// without schema changes (waitlist.*/reports.refresh Phase 10-12).
 export const JOB_KINDS = [
   'hold.expire',
   'appointment.expire_pending',
@@ -14,6 +15,9 @@ export const JOB_KINDS = [
   'sync.watch_renew',
   'sync.push',
   'payments.charge_fee',
+  'payments.orphans',
+  'payouts.sync',
+  'payments.reconcile',
 ] as const;
 
 export type JobKind = (typeof JOB_KINDS)[number];
@@ -54,4 +58,19 @@ export interface SyncPushPayload {
 
 export interface ChargeFeePayload {
   paymentId?: string;
+}
+
+// M7 sweeps are global (tenantId null on the job row): payments.
+// orphans hourly via the cron route, payouts.sync / payments.
+// reconcile daily (enqueue seam: future scheduler — see handlers).
+export interface PaymentsOrphansPayload {
+  sinceHours?: number;
+}
+
+export interface PayoutsSyncPayload {
+  windowDays?: number;
+}
+
+export interface PaymentsReconcilePayload {
+  windowHours?: number;
 }
