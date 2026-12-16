@@ -113,7 +113,6 @@ export function ClientsList({
     const timer = setTimeout(() => replaceUrl(search, sort), 250);
     return () => clearTimeout(timer);
     // replaceUrl reads the current sort prop; search is the trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   function shortDate(iso: string | null): string {

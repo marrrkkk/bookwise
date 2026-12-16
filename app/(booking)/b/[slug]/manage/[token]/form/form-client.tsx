@@ -70,7 +70,6 @@ export function FormClient({
     const first = erroredFields[0] as FormData['fields'][number];
     document.getElementById(`form-field-${first.id}`)?.focus();
     // erroredFields identity follows the errors state.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errors]);
 
   if (submitted) {
