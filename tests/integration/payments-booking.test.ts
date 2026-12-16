@@ -658,6 +658,7 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
       expect(client?.stripe_customer_id).toBe(data.customerId);
 
       stripe.markSetupSucceeded(data.setupIntentId);
+      const paymentMethodId = `pm_card_${randomUUID().slice(0, 8)}`;
       const apply = () =>
         withPrivileged(({ db }) =>
           applySetupSucceeded(
@@ -665,7 +666,7 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
             {
               appointmentId: data.appointmentId,
               customerId: data.customerId,
-              paymentMethodId: 'pm_card_4242',
+              paymentMethodId,
               brand: 'visa',
               last4: '4242',
               expMonth: 12,
@@ -693,7 +694,7 @@ describe('B10 save_card: pending → SetupIntent webhook → confirmed, no charg
           from public.saved_payment_methods where tenant_id = ${world.tenantId}
       `;
       expect(saved).toHaveLength(1);
-      expect(saved[0]?.provider_payment_method_id).toBe('pm_card_4242');
+      expect(saved[0]?.provider_payment_method_id).toBe(paymentMethodId);
       expect(saved[0]?.brand).toBe('visa');
       expect(saved[0]?.last4).toBe('4242');
       expect(saved[0]?.is_default).toBe(true);
