@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict xauqzIvRIp3W7pnfnFPMSQdCvJN85z7GoHIWAMh3dE528plxRynbNOttAXz5wId
+\restrict 6T5QB7cBrrL1fIe7M7VfViFXhlJ7F3xqUNwWk0wSqgtUJGDyNQEjjE5MQeAIGnK
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -1162,6 +1162,22 @@ CREATE TABLE public.availability_rules (
 
 
 --
+-- Name: booking_funnel_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.booking_funnel_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    kind text NOT NULL,
+    appointment_id uuid,
+    service_id uuid,
+    session_key text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT booking_funnel_events_kind_check CHECK ((kind = ANY (ARRAY['page_viewed'::text, 'service_selected'::text, 'staff_selected'::text, 'date_selected'::text, 'slot_selected'::text, 'slot_lost'::text, 'details_started'::text, 'booking_submitted'::text, 'booking_confirmed'::text, 'booking_failed'::text])))
+);
+
+
+--
 -- Name: booking_payment_sessions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1389,6 +1405,56 @@ CREATE TABLE public.clients (
     CONSTRAINT clients_no_show_count_check CHECK ((no_show_count >= 0)),
     CONSTRAINT clients_notes_check CHECK ((length(notes) <= 4000))
 );
+
+
+--
+-- Name: visits; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.visits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    appointment_id uuid,
+    client_id uuid NOT NULL,
+    staff_profile_id uuid,
+    location_id uuid,
+    status public.visit_status DEFAULT 'open'::public.visit_status NOT NULL,
+    subtotal_minor bigint DEFAULT 0 NOT NULL,
+    discount_minor bigint DEFAULT 0 NOT NULL,
+    tax_minor bigint DEFAULT 0 NOT NULL,
+    tip_minor bigint DEFAULT 0 NOT NULL,
+    total_minor bigint DEFAULT 0 NOT NULL,
+    currency character(3) NOT NULL,
+    discount_code_id uuid,
+    note text,
+    finalised_at timestamp with time zone,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT visits_discount_minor_check CHECK ((discount_minor >= 0)),
+    CONSTRAINT visits_subtotal_minor_check CHECK ((subtotal_minor >= 0)),
+    CONSTRAINT visits_tax_minor_check CHECK ((tax_minor >= 0)),
+    CONSTRAINT visits_tip_minor_check CHECK ((tip_minor >= 0)),
+    CONSTRAINT visits_total_minor_check CHECK ((total_minor >= 0))
+);
+
+
+--
+-- Name: client_stats; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.client_stats WITH (security_invoker='true') AS
+ SELECT c.id AS client_id,
+    c.tenant_id,
+    count(a.id) FILTER (WHERE (a.status = 'completed'::public.appointment_status)) AS completed_visits,
+    count(a.id) FILTER (WHERE (a.status = 'no_show'::public.appointment_status)) AS no_shows,
+    max(a.start_at) FILTER (WHERE (a.status = 'completed'::public.appointment_status)) AS last_visit_at,
+    min(a.start_at) AS first_visit_at,
+    COALESCE(sum(v.total_minor) FILTER (WHERE (v.status = 'finalised'::public.visit_status)), (0)::numeric) AS lifetime_minor
+   FROM ((public.clients c
+     LEFT JOIN public.appointments a ON ((a.client_id = c.id)))
+     LEFT JOIN public.visits v ON ((v.appointment_id = a.id)))
+  GROUP BY c.id, c.tenant_id;
 
 
 --
@@ -1638,6 +1704,99 @@ CREATE TABLE public.members (
 
 
 --
+-- Name: tenants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tenants (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    slug public.citext NOT NULL,
+    name text NOT NULL,
+    timezone text NOT NULL,
+    currency character(3) NOT NULL,
+    locale text DEFAULT 'en-US'::text NOT NULL,
+    logo_url text,
+    cover_url text,
+    brand_color text,
+    display_font text DEFAULT 'system'::text NOT NULL,
+    slot_granularity_minutes smallint DEFAULT 15 NOT NULL,
+    min_notice_minutes integer DEFAULT 120 NOT NULL,
+    max_advance_days smallint DEFAULT 120 NOT NULL,
+    hold_minutes smallint DEFAULT 10 NOT NULL,
+    allow_any_staff boolean DEFAULT true NOT NULL,
+    show_unavailable_slots boolean DEFAULT false NOT NULL,
+    allow_guest_booking boolean DEFAULT true NOT NULL,
+    phone text,
+    email public.citext,
+    website text,
+    about text,
+    plan public.tenant_plan DEFAULT 'trial'::public.tenant_plan NOT NULL,
+    trial_ends_at timestamp with time zone,
+    is_discoverable boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    auto_charge_no_show_fee boolean DEFAULT false NOT NULL,
+    require_card boolean DEFAULT false NOT NULL,
+    sms_enabled boolean DEFAULT false NOT NULL,
+    quiet_hours_start time without time zone DEFAULT '21:00:00'::time without time zone NOT NULL,
+    quiet_hours_end time without time zone DEFAULT '08:00:00'::time without time zone NOT NULL,
+    stripe_account_id text,
+    charges_enabled boolean DEFAULT false NOT NULL,
+    payouts_enabled boolean DEFAULT false NOT NULL,
+    stripe_requirements jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT tenants_about_check CHECK ((length(about) <= 2000)),
+    CONSTRAINT tenants_brand_color_check CHECK ((brand_color ~* '^#[0-9a-f]{6}$'::text)),
+    CONSTRAINT tenants_display_font_check CHECK ((display_font = ANY (ARRAY['system'::text, 'editorial'::text, 'geometric'::text]))),
+    CONSTRAINT tenants_hold_minutes_check CHECK (((hold_minutes >= 5) AND (hold_minutes <= 30))),
+    CONSTRAINT tenants_max_advance_days_check CHECK (((max_advance_days >= 1) AND (max_advance_days <= 730))),
+    CONSTRAINT tenants_min_notice_minutes_check CHECK ((min_notice_minutes >= 0)),
+    CONSTRAINT tenants_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 120))),
+    CONSTRAINT tenants_slot_granularity_minutes_check CHECK ((slot_granularity_minutes = ANY (ARRAY[5, 10, 15, 20, 30, 60])))
+);
+
+
+--
+-- Name: mv_occupancy_daily; Type: MATERIALIZED VIEW; Schema: public; Owner: -
+--
+
+CREATE MATERIALIZED VIEW public.mv_occupancy_daily AS
+ SELECT a.tenant_id,
+    a.staff_profile_id,
+    ((a.start_at AT TIME ZONE t.timezone))::date AS on_date,
+    count(*) AS appointments,
+    sum(a.duration_minutes) AS booked_minutes,
+    count(*) FILTER (WHERE (a.status = 'no_show'::public.appointment_status)) AS no_shows,
+    count(*) FILTER (WHERE (a.status = 'cancelled'::public.appointment_status)) AS cancellations
+   FROM (public.appointments a
+     JOIN public.tenants t ON ((t.id = a.tenant_id)))
+  GROUP BY a.tenant_id, a.staff_profile_id, (((a.start_at AT TIME ZONE t.timezone))::date)
+  WITH NO DATA;
+
+
+--
+-- Name: mv_visits_daily; Type: MATERIALIZED VIEW; Schema: public; Owner: -
+--
+
+CREATE MATERIALIZED VIEW public.mv_visits_daily AS
+ SELECT v.tenant_id,
+    v.location_id,
+    v.staff_profile_id,
+    ((v.finalised_at AT TIME ZONE t.timezone))::date AS on_date,
+    count(*) AS visits,
+    sum(v.subtotal_minor) AS subtotal_minor,
+    sum(v.discount_minor) AS discount_minor,
+    sum(v.tax_minor) AS tax_minor,
+    sum(v.tip_minor) AS tip_minor,
+    sum(v.total_minor) AS total_minor,
+    count(DISTINCT v.client_id) AS clients
+   FROM (public.visits v
+     JOIN public.tenants t ON ((t.id = v.tenant_id)))
+  WHERE (v.status = ANY (ARRAY['finalised'::public.visit_status, 'partially_refunded'::public.visit_status, 'refunded'::public.visit_status]))
+  GROUP BY v.tenant_id, v.location_id, v.staff_profile_id, (((v.finalised_at AT TIME ZONE t.timezone))::date)
+  WITH NO DATA;
+
+
+--
 -- Name: notification_deliveries; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1855,6 +2014,17 @@ CREATE TABLE public.refunds (
 
 
 --
+-- Name: reporting_meta; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reporting_meta (
+    tenant_id uuid NOT NULL,
+    mv_name text NOT NULL,
+    refreshed_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: resource_occupancy; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2050,58 +2220,6 @@ CREATE TABLE public.tax_rates (
 
 
 --
--- Name: tenants; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.tenants (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    slug public.citext NOT NULL,
-    name text NOT NULL,
-    timezone text NOT NULL,
-    currency character(3) NOT NULL,
-    locale text DEFAULT 'en-US'::text NOT NULL,
-    logo_url text,
-    cover_url text,
-    brand_color text,
-    display_font text DEFAULT 'system'::text NOT NULL,
-    slot_granularity_minutes smallint DEFAULT 15 NOT NULL,
-    min_notice_minutes integer DEFAULT 120 NOT NULL,
-    max_advance_days smallint DEFAULT 120 NOT NULL,
-    hold_minutes smallint DEFAULT 10 NOT NULL,
-    allow_any_staff boolean DEFAULT true NOT NULL,
-    show_unavailable_slots boolean DEFAULT false NOT NULL,
-    allow_guest_booking boolean DEFAULT true NOT NULL,
-    phone text,
-    email public.citext,
-    website text,
-    about text,
-    plan public.tenant_plan DEFAULT 'trial'::public.tenant_plan NOT NULL,
-    trial_ends_at timestamp with time zone,
-    is_discoverable boolean DEFAULT false NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    auto_charge_no_show_fee boolean DEFAULT false NOT NULL,
-    require_card boolean DEFAULT false NOT NULL,
-    sms_enabled boolean DEFAULT false NOT NULL,
-    quiet_hours_start time without time zone DEFAULT '21:00:00'::time without time zone NOT NULL,
-    quiet_hours_end time without time zone DEFAULT '08:00:00'::time without time zone NOT NULL,
-    stripe_account_id text,
-    charges_enabled boolean DEFAULT false NOT NULL,
-    payouts_enabled boolean DEFAULT false NOT NULL,
-    stripe_requirements jsonb DEFAULT '[]'::jsonb NOT NULL,
-    CONSTRAINT tenants_about_check CHECK ((length(about) <= 2000)),
-    CONSTRAINT tenants_brand_color_check CHECK ((brand_color ~* '^#[0-9a-f]{6}$'::text)),
-    CONSTRAINT tenants_display_font_check CHECK ((display_font = ANY (ARRAY['system'::text, 'editorial'::text, 'geometric'::text]))),
-    CONSTRAINT tenants_hold_minutes_check CHECK (((hold_minutes >= 5) AND (hold_minutes <= 30))),
-    CONSTRAINT tenants_max_advance_days_check CHECK (((max_advance_days >= 1) AND (max_advance_days <= 730))),
-    CONSTRAINT tenants_min_notice_minutes_check CHECK ((min_notice_minutes >= 0)),
-    CONSTRAINT tenants_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 120))),
-    CONSTRAINT tenants_slot_granularity_minutes_check CHECK ((slot_granularity_minutes = ANY (ARRAY[5, 10, 15, 20, 30, 60])))
-);
-
-
---
 -- Name: tenants_public; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -2178,38 +2296,6 @@ CREATE TABLE public.visit_lines (
     CONSTRAINT visit_lines_kind_check CHECK ((kind = ANY (ARRAY['service'::text, 'addon'::text, 'product'::text, 'fee'::text, 'deposit_applied'::text, 'package_credit'::text, 'gift_card'::text, 'discount'::text, 'other'::text]))),
     CONSTRAINT visit_lines_quantity_check CHECK ((quantity > 0)),
     CONSTRAINT visit_lines_unit_price_minor_check CHECK ((unit_price_minor >= 0))
-);
-
-
---
--- Name: visits; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.visits (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    tenant_id uuid NOT NULL,
-    appointment_id uuid,
-    client_id uuid NOT NULL,
-    staff_profile_id uuid,
-    location_id uuid,
-    status public.visit_status DEFAULT 'open'::public.visit_status NOT NULL,
-    subtotal_minor bigint DEFAULT 0 NOT NULL,
-    discount_minor bigint DEFAULT 0 NOT NULL,
-    tax_minor bigint DEFAULT 0 NOT NULL,
-    tip_minor bigint DEFAULT 0 NOT NULL,
-    total_minor bigint DEFAULT 0 NOT NULL,
-    currency character(3) NOT NULL,
-    discount_code_id uuid,
-    note text,
-    finalised_at timestamp with time zone,
-    created_by uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT visits_discount_minor_check CHECK ((discount_minor >= 0)),
-    CONSTRAINT visits_subtotal_minor_check CHECK ((subtotal_minor >= 0)),
-    CONSTRAINT visits_tax_minor_check CHECK ((tax_minor >= 0)),
-    CONSTRAINT visits_tip_minor_check CHECK ((tip_minor >= 0)),
-    CONSTRAINT visits_total_minor_check CHECK ((total_minor >= 0))
 );
 
 
@@ -2307,6 +2393,14 @@ ALTER TABLE ONLY public.availability_rules
 
 ALTER TABLE ONLY public.availability_rules
     ADD CONSTRAINT availability_rules_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: booking_funnel_events booking_funnel_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_funnel_events
+    ADD CONSTRAINT booking_funnel_events_pkey PRIMARY KEY (id);
 
 
 --
@@ -2582,6 +2676,14 @@ ALTER TABLE ONLY public.refunds
 
 
 --
+-- Name: reporting_meta reporting_meta_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reporting_meta
+    ADD CONSTRAINT reporting_meta_pkey PRIMARY KEY (tenant_id, mv_name);
+
+
+--
 -- Name: resource_occupancy resource_occupancy_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2837,6 +2939,20 @@ CREATE INDEX idx_audit_log__tenant_created ON public.audit_log USING btree (tena
 --
 
 CREATE INDEX idx_availability_rules__staff ON public.availability_rules USING btree (staff_profile_id, weekday, start_time);
+
+
+--
+-- Name: idx_booking_funnel_events__tenant_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_booking_funnel_events__tenant_created ON public.booking_funnel_events USING btree (tenant_id, created_at DESC);
+
+
+--
+-- Name: idx_booking_funnel_events__tenant_kind_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_booking_funnel_events__tenant_kind_created ON public.booking_funnel_events USING btree (tenant_id, kind, created_at DESC);
 
 
 --
@@ -3320,6 +3436,20 @@ CREATE UNIQUE INDEX uq_invoices__tenant_year_seq ON public.invoices USING btree 
 --
 
 CREATE UNIQUE INDEX uq_members__tenant_email ON public.members USING btree (tenant_id, email);
+
+
+--
+-- Name: uq_mv_occupancy_daily; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_mv_occupancy_daily ON public.mv_occupancy_daily USING btree (tenant_id, staff_profile_id, on_date);
+
+
+--
+-- Name: uq_mv_visits_daily; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_mv_visits_daily ON public.mv_visits_daily USING btree (tenant_id, location_id, staff_profile_id, on_date);
 
 
 --
@@ -3819,6 +3949,30 @@ ALTER TABLE ONLY public.availability_rules
 
 ALTER TABLE ONLY public.availability_rules
     ADD CONSTRAINT availability_rules_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: booking_funnel_events booking_funnel_events_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_funnel_events
+    ADD CONSTRAINT booking_funnel_events_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: booking_funnel_events booking_funnel_events_service_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_funnel_events
+    ADD CONSTRAINT booking_funnel_events_service_id_fkey FOREIGN KEY (service_id) REFERENCES public.services(id) ON DELETE SET NULL;
+
+
+--
+-- Name: booking_funnel_events booking_funnel_events_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_funnel_events
+    ADD CONSTRAINT booking_funnel_events_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
 
 
 --
@@ -4430,6 +4584,14 @@ ALTER TABLE ONLY public.refunds
 
 
 --
+-- Name: reporting_meta reporting_meta_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reporting_meta
+    ADD CONSTRAINT reporting_meta_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: resource_occupancy resource_occupancy_appointment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4998,6 +5160,12 @@ CREATE POLICY availability_rules_select ON public.availability_rules FOR SELECT 
 
 CREATE POLICY availability_rules_update ON public.availability_rules FOR UPDATE TO authenticated USING ((private.authz_can(tenant_id, 'availability:write:all'::text) OR (staff_profile_id = private.authz_staff_profile_id(tenant_id)))) WITH CHECK ((private.authz_can(tenant_id, 'availability:write:all'::text) OR ((staff_profile_id = private.authz_staff_profile_id(tenant_id)) AND private.authz_can(tenant_id, 'availability:write:own'::text))));
 
+
+--
+-- Name: booking_funnel_events; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.booking_funnel_events ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: booking_payment_sessions; Type: ROW SECURITY; Schema: public; Owner: -
@@ -5762,6 +5930,12 @@ CREATE POLICY refunds_update ON public.refunds FOR UPDATE TO authenticated USING
 
 
 --
+-- Name: reporting_meta; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reporting_meta ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: resource_occupancy; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6280,5 +6454,5 @@ CREATE POLICY visits_update ON public.visits FOR UPDATE TO authenticated USING (
 -- PostgreSQL database dump complete
 --
 
-\unrestrict xauqzIvRIp3W7pnfnFPMSQdCvJN85z7GoHIWAMh3dE528plxRynbNOttAXz5wId
+\unrestrict 6T5QB7cBrrL1fIe7M7VfViFXhlJ7F3xqUNwWk0wSqgtUJGDyNQEjjE5MQeAIGnK
 

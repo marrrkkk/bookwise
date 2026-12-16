@@ -48,6 +48,10 @@ import {
   type StripePort,
 } from '@/lib/domain/payments/port';
 import { createStripePort } from '@/lib/integrations/stripe';
+import {
+  CLIENT_FUNNEL_KINDS,
+  emitFunnelEvent,
+} from '@/lib/domain/reporting/funnel';
 import { EMPTY_WEEK_HOURS, type WeekHours } from '@/lib/domain/tenancy/schema';
 import {
   getAvailability,
@@ -447,16 +451,25 @@ export async function createHoldHandler(
     const { serviceId, locationId, staffId, startAt, addonIds, sessionKey } =
       parsed.data;
     try {
-      const hold = await resolved.runPublic(tenantId, (ctx) =>
-        createHold(ctx, {
+      const hold = await resolved.runPublic(tenantId, async (ctx) => {
+        const created = await createHold(ctx, {
           serviceId,
           locationId,
           staffId,
           startAt,
           addonIds,
           sessionKey,
-        }),
-      );
+        });
+        // Funnel (Phase 10): slot_selected on hold creation. Swallowed
+        // so analytics can never roll back a hold (events table lands
+        // in 0043; until then this is a no-op write attempt).
+        await emitFunnelEvent(ctx, {
+          kind: 'slot_selected',
+          serviceId,
+          sessionKey,
+        }).catch(() => undefined);
+        return created;
+      });
       return {
         ok: true,
         data: {
@@ -476,6 +489,46 @@ export async function createHoldHandler(
       }
       throw error;
     }
+  });
+}
+
+// Client funnel beacon (Phase 10): step transitions the server never
+// sees (service/staff/date picks, entering details). Fire-and-forget
+// by contract — the client ignores the result, and a failed insert
+// (pre-0043, unknown slug race) still returns ok-shape silence rather
+// than breaking the booking flow. Kinds are the client-safe subset;
+// outcomes (slot_selected/bookings) stay server-emitted only.
+const trackFunnelInput = z.strictObject({
+  slug: slugInput,
+  kind: z.enum(CLIENT_FUNNEL_KINDS),
+  serviceId: uuidInput.nullable().optional(),
+  sessionKey: z.string().trim().max(128).optional(),
+});
+
+export async function trackFunnelHandler(
+  deps: PublicBookingDeps,
+  raw: unknown,
+): Promise<BookingActionResult<null>> {
+  return runAction(async () => {
+    const parsed = trackFunnelInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const resolved = resolveDeps(deps);
+    const tenant = await resolved.resolveSlug(parsed.data.slug);
+    if (!tenant) {
+      return { ok: false, code: 'not_found', message: BOOKING_PAGE_GONE };
+    }
+    await resolved
+      .runPublic(tenant.tenantId, (ctx) =>
+        emitFunnelEvent(ctx, {
+          kind: parsed.data.kind,
+          serviceId: parsed.data.serviceId ?? null,
+          sessionKey: parsed.data.sessionKey ?? 'anon',
+        }),
+      )
+      .catch(() => undefined);
+    return { ok: true, data: null };
   });
 }
 
@@ -680,6 +733,13 @@ export async function submitBookingHandler(
             chargesEnabled: tenantRow.charges_enabled,
             clientRequiresDeposit: peeked?.requiresDeposit ?? false,
           });
+      // Funnel (Phase 10): a submit that passed every gate. Swallowed
+      // like the other emitters; replays returned above never recount.
+      await emitFunnelEvent(ctx, {
+        kind: 'booking_submitted',
+        serviceId: payload.serviceId,
+        sessionKey: payload.sessionKey ?? 'anon',
+      }).catch(() => undefined);
       return {
         kind: 'ok' as const,
         allowGuestBooking: tenantRow.allow_guest_booking,
@@ -841,6 +901,16 @@ export async function submitBookingHandler(
         // Same transaction: a booking without its manage token can
         // never commit (the customer would have no way back in).
         const issued = await issueManageToken(ctx, submitted.appointmentId);
+        // Funnel (Phase 10): confirmed on the standard path. Swallowed
+        // (see hold emitter). Charge/save-card confirmations land via
+        // their webhooks, outside this handler — funnel conversion
+        // undercounts those until a webhook emitter lands.
+        await emitFunnelEvent(ctx, {
+          kind: 'booking_confirmed',
+          appointmentId: submitted.appointmentId,
+          serviceId: payload.serviceId,
+          sessionKey: payload.sessionKey ?? 'anon',
+        }).catch(() => undefined);
         return {
           outcome: 'confirmed' as const,
           data: {

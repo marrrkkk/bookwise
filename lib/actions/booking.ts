@@ -10,6 +10,7 @@ import {
   rescheduleByTokenHandler,
   submitBookingHandler,
   submitFormByTokenHandler,
+  trackFunnelHandler,
 } from './booking-handlers';
 
 // Thin public-booking wrappers over the handler cores in
@@ -70,4 +71,10 @@ export async function getFormByTokenAction(raw: unknown) {
 
 export async function submitIntakeFormAction(raw: unknown) {
   return submitFormByTokenHandler({}, raw);
+}
+
+// Phase 10 funnel beacon: client step transitions (service/staff/
+// date/details). Fire-and-forget from steps-client; no PII crosses.
+export async function trackFunnelAction(raw: unknown) {
+  return trackFunnelHandler({}, raw);
 }

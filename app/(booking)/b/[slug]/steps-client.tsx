@@ -8,7 +8,9 @@ import {
   getBookingPaymentStatusAction,
   getPublicAvailabilityAction,
   submitBookingAction,
+  trackFunnelAction,
 } from '@/lib/actions/booking';
+import type { ClientFunnelKind } from '@/lib/domain/reporting/funnel';
 import type { PublicBookingData } from '@/lib/actions/booking-handlers';
 import type {
   Stripe as StripeJsInstance,
@@ -415,6 +417,20 @@ export function StepsClient({
     writeUrl(next, push);
   }
 
+  // Funnel beacon (Phase 10): fire-and-forget step transitions; the
+  // server voids failures silently (see trackFunnelHandler).
+  function trackFunnel(
+    kind: ClientFunnelKind,
+    serviceIdOverride?: string | null,
+  ): void {
+    void trackFunnelAction({
+      slug,
+      kind,
+      serviceId: serviceIdOverride ?? flowRef.current.serviceId ?? undefined,
+      sessionKey: sessionKey ?? 'anon',
+    }).catch(() => undefined);
+  }
+
   function stateFromUrl(): FlowState | null {
     const params = new URLSearchParams(window.location.search);
     const serviceParam = params.get('service');
@@ -691,6 +707,7 @@ export function StepsClient({
 
   // --- Selection handlers ----------------------------------------------
   function selectService(serviceId: string): void {
+    trackFunnel('service_selected', serviceId);
     dateChosenRef.current = false;
     const members = data.staffByService[serviceId] ?? [];
     const keepStaff = members.some(
@@ -717,11 +734,13 @@ export function StepsClient({
   }
 
   function selectStaff(staffId: string): void {
+    trackFunnel('staff_selected');
     dateChosenRef.current = false;
     update({ staffId, slotStartAt: null, classSessionId: null, step: 3 }, true);
   }
 
   function selectDate(date: string): void {
+    trackFunnel('date_selected');
     dateChosenRef.current = true;
     const slotOnDate =
       flow.slotStartAt &&
@@ -1587,6 +1606,7 @@ export function StepsClient({
                     type="button"
                     data-testid="class-book"
                     onClick={() => {
+                      trackFunnel('details_started');
                       update(
                         {
                           slotStartAt: session.startAt,
@@ -1892,7 +1912,10 @@ export function StepsClient({
                 type="button"
                 data-testid="continue-booking"
                 disabled={!flow.slotStartAt}
-                onClick={() => update({ step: 4 }, true)}
+                onClick={() => {
+                  trackFunnel('details_started');
+                  update({ step: 4 }, true);
+                }}
                 className="shrink-0"
               >
                 Continue

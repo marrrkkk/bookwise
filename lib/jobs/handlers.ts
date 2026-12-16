@@ -17,6 +17,7 @@ import {
   syncPayouts,
 } from '@/lib/domain/payments/ops';
 import type { StripePort } from '@/lib/domain/payments/port';
+import { getDirectDb } from '@/lib/db/client';
 import { createStripePort } from '@/lib/integrations/stripe';
 import { emitOutbox } from './enqueue';
 import type { JobHandler, JobKind } from './types';
@@ -26,9 +27,8 @@ import type { JobHandler, JobKind } from './types';
 // sync.pull / sync.watch_renew / sync.push landed in P5
 // (domain/sync/service); payments.charge_fee landed in Phase 9 M6
 // (domain/payments/fees); payments.orphans / payouts.sync /
-// payments.reconcile landed in M7 (domain/payments/ops).
-// reports.refresh registers in a later phase against the same
-// runner.
+// payments.reconcile landed in M7 (domain/payments/ops);
+// reports.refresh landed in Phase 10 (below).
 
 const HOLD_EXPIRE_BATCH_LIMIT = 100;
 const EXPIRE_PENDING_BATCH_LIMIT = 100;
@@ -241,6 +241,49 @@ export const payoutsSyncHandler: JobHandler =
 export const paymentsReconcileHandler: JobHandler =
   createPaymentsReconcileHandler(createStripePort());
 
+// reports.refresh (every 5 min, cron route sweep): REFRESH both
+// reporting MVs CONCURRENTLY, then stamp reporting_meta for every
+// tenant. REFRESH ... CONCURRENTLY cannot run inside the runner's
+// handler transaction, so the refreshes run on a fresh direct-pool
+// connection through the injectable executor (fixed literal
+// statements only — no interpolation), BEFORE any ctx.db query; the
+// meta upsert then rides the handler transaction. ASSUMPTION (R1
+// 0043): reporting_meta(tenant_id, mv_name, refreshed_at) with a
+// unique/PK on (tenant_id, mv_name), and both MVs carry the unique
+// indexes CONCURRENTLY refresh requires. A refresh failure propagates
+// (runner retries); reads never touch the MVs on this path, so a
+// stale MV only shows as an older asOf.
+export type RefreshExecutor = (statement: string) => Promise<void>;
+
+const refreshMvOnDirectPool: RefreshExecutor = async (statement) => {
+  await getDirectDb().$client.unsafe(statement);
+};
+
+export function createReportsRefreshHandler(
+  runRefresh: RefreshExecutor,
+): JobHandler {
+  return async (ctx) => {
+    await runRefresh(
+      'refresh materialized view concurrently public.mv_visits_daily',
+    );
+    await runRefresh(
+      'refresh materialized view concurrently public.mv_occupancy_daily',
+    );
+    await ctx.db.execute(sql`
+      insert into public.reporting_meta (tenant_id, mv_name, refreshed_at)
+      select t.id, mv.mv_name, now()
+        from public.tenants t
+        cross join (values ('mv_visits_daily'), ('mv_occupancy_daily')) mv(mv_name)
+       where t.deleted_at is null
+      on conflict (tenant_id, mv_name)
+        do update set refreshed_at = excluded.refreshed_at
+    `);
+  };
+}
+
+export const reportsRefreshHandler: JobHandler =
+  createReportsRefreshHandler(refreshMvOnDirectPool);
+
 export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'hold.expire': holdExpireHandler,
   'appointment.expire_pending': appointmentExpirePendingHandler,
@@ -254,4 +297,5 @@ export const JOB_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   'payments.orphans': paymentsOrphansHandler,
   'payouts.sync': payoutsSyncHandler,
   'payments.reconcile': paymentsReconcileHandler,
+  'reports.refresh': reportsRefreshHandler,
 };

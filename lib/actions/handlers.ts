@@ -277,6 +277,23 @@ import {
 } from '@/lib/domain/payments/fees';
 import type { DiscountInput, TipInput } from '@/lib/domain/money';
 import { createStripePort } from '@/lib/integrations/stripe';
+import { getClientReport } from '@/lib/domain/reporting/clients';
+import {
+  buildReportExport,
+  ExportTooLargeError,
+  type ExportReportKind,
+} from '@/lib/domain/reporting/exports';
+import { getFunnel } from '@/lib/domain/reporting/funnel';
+import { getKpiSummary } from '@/lib/domain/reporting/insights';
+import { getOccupancyHeatmap } from '@/lib/domain/reporting/occupancy';
+import { getPayoutReport } from '@/lib/domain/reporting/payouts';
+import { getRevenueReport } from '@/lib/domain/reporting/revenue';
+import {
+  getRevenueSeries,
+  type RevenueSplitBy,
+} from '@/lib/domain/reporting/series';
+import type { ReportRange } from '@/lib/domain/reporting/shared';
+import { getStaffReport } from '@/lib/domain/reporting/staff';
 import {
   acceptInvitationInput,
   applyTemplateInput,
@@ -6465,5 +6482,203 @@ export async function loadSalesPageData(
     const shift = await getShiftReport(tenantCtx, { dateISO: todayISO });
     const payouts = await listPayouts(tenantCtx);
     return { visits, shift, payouts, todayISO, currency: shift.currency };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Phase 10 reporting (R2): insights page loaders + CSV export. Same
+// core contract as above: plain load* server reads for pages (resolve
+// → insights:read BEFORE parse → domain inside withTenant, RLS
+// backstops), and exportReportHandler as an action core returning
+// {csv, filename} for a client blob download. R12: readonly sees all
+// reports but the clients (contact-data) export is refused for the
+// readonly role explicitly, after the capability check and before
+// parse so the refusal teaches nothing about the schema.
+
+const reportPlainDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date as YYYY-MM-DD')
+  .refine((value) => {
+    try {
+      Temporal.PlainDate.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Enter a valid date');
+
+const reportRangeInput = z
+  .strictObject({
+    fromISO: reportPlainDate,
+    toISO: reportPlainDate,
+    locationId: z.uuid().nullable().optional(),
+    granularity: z.enum(['day', 'week', 'month']).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (
+      Temporal.PlainDate.compare(
+        Temporal.PlainDate.from(value.fromISO),
+        Temporal.PlainDate.from(value.toISO),
+      ) > 0
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['toISO'],
+        message: 'End date must be on or after the start date',
+      });
+    }
+  });
+
+const insightsReportKind = z.enum([
+  'summary',
+  'revenue',
+  'occupancy',
+  'funnel',
+  'clients',
+  'staff',
+  'payouts',
+]);
+
+const loadInsightsInput = z.strictObject({
+  report: insightsReportKind,
+  range: reportRangeInput,
+  granularity: z.enum(['day', 'week', 'month']).optional(),
+  splitBy: z.enum(['none', 'service', 'staff', 'location']).optional(),
+});
+
+const exportReportInput = z.strictObject({
+  report: insightsReportKind,
+  range: reportRangeInput,
+  granularity: z.enum(['day', 'week', 'month']).optional(),
+  splitBy: z.enum(['none', 'service', 'staff', 'location']).optional(),
+});
+
+export type InsightsReportKind = z.infer<typeof insightsReportKind>;
+
+export interface InsightsDataInput {
+  report: InsightsReportKind;
+  range: ReportRange;
+  granularity?: 'day' | 'week' | 'month';
+  splitBy?: RevenueSplitBy;
+}
+
+export interface InsightsPageData {
+  report: InsightsReportKind;
+  data: unknown;
+}
+
+// Plain server read for the insights pages (not an action): the page
+// passes a typed report + range; the schema re-validates at this
+// boundary so a hand-built URL range cannot reach the loaders raw.
+export async function loadInsightsData(
+  deps: LoaderDeps = {},
+  input: InsightsDataInput,
+): Promise<InsightsPageData> {
+  const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+  requireCapability(ctx, 'insights:read');
+  const parsed = loadInsightsInput.parse(input);
+  const range: ReportRange = {
+    fromISO: parsed.range.fromISO,
+    toISO: parsed.range.toISO,
+    locationId: parsed.range.locationId ?? null,
+    granularity: parsed.granularity ?? parsed.range.granularity,
+  };
+  const runWithTenant = deps.runWithTenant ?? withTenant;
+  const data = await runWithTenant(tenantInput(ctx), async (tenantCtx) => {
+    switch (parsed.report) {
+      case 'summary':
+        return getKpiSummary(tenantCtx, range);
+      case 'revenue': {
+        const report = await getRevenueReport(tenantCtx, range);
+        const series = await getRevenueSeries(tenantCtx, range, {
+          granularity: parsed.granularity ?? parsed.range.granularity,
+          splitBy: parsed.splitBy,
+        });
+        return { report, series };
+      }
+      case 'occupancy':
+        return getOccupancyHeatmap(tenantCtx, range);
+      case 'funnel':
+        return getFunnel(tenantCtx, range);
+      case 'clients':
+        return getClientReport(tenantCtx, range);
+      case 'staff':
+        return getStaffReport(tenantCtx, range);
+      case 'payouts':
+        return getPayoutReport(tenantCtx, range);
+    }
+  });
+  return { report: parsed.report, data };
+}
+
+export async function loadInsightsHandler(
+  deps: LoaderDeps = {},
+  raw: unknown,
+): Promise<ActionResult<InsightsPageData>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'insights:read');
+    const parsed = loadInsightsInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const data = await loadInsightsData(deps, parsed.data);
+    return { ok: true, data };
+  });
+}
+
+export async function exportReportHandler(
+  deps: LoaderDeps = {},
+  raw: unknown,
+): Promise<
+  ActionResult<{ csv: string; filename: string; rowCount: number }>
+> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'insights:read');
+    // R12 before parse (see section note): readonly may export every
+    // aggregate report, never client contact data.
+    const peeked =
+      raw && typeof raw === 'object'
+        ? (raw as { report?: unknown }).report
+        : undefined;
+    if (peeked === 'clients' && ctx.role === 'readonly') {
+      throw new ForbiddenError(
+        'Client contact exports are not available for the readonly role',
+      );
+    }
+    const parsed = exportReportInput.safeParse(raw);
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const range: ReportRange = {
+      fromISO: parsed.data.range.fromISO,
+      toISO: parsed.data.range.toISO,
+      locationId: parsed.data.range.locationId ?? null,
+      granularity: parsed.data.granularity ?? parsed.data.range.granularity,
+    };
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        buildReportExport(tenantCtx, {
+          report: parsed.data.report as ExportReportKind,
+          range,
+          granularity: parsed.data.granularity,
+          splitBy: parsed.data.splitBy,
+          includeContact: ctx.role !== 'readonly',
+        }),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      if (error instanceof ExportTooLargeError) {
+        return {
+          ok: false,
+          code: 'invalid_request',
+          message: error.message,
+        };
+      }
+      throw error;
+    }
   });
 }

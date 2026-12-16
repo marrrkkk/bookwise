@@ -12,8 +12,8 @@ import { JOB_KINDS, type JobKind } from '@/lib/jobs/types';
 // Cron-protected job trigger (06-api/04-webhooks §4, pay-14): POST
 // with `Authorization: Bearer ${CRON_SECRET}` enqueues the sweep
 // jobs whose handlers are registered (hold.expire every minute,
-// appointment.expire_pending every 5, appointment.auto_complete
-// every 15, payments.orphans every 60 — dedupe keys carry the
+// appointment.expire_pending every 5, reports.refresh every 5,
+// appointment.auto_complete every 15, payments.orphans every 60 — dedupe keys carry the
 // matching minute bucket, so a double-fired cron enqueues once). notify.*/sync.* are per-event
 // or per-connection jobs, not cron sweeps: asking for one whose
 // handler is not registered yet (sync.* in P3) is a silent no-op
@@ -35,6 +35,8 @@ const SWEEP_KINDS: JobKind[] = [
   // payments.reconcile are daily and stay out of this sweep list
   // until a daily scheduler enqueues them.
   'payments.orphans',
+  // Phase 10: reporting MV refresh every 5 minutes (arch 01 §1).
+  'reports.refresh',
 ];
 
 function bucketMinutesFor(kind: JobKind): number {
@@ -42,6 +44,9 @@ function bucketMinutesFor(kind: JobKind): number {
     return 1;
   }
   if (kind === 'appointment.expire_pending') {
+    return 5;
+  }
+  if (kind === 'reports.refresh') {
     return 5;
   }
   if (kind === 'payments.orphans') {

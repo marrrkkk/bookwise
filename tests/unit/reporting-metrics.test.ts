@@ -55,10 +55,16 @@ describe('rep-16 metric catalogue completeness', () => {
   });
 
   it('only M26/M27/M28 carry a deferredNote, with the documented stubs', () => {
-    const deferred = METRICS.filter((metric) => metric.deferredNote !== undefined);
+    const deferred = METRICS.filter(
+      (metric) => metric.deferredNote !== undefined,
+    );
     expect(deferred.map((metric) => metric.id)).toEqual(['M26', 'M27', 'M28']);
-    expect(metricById('M26')?.deferredNote).toBe('Available Phase 11 (gift cards)');
-    expect(metricById('M27')?.deferredNote).toBe('Available Phase 11 (packages)');
+    expect(metricById('M26')?.deferredNote).toBe(
+      'Available Phase 11 (gift cards)',
+    );
+    expect(metricById('M27')?.deferredNote).toBe(
+      'Available Phase 11 (packages)',
+    );
     expect(metricById('M28')?.deferredNote).toBe(
       'No commission config in schema yet',
     );
@@ -72,7 +78,9 @@ describe('rep-16 metric catalogue completeness', () => {
       if (metric.deferredNote !== undefined) {
         continue;
       }
-      expect(METRIC_SQL[metric.id], `${metric.id} uses $1`).toContain('$1::uuid');
+      expect(METRIC_SQL[metric.id], `${metric.id} uses $1`).toContain(
+        '$1::uuid',
+      );
     }
     // Windowed metrics take $2/$3 (and $4 location); M23 is all-time and
     // M24 is as-of $3 by definition — pinned here so the catalogue cannot
