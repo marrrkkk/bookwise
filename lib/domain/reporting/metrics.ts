@@ -346,14 +346,17 @@ export const METRIC_SQL: Record<string, string> = {
            cancellations::bigint as cancellations,
            no_shows::bigint as no_shows
     from counts`,
-  // M7 Booked revenue: finalised visits by finalised_at.
+  // M7 Booked revenue: finalised visits by finalised_at. Refunded
+  // visits keep their gross in the booked period (R2) — status moves
+  // to partially_refunded/refunded after finalise, so count any visit
+  // that was ever finalised (finalised_at set), matching mv_visits_daily.
   M7: `
     select coalesce(sum(v.total_minor), 0)::bigint as value
     from public.visits v
     join public.tenants t on t.id = v.tenant_id
     where v.tenant_id = $1::uuid
       and ($4::uuid is null or v.location_id = $4::uuid)
-      and v.status = 'finalised'
+      and v.status in ('finalised', 'partially_refunded', 'refunded')
       and (v.finalised_at at time zone t.timezone)::date >= $2::date
       and (v.finalised_at at time zone t.timezone)::date < $3::date`,
   // M8 Net revenue: M7 minus succeeded refunds created in the period.
@@ -364,7 +367,7 @@ export const METRIC_SQL: Record<string, string> = {
       join public.tenants t on t.id = v.tenant_id
       where v.tenant_id = $1::uuid
         and ($4::uuid is null or v.location_id = $4::uuid)
-        and v.status = 'finalised'
+        and v.status in ('finalised', 'partially_refunded', 'refunded')
         and (v.finalised_at at time zone t.timezone)::date >= $2::date
         and (v.finalised_at at time zone t.timezone)::date < $3::date
     ), refunds_agg as (

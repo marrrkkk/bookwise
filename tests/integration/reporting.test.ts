@@ -338,12 +338,12 @@ async function seedPayment(
     insert into public.payments (
       tenant_id, client_id, visit_id, kind, status, method, provider,
       amount_minor, currency, provider_payment_intent_id, provider_payout_id,
-      succeeded_at
+      succeeded_at, created_at
     ) values (
       ${ws.tenantId}, ${input.clientId}, ${input.visitId ?? null}, 'balance',
       'succeeded', 'card', 'stripe', ${input.amountMinor}, 'USD',
       ${`pi_rpt_${randomUUID().slice(0, 12)}`}, ${input.payoutId ?? null},
-      ${input.succeededAtISO}::timestamptz
+      ${input.succeededAtISO}::timestamptz, ${input.succeededAtISO}::timestamptz
     )
     returning id::text as id
   `;
@@ -356,8 +356,8 @@ async function seedRefund(
   input: { paymentId: string; amountMinor: number; succeededAtISO: string },
 ): Promise<void> {
   await sqlDirect`
-    insert into public.refunds (tenant_id, payment_id, amount_minor, status, succeeded_at)
-    values (${ws.tenantId}, ${input.paymentId}, ${input.amountMinor}, 'succeeded', ${input.succeededAtISO}::timestamptz)
+    insert into public.refunds (tenant_id, payment_id, amount_minor, status, succeeded_at, created_at)
+    values (${ws.tenantId}, ${input.paymentId}, ${input.amountMinor}, 'succeeded', ${input.succeededAtISO}::timestamptz, ${input.succeededAtISO}::timestamptz)
   `;
 }
 
@@ -445,6 +445,10 @@ describe('R2 refund lands in its own period', () => {
     async () => {
       const ws = await makeWorkspace();
       const clientId = await makeClient(ws);
+      // Realistic post-refund state (refunds.ts recomputes visit
+      // status). Gross MUST stay 5000 in January: this is the leg that
+      // surfaces R1's M7 status='finalised'-only fragment at proof —
+      // see the delegation note in insights.ts / task-r2-report.md.
       const visitId = await seedVisit(ws, {
         clientId,
         finalisedAtISO: '2025-01-15T12:00:00Z',
@@ -768,11 +772,11 @@ describe('R10 payout mismatch flagged with difference', () => {
         insert into public.audit_log (tenant_id, action, metadata)
         values (
           ${ws.tenantId}, 'payout.mismatch',
-          ${JSON.stringify({
+          ${sqlDirect.json({
             payoutId: 'po_r10_test',
             expected: 10500,
             found: 10000,
-          })}::jsonb
+          })}
         )
       `;
 
@@ -918,7 +922,12 @@ describe('funnel counts from emitted events', () => {
     'emitFunnelEvent rows roll up to step counts, conversion and interpretation',
     async () => {
       const ws = await makeWorkspace();
-      await tx(ws, async (ctx) => {
+      // 0043: booking_funnel_events is privileged-only (revoked from
+      // the app role) — emit on the privileged executor like the
+      // booking handlers do, and read through the handler dispatch
+      // (which routes the funnel loader privileged).
+      await withPrivileged(async ({ db }) => {
+        const ctx = { tenantId: ws.tenantId, db };
         for (let index = 0; index < 3; index += 1) {
           await emitFunnelEvent(ctx, {
             kind: 'page_viewed',
@@ -941,9 +950,18 @@ describe('funnel counts from emitted events', () => {
         });
       });
 
-      const funnel = await tx(ws, (ctx) =>
-        getFunnel(ctx, rangeEndingToday(30)),
+      const loaded = await loadInsightsData(
+        {
+          resolveContext: async () =>
+            sessionFor(
+              ws,
+              { userId: ws.ownerUserId, memberId: ws.ownerMemberId },
+              'owner',
+            ),
+        },
+        { report: 'funnel', range: rangeEndingToday(30) },
       );
+      const funnel = loaded.data as Awaited<ReturnType<typeof getFunnel>>;
       const byKind = new Map(
         funnel.steps.map((step) => [step.kind, step.count]),
       );

@@ -31,6 +31,10 @@ import {
 // status='finalised': a refunded visit's status moves to
 // partially_refunded/refunded, and excluding it would rewrite the
 // original period's gross (R2). Refunds land in their own period (M8).
+// M7/M8 catalogue fragments count ever-finalised statuses
+// ('finalised','partially_refunded','refunded') like mv_visits_daily
+// (reconciled at Phase 10 proof; fallback aggregate uses the same
+// finalised_at-not-null predicate).
 
 export interface KpiSummary {
   // M7 booked revenue (minor), M8 = M7 - refunds in period.
@@ -161,7 +165,7 @@ async function aggregateForRange(
                 group by a.client_id
                having count(*) >= 2
                    and bool_or((a.start_at at time zone ${tz})::date >= ${range.fromISO}::date
-                           and (a.start_at at time zone ${tz})::date < ${toExcl}::date)) returning) as returning_clients
+                           and (a.start_at at time zone ${tz})::date < ${toExcl}::date)) ret) as returning_clients
   `)) as unknown as AggregateRow[];
   const row = rows[0];
   const grossMinor = num(row?.gross_text);
