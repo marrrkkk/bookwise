@@ -1,0 +1,328 @@
+import {
+  ProviderUnavailableError,
+  type PaymentIntentResult,
+  type SetupIntentResult,
+  type StripeAccountState,
+  type StripePort,
+} from '@/lib/domain/payments/port';
+
+// Scriptable in-memory StripePort for tests (mirror of
+// FakeCalendarPort): deterministic ids (acct_fake_1, pi_fake_1, …),
+// per-method call log for assertions, failNext failure injection, and
+// confirm-simulation helpers. Decline: a PaymentIntent created with
+// paymentMethodId 'pm_card_declined' comes back
+// 'requires_payment_method' (the shape a declined confirmation leaves);
+// markIntentSucceeded flips it. Off-session / saved-method intents
+// auto-succeed like a confirm:true call against a good card.
+
+export type FakeStripeMethod =
+  | 'createExpressAccount'
+  | 'createAccountLink'
+  | 'getAccount'
+  | 'createCustomer'
+  | 'createPaymentIntent'
+  | 'createSetupIntent'
+  | 'createRefund'
+  | 'retrievePaymentIntent';
+
+export interface FakeStripeCall {
+  method: FakeStripeMethod;
+  input: unknown;
+}
+
+interface StoredIntent extends PaymentIntentResult {
+  paymentMethodId: string | null;
+  brand: string | null;
+  last4: string | null;
+  customerId: string | null;
+  metadata: Record<string, string>;
+}
+
+interface StoredSetup extends SetupIntentResult {
+  seq: number;
+}
+
+const DECLINED_PAYMENT_METHOD = 'pm_card_declined';
+
+export class FakeStripePort implements StripePort {
+  readonly calls: FakeStripeCall[] = [];
+  private readonly accounts = new Map<string, StripeAccountState>();
+  private readonly customers = new Map<
+    string,
+    { tenantId: string; clientId: string; customerId: string }
+  >();
+  private readonly intents = new Map<string, StoredIntent>();
+  private readonly setups = new Map<string, StoredSetup>();
+  private readonly refunds = new Map<string, { status: string }>();
+  private readonly failures = new Map<FakeStripeMethod, number>();
+  private readonly idempotencyKeys = new Map<string, string>();
+  private accountSeq = 0;
+  private customerSeq = 0;
+  private intentSeq = 0;
+  private setupSeq = 0;
+  private refundSeq = 0;
+
+  failNext(method: FakeStripeMethod, times = 1): void {
+    this.failures.set(method, (this.failures.get(method) ?? 0) + times);
+  }
+
+  callsFor(method: FakeStripeMethod): FakeStripeCall[] {
+    return this.calls.filter((call) => call.method === method);
+  }
+
+  private maybeFail(method: FakeStripeMethod): void {
+    const remaining = this.failures.get(method) ?? 0;
+    if (remaining > 0) {
+      this.failures.set(method, remaining - 1);
+      throw new ProviderUnavailableError(
+        `fake Stripe: ${method} injected failure`,
+      );
+    }
+  }
+
+  private log(method: FakeStripeMethod, input: unknown): void {
+    this.calls.push({ method, input });
+    this.maybeFail(method);
+  }
+
+  // Test seeding helpers (not port methods).
+
+  setAccountState(
+    accountId: string,
+    partial: Partial<StripeAccountState>,
+  ): void {
+    const current = this.accounts.get(accountId);
+    if (!current) {
+      throw new Error(`fake Stripe: unknown account ${accountId}`);
+    }
+    this.accounts.set(accountId, { ...current, ...partial });
+  }
+
+  markIntentSucceeded(id: string): void {
+    const intent = this.intents.get(id);
+    if (!intent) {
+      throw new Error(`fake Stripe: unknown intent ${id}`);
+    }
+    intent.status = 'succeeded';
+    intent.brand ??= 'visa';
+    intent.last4 ??= '4242';
+  }
+
+  markIntentFailed(id: string): void {
+    const intent = this.intents.get(id);
+    if (!intent) {
+      throw new Error(`fake Stripe: unknown intent ${id}`);
+    }
+    intent.status = 'requires_payment_method';
+  }
+
+  markSetupSucceeded(
+    id: string,
+    details: Partial<
+      Pick<
+        SetupIntentResult,
+        'paymentMethodId' | 'brand' | 'last4' | 'expMonth' | 'expYear'
+      >
+    > = {},
+  ): void {
+    const setup = this.setups.get(id);
+    if (!setup) {
+      throw new Error(`fake Stripe: unknown setup intent ${id}`);
+    }
+    setup.status = 'succeeded';
+    setup.paymentMethodId ??= details.paymentMethodId ?? `pm_fake_${setup.seq}`;
+    setup.brand = details.brand ?? setup.brand ?? 'visa';
+    setup.last4 = details.last4 ?? setup.last4 ?? '4242';
+    setup.expMonth = details.expMonth ?? setup.expMonth ?? 12;
+    setup.expYear = details.expYear ?? setup.expYear ?? 2035;
+  }
+
+  async createExpressAccount(input: {
+    tenantId: string;
+    country: string;
+    email: string;
+  }): Promise<{ accountId: string }> {
+    this.log('createExpressAccount', input);
+    this.accountSeq += 1;
+    const accountId = `acct_fake_${this.accountSeq}`;
+    this.accounts.set(accountId, {
+      accountId,
+      chargesEnabled: false,
+      payoutsEnabled: false,
+      requirements: [],
+      currency: null,
+      capabilitiesNow: [],
+      capabilitiesPending: ['card_payments', 'transfers'],
+    });
+    return { accountId };
+  }
+
+  async createAccountLink(
+    accountId: string,
+    refreshUrl: string,
+    returnUrl: string,
+  ): Promise<{ url: string }> {
+    this.log('createAccountLink', { accountId, refreshUrl, returnUrl });
+    return {
+      url: `https://connect.stripe.test/accounts/${accountId}/onboarding?return_url=${encodeURIComponent(returnUrl)}&refresh_url=${encodeURIComponent(refreshUrl)}`,
+    };
+  }
+
+  async getAccount(accountId: string): Promise<StripeAccountState> {
+    this.log('getAccount', { accountId });
+    const account = this.accounts.get(accountId);
+    if (!account) {
+      throw new ProviderUnavailableError(
+        `fake Stripe: unknown account ${accountId}`,
+      );
+    }
+    return { ...account, requirements: [...account.requirements] };
+  }
+
+  async createCustomer(input: {
+    tenantId: string;
+    clientId: string;
+    email?: string;
+    name?: string;
+  }): Promise<{ customerId: string }> {
+    this.log('createCustomer', input);
+    const key = `${input.tenantId}:${input.clientId}`;
+    const existing = this.customers.get(key);
+    if (existing) {
+      return { customerId: existing.customerId };
+    }
+    this.customerSeq += 1;
+    const customerId = `cus_fake_${this.customerSeq}`;
+    this.customers.set(key, {
+      tenantId: input.tenantId,
+      clientId: input.clientId,
+      customerId,
+    });
+    return { customerId };
+  }
+
+  async createPaymentIntent(input: {
+    amountMinor: number;
+    currency: string;
+    customerId?: string;
+    paymentMethodId?: string;
+    offSession?: boolean;
+    metadata: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<PaymentIntentResult> {
+    this.log('createPaymentIntent', input);
+    if (input.idempotencyKey) {
+      const existingId = this.idempotencyKeys.get(input.idempotencyKey);
+      const existing = existingId ? this.intents.get(existingId) : undefined;
+      if (existing) {
+        return {
+          id: existing.id,
+          status: existing.status,
+          clientSecret: existing.clientSecret,
+          amountMinor: existing.amountMinor,
+          currency: existing.currency,
+        };
+      }
+    }
+    this.intentSeq += 1;
+    const id = `pi_fake_${this.intentSeq}`;
+    const declined = input.paymentMethodId === DECLINED_PAYMENT_METHOD;
+    const confirmed = Boolean(input.paymentMethodId) && !declined;
+    const stored: StoredIntent = {
+      id,
+      status: confirmed ? 'succeeded' : 'requires_payment_method',
+      clientSecret: `${id}_secret_fake`,
+      amountMinor: input.amountMinor,
+      currency: input.currency,
+      paymentMethodId: input.paymentMethodId ?? null,
+      brand: confirmed ? 'visa' : null,
+      last4: confirmed ? '4242' : null,
+      customerId: input.customerId ?? null,
+      metadata: input.metadata,
+    };
+    this.intents.set(id, stored);
+    if (input.idempotencyKey) {
+      this.idempotencyKeys.set(input.idempotencyKey, id);
+    }
+    return {
+      id: stored.id,
+      status: stored.status,
+      clientSecret: stored.clientSecret,
+      amountMinor: stored.amountMinor,
+      currency: stored.currency,
+    };
+  }
+
+  async createSetupIntent(input: {
+    customerId: string;
+    usage: 'off_session';
+  }): Promise<SetupIntentResult> {
+    this.log('createSetupIntent', input);
+    this.setupSeq += 1;
+    const id = `seti_fake_${this.setupSeq}`;
+    const stored: StoredSetup = {
+      id,
+      seq: this.setupSeq,
+      status: 'requires_payment_method',
+      clientSecret: `${id}_secret_fake`,
+      customerId: input.customerId,
+      paymentMethodId: null,
+      brand: null,
+      last4: null,
+      expMonth: null,
+      expYear: null,
+    };
+    this.setups.set(id, stored);
+    return {
+      id: stored.id,
+      status: stored.status,
+      clientSecret: stored.clientSecret,
+      customerId: stored.customerId,
+      paymentMethodId: null,
+      brand: null,
+      last4: null,
+      expMonth: null,
+      expYear: null,
+    };
+  }
+
+  async createRefund(input: {
+    paymentIntentId: string;
+    amountMinor: number;
+    metadata?: Record<string, string>;
+  }): Promise<{ refundId: string; status: string }> {
+    this.log('createRefund', input);
+    this.refundSeq += 1;
+    const refundId = `re_fake_${this.refundSeq}`;
+    this.refunds.set(refundId, { status: 'succeeded' });
+    return { refundId, status: 'succeeded' };
+  }
+
+  async retrievePaymentIntent(
+    id: string,
+  ): Promise<
+    PaymentIntentResult & {
+      paymentMethodId: string | null;
+      brand: string | null;
+      last4: string | null;
+    }
+  > {
+    this.log('retrievePaymentIntent', { id });
+    const intent = this.intents.get(id);
+    if (!intent) {
+      throw new ProviderUnavailableError(
+        `fake Stripe: unknown payment intent ${id}`,
+      );
+    }
+    return {
+      id: intent.id,
+      status: intent.status,
+      clientSecret: intent.clientSecret,
+      amountMinor: intent.amountMinor,
+      currency: intent.currency,
+      paymentMethodId: intent.paymentMethodId,
+      brand: intent.brand,
+      last4: intent.last4,
+    };
+  }
+}

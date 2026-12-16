@@ -1017,6 +1017,47 @@ illustration larger than 48 px; neither says "Oops".
 
 ---
 
+### S16 · Stripe Connect settings (`/app/settings/payments`) — Phase 9
+
+Owner-only (`settings:payments`; the nav item, the page guard and both handler cores use the same cap).
+One column in the settings layout: `PageHeader` ("Payments") + a single state block. There is no form —
+the only writes are starting hosted Stripe onboarding and refreshing state from Stripe.
+
+| State | Trigger | What renders |
+|---|---|---|
+| Not connected | `stripe_account_id` is null | Explanation copy + primary **Connect Stripe** button → `startConnectOnboardingAction` → `window.location` to the hosted onboarding URL |
+| Reduced capabilities | Account exists, `charges_enabled = false` | Warning box, the verbatim requirements list, primary **Finish setup** (a fresh onboarding link) + outline **Refresh status** |
+| Enabled | `charges_enabled = true` | `Charges enabled` success badge (+ `Payouts enabled` / `Payouts pending`), remaining requirements if any, `Open Stripe dashboard` link, **Refresh status** |
+| No permission | Role lacks `settings:payments` | Empty state: "Only owners can manage payments" |
+| Unavailable | State load fails | Empty state: "Payments unavailable" + the failure message |
+
+**Requirements list:** every key in `stripe_requirements` renders as a friendly label with the verbatim
+Stripe key beside it in code type. Friendly labels come from a prefix map (`external_account*` → "Add a
+bank account for payouts", `business_*`/`business.*` → "Add your business details", `company.*` →
+"Add your company details", `individual.*` → "Add identification details", `tos_acceptance` → "Accept
+Stripe's terms of service", `verification.*` → "Verify your identity documents"); anything else is
+humanized (snake/dot case → words, capitalized). The verbatim key always shows — the label never
+replaces the evidence.
+
+**Copy (verbatim):**
+
+| Element | Copy |
+|---|---|
+| Header description | "Connect your Stripe account to take deposits and card payments. Bookwise never holds your money — charges land directly in your Stripe account." |
+| Not connected | "Not connected yet. Connect a Stripe account so clients can pay deposits and fees by card. You'll finish setup on Stripe's secure site, and Bookwise never touches your money — every charge goes straight to your Stripe account." / "Until Stripe enables charges, bookings that need a deposit or a saved card are turned off with an explanation. Cash and manual payments always work." / Button: **Connect Stripe** |
+| Reduced capabilities heading | "Stripe needs a few more details before card payments can start" |
+| Reduced capabilities body | "Until Stripe finishes verifying your account, card payments are unavailable — bookings that need a deposit or a saved card can't be completed. Cash and manual payments still work." |
+| Requirements heading | "Stripe is waiting for:" |
+| Enabled body | "Clients can pay deposits, prepayments and fees by card. Payouts go straight from Stripe to your bank account." |
+| Dashboard link | **Open Stripe dashboard** → `https://dashboard.stripe.com` (new tab) |
+
+**Acceptance:** the three states render from persisted tenant state alone (a Stripe outage never blanks
+the page — refresh falls back to the DB row); the requirements list is verbatim-complete; the primary
+action per state is the only filled button; returning from onboarding (`?return=1` / `?refresh=1`)
+re-reads state, which is how `charges_enabled` flips after the `account.updated` webhook lands.
+
+---
+
 ## 4. Verification register
 
 Each screen is verified once against its reference, and the row is updated; a screen whose row is empty is not built.
@@ -1038,6 +1079,7 @@ Each screen is verified once against its reference, and the row is updated; a sc
 | S13 | ☐ | ☐ | ☐ | ☐ | | |
 | S14 | ☐ | ☐ | ☐ | ☐ | | |
 | S15 | — (vocabulary, not a screen) | — | — | — | | |
+| S16 | ☐ | ☐ | ☐ | ☐ | | |
 
 ### Component practice loop (Phase 2, 15 Dec 2026)
 

@@ -38,6 +38,12 @@ export default async function SettingsSegmentLayout({
       can(ctx.role, 'availability:write:all'))
       ? [{ label: 'Integrations', href: '/app/settings/integrations' }]
       : [];
+  // Payments (Phase 9 S16): owner-only (settings:payments), matching
+  // the page guard and the handler cores.
+  const paymentsItem =
+    ctx.role !== null && can(ctx.role, 'settings:payments')
+      ? [{ label: 'Payments', href: '/app/settings/payments' }]
+      : [];
   const items = fullSettings
     ? [
         { label: 'Business', href: '/app/settings/business' },
@@ -48,12 +54,14 @@ export default async function SettingsSegmentLayout({
         ...policiesItem,
         ...notificationsItem,
         ...integrationsItem,
+        ...paymentsItem,
         { label: 'Account', href: '/app/settings/account' },
       ]
     : [
         ...policiesItem,
         ...notificationsItem,
         ...integrationsItem,
+        ...paymentsItem,
         { label: 'Account', href: '/app/settings/account' },
       ];
 

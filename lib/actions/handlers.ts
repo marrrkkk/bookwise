@@ -239,6 +239,16 @@ import {
   type CalendarProvider,
 } from '@/lib/integrations/calendar';
 import {
+  getConnectState,
+  startConnectOnboarding,
+  type ConnectState,
+} from '@/lib/domain/payments/connect';
+import {
+  ProviderUnavailableError,
+  type StripePort,
+} from '@/lib/domain/payments/port';
+import { createStripePort } from '@/lib/integrations/stripe';
+import {
   acceptInvitationInput,
   applyTemplateInput,
   changeMemberRoleInput,
@@ -5347,5 +5357,84 @@ export async function loadIntegrationsData(
       }),
     );
     return { staff, connections };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Phase 9 payments (M3): Stripe Connect onboarding + state. Both
+// cores gate on settings:payments (owner-only in the capability
+// matrix — the single payments cap covers read and write; managers
+// hold settings:read/write but NOT settings:payments, so the whole
+// Connect surface is owner-only, matching the settings nav item).
+// The Stripe port is deps-injectable (default: env factory — real
+// client, or the fake only under STRIPE_FAKE=1); account creation is
+// an external API call from the core, the tenant-row writes ride the
+// caller's withTenant transaction (tenants UPDATE needs
+// settings:write, which every settings:payments holder also has).
+// Return/refresh URLs are server-derived from APP_URL, never taken
+// from the client.
+
+export interface PaymentsActionDeps extends TeamActionDeps {
+  stripePort?: StripePort;
+}
+
+const startConnectInput = z.strictObject({});
+
+export async function startConnectOnboardingHandler(
+  deps: PaymentsActionDeps = {},
+  raw?: unknown,
+): Promise<ActionResult<{ url: string; accountId: string }>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:payments');
+    const parsed = startConnectInput.safeParse(raw ?? {});
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const stripe = deps.stripePort ?? createStripePort();
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const appUrl = getServerEnv().APP_URL.replace(/\/$/, '');
+    try {
+      const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+        startConnectOnboarding(
+          tenantCtx,
+          {
+            returnUrl: `${appUrl}/app/settings/payments?return=1`,
+            refreshUrl: `${appUrl}/app/settings/payments?refresh=1`,
+          },
+          stripe,
+        ),
+      );
+      return { ok: true, data: result };
+    } catch (error) {
+      if (error instanceof ProviderUnavailableError) {
+        return {
+          ok: false,
+          code: 'provider_unavailable',
+          message: 'Payments are not available right now',
+        };
+      }
+      throw error;
+    }
+  });
+}
+
+export async function getConnectStateHandler(
+  deps: PaymentsActionDeps = {},
+  raw?: unknown,
+): Promise<ActionResult<ConnectState>> {
+  return runAction(async () => {
+    const ctx = await (deps.resolveContext ?? defaultResolveContext)();
+    requireCapability(ctx, 'settings:payments');
+    const parsed = startConnectInput.safeParse(raw ?? {});
+    if (!parsed.success) {
+      return validationFailure(parsed.error);
+    }
+    const stripe = deps.stripePort ?? createStripePort();
+    const runWithTenant = deps.runWithTenant ?? withTenant;
+    const result = await runWithTenant(tenantInput(ctx), (tenantCtx) =>
+      getConnectState(tenantCtx, stripe),
+    );
+    return { ok: true, data: result };
   });
 }
