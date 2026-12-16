@@ -559,7 +559,9 @@ export async function submitBookingHandler(
     // refusals happen HERE, before any hold or provider call exists.
     type Preload =
       | { kind: 'replay_confirmed'; data: SubmitConfirmedData }
-      | { kind: 'tenant_missing' | 'service_missing' | 'blocked' }
+      | { kind: 'tenant_missing' }
+      | { kind: 'service_missing' }
+      | { kind: 'blocked' }
       | {
           kind: 'ok';
           allowGuestBooking: boolean;
@@ -920,7 +922,7 @@ export async function getBookingPaymentStatusHandler(
   deps: PublicBookingDeps,
   raw: unknown,
 ): Promise<BookingActionResult<BookingPaymentStatusData>> {
-  return runAction(async () => {
+  return runAction<BookingPaymentStatusData>(async () => {
     const parsed = getBookingPaymentStatusInput.safeParse(raw);
     if (!parsed.success) {
       return validationFailure(parsed.error);
