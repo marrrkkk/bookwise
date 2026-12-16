@@ -13,9 +13,9 @@
 //
 // `available` is the Phase-3 honesty flag: the table carries the full
 // §3.1 destination set, but routes land in later phases (sales 9,
-// insights 10 still pending). The shell renders only `available`
+// insights 10). The shell renders only `available`
 // destinations — no disabled-looking dead links. Phases flip flags
-// as routes land (clients flipped in Phase 7).
+// as routes land (clients flipped in Phase 7, insights in Phase 10).
 //
 // Role type comes from the canonical capabilities leaf (permissions.ts);
 // primary actions are ABSENT (not disabled) for readonly visibility
@@ -160,7 +160,8 @@ export const DESTINATIONS: readonly Destination[] = [
       front_desk: 'hidden',
       readonly: 'readonly',
     },
-    available: false,
+    // Phase 10: /app/insights + sub-reports land here.
+    available: true,
   },
   {
     id: 'settings',

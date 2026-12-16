@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 6T5QB7cBrrL1fIe7M7VfViFXhlJ7F3xqUNwWk0wSqgtUJGDyNQEjjE5MQeAIGnK
+\restrict fpJpz8EsGbLaJlwkVU4gZA7CUMdS4XPWhmqJEOdyO0cbv2wsuWRTk0zioWd9vff
 
 -- Dumped from database version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
 -- Dumped by pg_dump version 19.0 (Ubuntu 19.0-2.pgdg24.04+1)
@@ -5168,6 +5168,20 @@ CREATE POLICY availability_rules_update ON public.availability_rules FOR UPDATE 
 ALTER TABLE public.booking_funnel_events ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: booking_funnel_events booking_funnel_events_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY booking_funnel_events_insert ON public.booking_funnel_events FOR INSERT TO authenticated WITH CHECK ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
+-- Name: booking_funnel_events booking_funnel_events_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY booking_funnel_events_select ON public.booking_funnel_events FOR SELECT TO authenticated USING ((tenant_id = ANY (private.authz_tenant_ids())));
+
+
+--
 -- Name: booking_payment_sessions; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6454,5 +6468,5 @@ CREATE POLICY visits_update ON public.visits FOR UPDATE TO authenticated USING (
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 6T5QB7cBrrL1fIe7M7VfViFXhlJ7F3xqUNwWk0wSqgtUJGDyNQEjjE5MQeAIGnK
+\unrestrict fpJpz8EsGbLaJlwkVU4gZA7CUMdS4XPWhmqJEOdyO0cbv2wsuWRTk0zioWd9vff
 

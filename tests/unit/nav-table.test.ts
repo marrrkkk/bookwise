@@ -112,10 +112,12 @@ describe('nav §3.1 matrix', () => {
     expect(isReadonly('owner', 'team')).toBe(false);
   });
 
-  it('Phase 9 available set adds sales (no dead links)', () => {
+  it('Phase 10 available set adds insights (no dead links)', () => {
     // Clients + sales visibility per the EXPECTED table above: full
     // for owner/manager/staff/front_desk, readonly for readonly — so
-    // both are available for every role (never hidden).
+    // both are available for every role (never hidden). Insights is
+    // available only where visible (owner/manager full, readonly
+    // readonly; staff/front_desk hidden per the EXPECTED table).
     for (const role of [
       'owner',
       'manager',
@@ -127,7 +129,11 @@ describe('nav §3.1 matrix', () => {
       expect(ids).toContain('calendar');
       expect(ids).toContain('sales');
       expect(ids).toContain('clients');
-      expect(ids).not.toContain('insights');
+      if (role === 'owner' || role === 'manager' || role === 'readonly') {
+        expect(ids).toContain('insights');
+      } else {
+        expect(ids).not.toContain('insights');
+      }
       expect(ids).toContain('services');
       expect(ids).toContain('availability');
       expect(ids).toContain('settings');
@@ -139,6 +145,7 @@ describe('nav §3.1 matrix', () => {
       'services',
       'availability',
       'team',
+      'insights',
       'settings',
     ]);
     expect(availableDestinations('manager').map((d) => d.id)).toEqual([
@@ -148,6 +155,7 @@ describe('nav §3.1 matrix', () => {
       'services',
       'availability',
       'team',
+      'insights',
       'settings',
     ]);
     expect(availableDestinations('staff').map((d) => d.id)).toEqual([
@@ -173,6 +181,7 @@ describe('nav §3.1 matrix', () => {
       'services',
       'availability',
       'team',
+      'insights',
       'settings',
     ]);
   });
